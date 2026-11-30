@@ -2415,9 +2415,18 @@ def update_occupants(reservation: str, occupants):
 	if isinstance(occupants, str):
 		occupants = frappe.parse_json(occupants)
 	doc = frappe.get_doc("Reservation", reservation)
-	from kamra.localization import is_minor, minor_id_kept, pack_for, store_id_number, validate_id_type
+	from kamra.localization import (
+		installed_occupant_fields,
+		is_minor,
+		minor_id_kept,
+		pack_for,
+		store_id_number,
+		validate_id_type,
+	)
 	pack = pack_for(doc.property)
 	default_nat = getattr(pack, "DEFAULT_NATIONALITY", "")
+	# pack-declared extra fields installed on the doctype
+	extra_names = [f["fieldname"] for f in installed_occupant_fields(pack, "Stay Occupant")]
 	# scans survive edits even when the client sends stale rows: carry the
 	# stored id_file for any row that comes back without one
 	existing_scans = {o.name: o.get("id_file")
@@ -2428,7 +2437,8 @@ def update_occupants(reservation: str, occupants):
 	               for o in (doc.get("occupants") or [])}
 	existing_photos = {o.name: o.get("photo")
 	                   for o in (doc.get("occupants") or [])}
-	carried = ("full_name", "age", "gender", "nationality", "id_type", "id_number", "phone")
+	carried = ("full_name", "age", "gender", "nationality", "id_type", "id_number", "phone",
+	           *extra_names)
 	existing_rows = {o.name: {k: o.get(k) for k in carried}
 	                 for o in (doc.get("occupants") or [])}
 	# who arrived (or left) when: kept for rows the client sends back without
@@ -2478,6 +2488,8 @@ def update_occupants(reservation: str, occupants):
 			"photo": existing_photos.get(o.get("row")) or None,
 			"from_precheckin": listed_online[o["row"]] if o.get("row") in listed_online
 			                   else online_by_name.get(o["full_name"].strip().casefold()) or 0,
+			# a client that doesn't know the extra fields leaves them as stored
+			**{k: o.get(k) or "" for k in extra_names},
 		}
 		row.update(_occupant_times(
 			o, existing_times.get(o.get("row"))
@@ -9941,12 +9953,13 @@ def property_locale(property: str):
 	localization pack. Drives the frontend's money formatting and tax dropdowns
 	so no screen hardcodes ₹ or GST %. `integrations` says which country
 	integrations (gateways, tax return, ID checks) this property has."""
-	from kamra.localization import front_desk_vocabulary, integrations, pack_for
+	from kamra.localization import front_desk_vocabulary, installed_occupant_fields, integrations, pack_for
 	from kamra.settings import get_setting
 	prop = frappe.get_cached_doc("Property", property)
 	pack = pack_for(property)
 	return {**pack.locale(prop), **front_desk_vocabulary(pack),
 	        "integrations": integrations(pack),
+	        "occupant_fields": installed_occupant_fields(pack, "Stay Occupant"),
 	        # the rate the server puts on any food & beverage charge, whatever
 	        # rate the caller picked (_resolve_charge_gst) - so the folio's
 	        # charge form shows the rate that will apply instead of a choice
