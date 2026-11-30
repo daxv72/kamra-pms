@@ -414,7 +414,7 @@ That photo couldn't be processed. Please retake it.,No se pudo procesar la foto.
 The ID didn't read cleanly. Scan it again.,El documento no se leyó bien. Escanéelo de nuevo.
 Nothing was scanned.,No se escaneó nada.
 That scan is too long to be an ID.,Ese escaneo es demasiado largo para ser un documento.
-"Kamra can't read this ID's code. Type the details in, and take a picture of the ID.",Kamra no puede leer el código de este documento. Escriba los datos y saque una foto del documento.
+"{product} can't read this ID's code. Type the details in, and take a picture of the ID.",{product} no puede leer el código de este documento. Escriba los datos y saque una foto del documento.
 Menu item not found.,No se encontró el plato del menú.
 An ingredient needs a name.,Un ingrediente necesita un nombre.
 This ingredient has stock history. Deactivate it instead.,Este ingrediente tiene historial de stock. Desactívelo.
@@ -518,7 +518,7 @@ A {0} bag can't move to {1}.,Una bolsa {0} no puede pasar a {1}.
 "The company has already paid part of this bill (or money it paid ahead was applied), so the checkout can't be undone. Finance can correct it on the account.","La empresa ya pagó parte de esta cuenta (o se aplicó dinero que pagó por adelantado), así que el check-out no se puede deshacer. Finanzas puede corregirlo en la cuenta."
 "A credit note or adjustment already changed this bill on the company's account, so the checkout can't be undone. Finance can correct it on the account.","Una nota de crédito o un ajuste ya cambió esta cuenta en la cuenta de la empresa, así que el check-out no se puede deshacer. Finanzas puede corregirlo en la cuenta."
 The tax return export,La exportación de la declaración de impuestos
-Kamra Verify isn't available yet.,Kamra Verify todavía no está disponible.
+{product} Verify isn't available yet.,{product} Verify todavía no está disponible.
 Tax ID verification,Verificación de la identificación fiscal
 Guest ID verification,Verificación del documento del huésped
 {0} is not available for this property's country.,{0} no está disponible para el país de esta propiedad.
@@ -1125,17 +1125,17 @@ Bills still open,Cuentas aún abiertas
 Use Check out to check a guest out: it makes sure every bill is cleared first.,Usa Check-out para dar salida al huésped: primero comprueba que todas las cuentas estén saldadas.
 Check out,Check-out
 Discounts and allowances,Descuentos y bonificaciones
-"{0} is not a Kamra language.","{0} no es un idioma de Kamra."
+"{0} is not a {product} language.","{0} no es un idioma de {product}."
 "{0} is switched off. Turn it on from Languages in Settings.","{0} está desactivado. Actívelo en Idiomas, dentro de Configuración."
 No room mappings yet - map your room types to the provider's room and rate ids first.,Todavía no hay asociaciones de habitaciones: primero asocie sus tipos de habitación a los ids de habitación y de tarifa del proveedor.
 No room type matches it.,No coincide con ningún tipo de habitación.
 Provider rate plan {0} is already mapped on this connection.,El plan de tarifa {0} del proveedor ya está asociado en esta conexión.
 "Rate plan {0} adds a fixed amount: on the channels it applies every night, on direct bookings once per stay.","El plan de tarifa {0} suma un importe fijo: en las plataformas se aplica cada noche, en la venta directa una vez por estancia."
 "Rate plan {0} belongs to {1}, not to this connection's property {2}.","El plan de tarifa {0} pertenece a {1}, no a la propiedad {2} de esta conexión."
-Rate plan {0} is priced per person; Kamra sends one price per room.,El plan de tarifa {0} tiene precio por persona; Kamra envía un precio por habitación.
+Rate plan {0} is priced per person; {product} sends one price per room.,El plan de tarifa {0} tiene precio por persona; {product} envía un precio por habitación.
 "Room type {0} belongs to {1}, not to this connection's property {2}.","El tipo de habitación {0} pertenece a {1}, no a la propiedad {2} de esta conexión."
-Several rate plans of this room match no Kamra rate plan: map them by hand.,Varios planes de tarifa de esta habitación no coinciden con ningún plan de Kamra: asócielos a mano.
-The channel manager has {0} rooms of {1}; Kamra has {2}.,El gestor de canales tiene {0} habitaciones de {1}; Kamra tiene {2}.
+Several rate plans of this room match no {product} rate plan: map them by hand.,Varios planes de tarifa de esta habitación no coinciden con ningún plan de {product}: asócielos a mano.
+The channel manager has {0} rooms of {1}; {product} has {2}.,El gestor de canales tiene {0} habitaciones de {1}; {product} tiene {2}.
 The channel manager sells in {0}; this property is in {1}.,El gestor de canales vende en {0}; esta propiedad está en {1}.
 The channel manager's property time zone is {0}; this property's is {1}.,La zona horaria de la propiedad en el gestor de canales es {0}; la de esta propiedad es {1}.
 {0} does not take ARI changes.,{0} no admite el envío de disponibilidad y tarifas por cambios.

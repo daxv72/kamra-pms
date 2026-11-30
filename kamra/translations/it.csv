@@ -838,8 +838,8 @@ KOT #,KOT #
 KOT Fired,KOT inviato
 KOT no,N. KOT
 KOT on send,KOT all'invio
-Kamra Verify isn't available yet.,Kamra Verify non è ancora disponibile.
-"Kamra can't read this ID's code. Type the details in, and take a picture of the ID.",Kamra non riesce a leggere il codice di questo documento. Inserire i dati a mano e scattare una foto del documento.
+{product} Verify isn't available yet.,{product} Verify non è ancora disponibile.
+"{product} can't read this ID's code. Type the details in, and take a picture of the ID.",{product} non riesce a leggere il codice di questo documento. Inserire i dati a mano e scattare una foto del documento.
 Kamra front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Il front-end di Kamra non è stato compilato. Eseguire <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud lo esegue automaticamente al deploy).
 Key Card Numbers,Numeri delle tessere chiave
 Key ID,ID chiave

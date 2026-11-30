@@ -271,7 +271,7 @@ Bills still open,فواتير ما زالت مفتوحة
 Use Check out to check a guest out: it makes sure every bill is cleared first.,استخدم «تسجيل المغادرة» لإخراج النزيل: يتأكد أولاً من تسوية كل الفواتير.
 Check out,تسجيل المغادرة
 Discounts and allowances,الخصومات والتسويات
-"{0} is not a Kamra language.","{0} ليست لغة في Kamra."
+"{0} is not a {product} language.","{0} ليست لغة في {product}."
 "{0} is switched off. Turn it on from Languages in Settings.","{0} متوقفة. فعّلها من اللغات في الإعدادات."
 A price cannot be below zero.,لا يمكن أن يكون السعر أقل من صفر.
 {0} has no buying unit.,{0} ليس له وحدة شراء.

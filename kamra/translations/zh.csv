@@ -838,8 +838,8 @@ KOT #,厨房单号
 KOT Fired,厨房单已起菜
 KOT no,厨房单号
 KOT on send,送厨时打印厨房单
-Kamra Verify isn't available yet.,Kamra Verify 暂不可用。
-"Kamra can't read this ID's code. Type the details in, and take a picture of the ID.",Kamra 无法读取该证件的编码。请手工录入信息，并拍摄证件照片。
+{product} Verify isn't available yet.,{product} Verify 暂不可用。
+"{product} can't read this ID's code. Type the details in, and take a picture of the ID.",{product} 无法读取该证件的编码。请手工录入信息，并拍摄证件照片。
 Kamra front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Kamra 前端尚未构建。请运行 <code>cd apps/kamra/frontend && yarn install && yarn build</code>（Frappe Cloud 部署时会自动执行）。
 Key Card Numbers,房卡号
 Key ID,密钥 ID
