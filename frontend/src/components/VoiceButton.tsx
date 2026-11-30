@@ -110,7 +110,7 @@ export default function VoiceButton(props: {
         type="button"
         disabled
         aria-label={translate("Microphone isn't available in this browser")}
-        title={translate("This browser can't use the microphone. Type instead, or open Kamra in Chrome or Safari.")}
+        title={translate("This browser can't use the microphone. Type instead, or open {product} in Chrome or Safari.")}
         className="flex size-9 items-center justify-center rounded-full text-zinc-300"
       >
         <Mic className="size-4" />
