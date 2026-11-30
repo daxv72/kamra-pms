@@ -43,7 +43,7 @@ import { useAuth } from "./lib/auth"
 import { subscribeRealtime } from "./lib/realtime"
 import { getTheme, setTheme } from "./lib/theme"
 import { setLang } from "./lib/dir"
-import { useOfferedLanguages, useT } from "./lib/i18n"
+import { productName, useOfferedLanguages, useT } from "./lib/i18n"
 import { loadLocale } from "./lib/money"
 import { cn } from "./lib/utils"
 import { useKiosk } from "./lib/kiosk"
@@ -397,7 +397,8 @@ export default function AppShell() {
     getSiteInfo().then((info) => {
       setBuild(versionLabel(info))
       setBrand({ name: info.brand_name ?? null, logo: info.brand_logo ?? null })
-      document.title = info.brand_name ? `${info.brand_name} · Kamra PMS` : "Kamra PMS"
+      const product = productName() === "Kamra" ? "Kamra PMS" : productName()
+      document.title = info.brand_name ? `${info.brand_name} · ${product}` : product
     })
   }, [])
 
@@ -639,9 +640,9 @@ export default function AppShell() {
       {build ? (
         <p
           className="px-2.5 pt-2 text-[11px] text-zinc-400"
-          title={t("The Kamra version this site is running")}
+          title={t("The {product} version this site is running")}
         >
-          Kamra v{build}
+          {productName()} v{build}
         </p>
       ) : null}
     </>
@@ -660,7 +661,7 @@ export default function AppShell() {
             href="https://kamrapms.com"
             className="underline underline-offset-2 hover:text-black"
           >
-            {t("Get your own Kamra →")}
+            {t("Get your own {product} →")}
           </a>
         </div>
       )}

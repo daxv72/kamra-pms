@@ -311,7 +311,7 @@
   "Identity": "Identität",
   "In the room": "In der Einheit",
   "Interim invoice: freeze this paid folio and keep the stay running on a fresh one - for long stays settled every few days": "Zwischenrechnung: Dieses bezahlte Gästekonto einfrieren und den Aufenthalt auf einem neuen fortführen – für lange Aufenthalte, die alle paar Tage beglichen werden",
-  "Kamra Verify checks this tax ID with the tax network. Charged per check to your Kamra Connect wallet.": "Kamra Verify prüft diese USt-IdNr. über das Steuernetzwerk. Die Abrechnung erfolgt pro Prüfung über dein Kamra-Connect-Guthaben.",
+  "{product} Verify checks this tax ID with the tax network. Charged per check to your {product} Connect wallet.": "{product} Verify prüft diese USt-IdNr. über das Steuernetzwerk. Die Abrechnung erfolgt pro Prüfung über dein Kamra-Connect-Guthaben.",
   "Late check-in, high floor, allergies…": "Später Check-in, hohe Etage, Allergien…",
   "Left {time}": "Abgereist {time}",
   "Left early: booked to {date}.": "Früher abgereist: gebucht bis {date}.",
@@ -369,5 +369,6 @@
   "Last 4 (optional)": "Letzte 4 (optional)",
   "Last 4 digits of the card (optional)": "Letzte 4 Ziffern der Karte (optional)",
   "Choose the card type for the Card payment.": "Wählen Sie den Kartentyp für die Kartenzahlung.",
-  "Give exactly the last 4 digits of the card, or leave them empty.": "Geben Sie genau die letzten 4 Ziffern der Karte ein oder lassen Sie das Feld leer."
+  "Give exactly the last 4 digits of the card, or leave them empty.": "Geben Sie genau die letzten 4 Ziffern der Karte ein oder lassen Sie das Feld leer.",
+  "Based on Kamra PMS": "Basiert auf Kamra PMS"
 }

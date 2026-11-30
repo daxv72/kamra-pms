@@ -73,7 +73,7 @@ async function doFetch(path: string, init?: RequestInit, retried = false): Promi
       console.warn(`[kamra] network failure calling ${path}`, err)
       window.dispatchEvent(new Event("kamra:offline"))
       throw Object.assign(
-        new Error("Can't reach Kamra right now. Check your connection - we'll reconnect automatically."),
+        new Error(translate("Can't reach {product} right now. Check your connection - we'll reconnect automatically.")),
         { network: true },
       )
     }

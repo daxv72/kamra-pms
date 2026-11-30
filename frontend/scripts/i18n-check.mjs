@@ -78,6 +78,14 @@ for (const raw of ["Room types not configured", "Room 17: unexpected error", "co
   assert.equal(api.t(raw), raw, "Unknown runtime text must remain unchanged")
 }
 assert.equal(api.t(undefined), undefined)
+// the product name is a token: "Kamra" by default, the site's name once set
+assert.equal(api.t("{product} Verify"), "Kamra Verify")
+assert.equal(api.t("{product} v{n}", { n: 2 }), "Kamra v2")
+api.setProductName("Ospiro")
+assert.equal(api.t("{product} Verify"), "Ospiro Verify")
+assert.equal(api.productName(), "Ospiro")
+api.setProductName("  ")
+assert.equal(api.productName(), "Kamra")
 const content = { message: "React content" }
 assert.equal(api.t(content), content)
 language = "ar"

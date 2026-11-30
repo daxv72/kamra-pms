@@ -4,12 +4,30 @@ import { dictionaryFor } from "./locales"
 
 export type Vars = Record<string, string | number>
 
+const DEFAULT_PRODUCT = "Kamra"
+let product = DEFAULT_PRODUCT
+
+/** The product name this site shows (server config `kamra_product_name`). */
+export function setProductName(name: string): void {
+  const next = name.trim() || DEFAULT_PRODUCT
+  if (next === product) return
+  product = next
+  // components that already rendered {product} text pick up the real name
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("kamra:product"))
+}
+
+export function productName(): string {
+  return product
+}
+
 /** Replace `{name}` placeholders in a template. Arabic (and others) can
- * reorder words by placing the same placeholders differently. */
+ * reorder words by placing the same placeholders differently. `{product}` is
+ * always available, so a translated string can name the product. */
 function interpolate(template: string, vars?: Vars): string {
-  if (!vars) return template
+  if (!template.includes("{")) return template
+  const all: Vars = { product, ...vars }
   return template.replace(/\{(\w+)\}/g, (_, k: string) =>
-    vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : `{${k}}`,
+    all[k] !== undefined && all[k] !== null ? String(all[k]) : `{${k}}`,
   )
 }
 
@@ -67,14 +85,22 @@ export function uiDateLocale(locales?: string | string[]) {
   return locales
 }
 
+const subscribeProduct = (onChange: () => void) => {
+  window.addEventListener("kamra:product", onChange)
+  return () => window.removeEventListener("kamra:product", onChange)
+}
+
 /** Subscribe to the language and return its translators. */
 export function useT() {
   const lang = useUILanguage()
+  // the translators change identity when the product name arrives
+  const name = useSyncExternalStore(subscribeProduct, productName, () => DEFAULT_PRODUCT)
   const t = useCallback(
     (s: string, vars?: Vars) => {
       return interpolate(translated(s, lang), vars)
     },
-    [lang],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang, name],
   )
   const tnBound = useCallback(
     (n: number, one: string, other: string, vars?: Vars) =>
