@@ -15,6 +15,7 @@ import json
 import frappe
 from werkzeug.wrappers import Response
 
+from kamra.branding import product_name
 from kamra.mcp_oauth import (
 	authorization_server_doc,
 	handle_authorize_get,
@@ -319,6 +320,11 @@ def _handle_rpc(msg: dict, grant) -> dict | None:
 _MISSING = object()
 
 
+def server_title() -> str:
+	name = product_name()
+	return "Kamra PMS" if name == "Kamra" else name
+
+
 def _dispatch_method(method: str, params: dict, grant) -> dict:
 	if method == "initialize":
 		requested = (params.get("protocolVersion") or PROTOCOL_VERSIONS[0])
@@ -326,7 +332,7 @@ def _dispatch_method(method: str, params: dict, grant) -> dict:
 		return {
 			"protocolVersion": version,
 			"capabilities": {"tools": {"listChanged": False}},
-			"serverInfo": {"name": "kamra", "version": str(TOOL_COUNT), "title": "Kamra PMS"},
+			"serverInfo": {"name": "kamra", "version": str(TOOL_COUNT), "title": server_title()},
 			"instructions": INSTRUCTIONS,
 		}
 	if method in ("notifications/initialized", "notifications/cancelled"):
