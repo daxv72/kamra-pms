@@ -658,6 +658,13 @@ def save_guest_details(reservation: str, phone: str | None = None,
 					value = str(extra[name]).strip()
 					if value and f["fieldtype"] == "Date":
 						value = str(getdate(value))
+					elif value and f["fieldtype"] == "Select":
+						if value not in (f.get("options") or []):
+							frappe.throw(_("{0}: pick one of the listed options.")
+							             .format(_(f.get("label") or name)))
+					else:
+						# set_value skips validation: keep within the column
+						value = value[:140]
 					changes[name] = value or None
 	if id_type:
 		if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):

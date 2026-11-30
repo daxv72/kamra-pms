@@ -2374,13 +2374,17 @@ def update_occupants(reservation: str, occupants):
 	                 for o in (doc.get("occupants") or [])}
 	in_house_now = now_datetime().replace(microsecond=0) \
 		if doc.status == "Checked In" else None
+	# an agent that sends rows without ids keeps each guest's extra fields: match by name
+	extras_by_name = {(o.full_name or "").strip().casefold(): {k: o.get(k) for k in extra_names}
+	                  for o in (doc.get("occupants") or [])} if extra_names else {}
 	doc.set("occupants", [])
 	stale_scans, minors_trimmed = [], 0
 	for o in occupants or []:
 		# a saved row keeps what the client left out, and the stored ID
 		# number when the client only has the masked one (check-in shows it so)
 		prev = existing_rows.get(o.get("row")) or {}
-		o = {**prev, **{k: v for k, v in o.items() if v is not None}}
+		by_name = {} if prev else extras_by_name.get((o.get("full_name") or "").strip().casefold(), {})
+		o = {**by_name, **prev, **{k: v for k, v in o.items() if v is not None}}
 		stored = store_id_number(pack, o.get("id_type"), o.get("id_number"))
 		if stored is not None:
 			o["id_number"] = stored
