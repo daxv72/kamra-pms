@@ -17,6 +17,7 @@ existing pack keeps working untouched:
   service_code_for(prop_doc, charge_type) -> dict | None   (per-LINE SAC/HSN)
   tax_split(prop_doc, buyer_tax_id) -> list[(label, share)]
   amount_in_words(prop_doc, amount) -> str
+  FISCAL_INVOICING = False   (closed bills are non-fiscal CNT- references; default True)
 
 Optional country integrations - absent means "not offered in this country",
 and the accessors refuse rather than fall back to another country's:
@@ -512,6 +513,12 @@ def _hook(pack, name, *args):
 		frappe.db.rollback(save_point=sp)
 		frappe.log_error(title=f"e-invoicing: {name} failed")
 		return None
+
+
+def fiscal_invoicing(pack) -> bool:
+	"""False when the pack's closed bill is not a fiscal invoice (the number
+	is a plain reference and on_invoice_issued is not called)."""
+	return bool(getattr(pack, "FISCAL_INVOICING", True))
 
 
 def on_invoice_issued(pack, folio_name: str):

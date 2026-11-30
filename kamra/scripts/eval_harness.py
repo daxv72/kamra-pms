@@ -12223,6 +12223,42 @@ def t_card_network_agent_paths():
 	assert (bill().card_network, bill().card_last4) == (None, None), bill()
 
 
+@check("a non-fiscal country pack numbers a closed bill CNT- once; fiscal packs keep INV-")
+def t_non_fiscal_bill():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, localization
+	from kamra import folio as folio_mod
+	from kamra.localization import generic
+
+	def settled(name, phone, day):
+		res, f = _in_house(name, phone, day, add_days(day, 1), _ledger_room("F" + phone[-4:]))
+		folio_mod.post_room_night(res, day)
+		api.add_folio_payment(f, "Cash", float(frappe.db.get_value("Folio", f, "balance")))
+		return f
+
+	# closed under the default (fiscal) pack first: keeps its INV- number
+	old_folio = settled("Eval NonFiscal Old", "+91 70000 05701", "2036-09-01")
+	assert folio_mod.close_folio(old_folio).startswith("INV-")
+
+	folio = settled("Eval NonFiscal New", "+91 70000 05702", "2036-09-05")
+	issued = []
+	non_fiscal = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	non_fiscal.FISCAL_INVOICING = False
+	non_fiscal.on_invoice_issued = lambda name: issued.append(name)
+	assert localization.fiscal_invoicing(generic) is True
+	assert localization.fiscal_invoicing(non_fiscal) is False
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: non_fiscal):
+		number = folio_mod.close_folio(folio)
+		assert number.startswith("CNT-"), number
+		assert frappe.db.get_value("Folio", folio, "invoice_number") == number
+		assert folio_mod.close_folio(folio) == number  # idempotent
+		assert frappe.db.get_value("Folio", old_folio, "invoice_number").startswith("INV-")
+		assert folio_mod.close_folio(old_folio).startswith("INV-")  # re-close keeps INV
+	assert not issued, "on_invoice_issued must not run for a non-fiscal bill"
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -12278,7 +12314,8 @@ def execute():
 		           t_night_prices_refused, t_folio_no_close_in_house,
 		           t_rates_include_levy,
 		           t_audit_anomalies, t_early_arrival_check_in,
-		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths):
+		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
+		           t_non_fiscal_bill):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

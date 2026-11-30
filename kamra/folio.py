@@ -1094,7 +1094,8 @@ def post_policy_fee(reservation, basis: str, label: str,
 
 
 def close_folio(folio_name: str) -> str:
-	"""Close the folio and assign the GST invoice number.
+	"""Close the folio and assign the bill number (fiscal invoice or
+	non-fiscal reference, per the country pack).
 
 	A folio closes only when it is settled: what the guest owes is paid, what
 	the company owes has moved to the city ledger (transfer_to_city_ledger
@@ -1120,13 +1121,17 @@ def close_folio(folio_name: str) -> str:
 			"Issue the refund first.").format(symbol, -balance))
 	from frappe.model.naming import make_autoname
 
+	from kamra import localization as loc
+	pack = loc.pack_for(folio.property)
+	fiscal = loc.fiscal_invoicing(pack)
+
 	folio.status = "Closed"
 	folio.closed_on = now_datetime()
 	# one series per property: each GSTIN must have its own unique
 	# invoice series, and GST caps invoice numbers at 16 chars - a short
 	# initials code keeps INV-KDP-26-00001 inside the limit
 	code = "".join(w[0] for w in folio.property.split())[:3].upper()
-	folio.invoice_number = make_autoname(f"INV-{code}-.YY.-.#####")
+	folio.invoice_number = make_autoname(f"{'INV' if fiscal else 'CNT'}-{code}-.YY.-.#####")
 	_recalculate(folio)
 	folio.save(ignore_permissions=True)
 	# a company bill moved to the city ledger at checkout, before it had a
@@ -1135,8 +1140,8 @@ def close_folio(folio_name: str) -> str:
 		"folio": folio.name, "kind": "Invoice", "invoice_number": ("is", "not set")},
 		"invoice_number", folio.invoice_number)
 	# statutory e-invoicing (ZATCA in Saudi Arabia) - the pack decides
-	from kamra import localization as loc
-	loc.on_invoice_issued(loc.pack_for(folio.property), folio.name)
+	if fiscal:
+		loc.on_invoice_issued(pack, folio.name)
 	return folio.invoice_number
 
 
