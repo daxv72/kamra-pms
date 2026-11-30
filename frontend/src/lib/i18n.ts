@@ -65,8 +65,16 @@ const subscribe = (onChange: () => void) => {
   return () => window.removeEventListener("kamra:lang", onChange)
 }
 
-/** Subscribe presentation components to the same language as t()/tn(). */
+const subscribeProduct = (onChange: () => void) => {
+  window.addEventListener("kamra:product", onChange)
+  return () => window.removeEventListener("kamra:product", onChange)
+}
+
+/** Subscribe presentation components to the same language as t()/tn(). Also
+ * re-renders when the product name arrives, for screens that call the
+ * module-level t() on strings with {product}. */
 export function useUILanguage() {
+  useSyncExternalStore(subscribeProduct, productName, () => DEFAULT_PRODUCT)
   return useSyncExternalStore(subscribe, getLang, () => "en")
 }
 
@@ -83,11 +91,6 @@ export function uiDateLocale(locales?: string | string[]) {
   // the Buddhist year on an English screen
   if (language === "en" && typeof locales === "string" && !locales.startsWith("en")) return "en-GB"
   return locales
-}
-
-const subscribeProduct = (onChange: () => void) => {
-  window.addEventListener("kamra:product", onChange)
-  return () => window.removeEventListener("kamra:product", onChange)
 }
 
 /** Subscribe to the language and return its translators. */
