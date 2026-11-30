@@ -13136,6 +13136,42 @@ def t_walk_in_party():
 	assert float(res.amount_after_tax) > 4000 * 1.05 + 800 - 0.01, res.amount_after_tax
 
 
+@check("a non-fiscal country pack numbers a closed bill CNT- once; fiscal packs keep INV-")
+def t_non_fiscal_bill():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, localization
+	from kamra import folio as folio_mod
+	from kamra.localization import generic
+
+	def settled(name, phone, day):
+		res, f = _in_house(name, phone, day, add_days(day, 1), _ledger_room("F" + phone[-4:]))
+		folio_mod.post_room_night(res, day)
+		api.add_folio_payment(f, "Cash", float(frappe.db.get_value("Folio", f, "balance")))
+		return f
+
+	# closed under the default (fiscal) pack first: keeps its INV- number
+	old_folio = settled("Eval NonFiscal Old", "+91 70000 05701", "2036-09-01")
+	assert folio_mod.close_folio(old_folio).startswith("INV-")
+
+	folio = settled("Eval NonFiscal New", "+91 70000 05702", "2036-09-05")
+	issued = []
+	non_fiscal = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	non_fiscal.FISCAL_INVOICING = False
+	non_fiscal.on_invoice_issued = lambda name: issued.append(name)
+	assert localization.fiscal_invoicing(generic) is True
+	assert localization.fiscal_invoicing(non_fiscal) is False
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: non_fiscal):
+		number = folio_mod.close_folio(folio)
+		assert number.startswith("CNT-"), number
+		assert frappe.db.get_value("Folio", folio, "invoice_number") == number
+		assert folio_mod.close_folio(folio) == number  # idempotent
+		assert frappe.db.get_value("Folio", old_folio, "invoice_number").startswith("INV-")
+		assert folio_mod.close_folio(old_folio).startswith("INV-")  # re-close keeps INV
+	assert not issued, "on_invoice_issued must not run for a non-fiscal bill"
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -13203,7 +13239,8 @@ def execute():
 		           t_unsent_lines_take_stock, t_pos_refunds,
 		           t_pos_refunds_whole_units, t_room_stay_competition,
 		           t_meal_plan_tax_inside, t_stock_backdate_limit,
-		           t_orders_export_formulas, t_walk_in_party, t_checkin_left_to_pay, t_moved_price_survives_extension, t_no_discount_charge, t_ota_total_follows_dates):
+		           t_orders_export_formulas, t_walk_in_party, t_checkin_left_to_pay, t_moved_price_survives_extension, t_no_discount_charge, t_ota_total_follows_dates,
+		           t_non_fiscal_bill):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
