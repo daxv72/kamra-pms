@@ -9,7 +9,7 @@ import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import { cur, fmtMoney, moneyLocale, fmtAmount } from "../lib/money"
 import { DataTable } from "../components/ui/data-table"
-import { useT, uiDateLocale } from "../lib/i18n"
+import { useT, uiDateLocale, tn } from "../lib/i18n"
 import {
   Card,
   CardContent,

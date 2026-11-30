@@ -13169,6 +13169,9 @@ def t_non_fiscal_bill():
 		assert folio_mod.close_folio(folio) == number  # idempotent
 		assert frappe.db.get_value("Folio", old_folio, "invoice_number").startswith("INV-")
 		assert folio_mod.close_folio(old_folio).startswith("INV-")  # re-close keeps INV
+		# the screen words the bill neutrally when the pack is non-fiscal
+		assert api.folio_invoice(folio)["document"]["fiscal"] is False
+	assert api.folio_invoice(old_folio)["document"]["fiscal"] is True
 	assert not issued, "on_invoice_issued must not run for a non-fiscal bill"
 
 
