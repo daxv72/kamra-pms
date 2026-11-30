@@ -13,6 +13,7 @@ from frappe.utils import cint, date_diff
 
 from kamra.authz import act_as, require_roles
 from kamra.booking_slugs import resolve_public_slug, slugify
+from kamra.branding import product_name
 from kamra.install import AGENT_EMAIL
 
 
@@ -253,6 +254,7 @@ def site_info():
 	return {
 		"demo_mode": frappe.db.get_default("kamra_demo_mode") == "1",
 		"app": "kamra",
+		"product_name": product_name(),
 		"version": __version__,
 		# `bench --site <site> set-config kamra_channel nightly` labels a
 		# channel build so it isn't mistaken for the last stable release;
@@ -1158,7 +1160,7 @@ def hosting_enquiry(full_name: str, email: str, phone: str = "",
 	try:
 		frappe.sendmail(
 			recipients=["hello@kamrapms.com"],
-			subject=f"Kamra {doc.interest or 'Cloud'} enquiry: {doc.full_name}"
+			subject=f"{product_name()} {doc.interest or 'Cloud'} enquiry: {doc.full_name}"
 			        + (f" ({doc.property_name})" if doc.property_name else ""),
 			message=(
 				f"<p><b>{doc.full_name}</b> &lt;{doc.email}&gt;"

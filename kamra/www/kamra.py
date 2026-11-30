@@ -6,6 +6,8 @@ from html import escape
 import frappe
 from frappe.utils import get_url, strip_html
 
+from kamra.branding import product_name
+
 # The SPA owns its own routing; never cache the boot shell.
 no_cache = 1
 
@@ -46,11 +48,21 @@ def get_context(context):
 	boot = f'<script>window.csrf_token = "{csrf}"; window.kamra_site = {site};</script>'
 	# Inject before the module script so the token is set before the app boots.
 	html = html.replace("</head>", boot + "</head>", 1)
+	html = _with_default_title(html)
 	html = _with_meta(html, frappe.request.path if frappe.request else "/")
 
 	context.spa_html = html
 	context.no_cache = 1
 	return context
+
+
+def _with_default_title(html: str) -> str:
+	"""The built shell carries "Kamra PMS" as its title; a renamed product
+	shows its own name instead (guest pages then override it in _with_meta)."""
+	name = product_name()
+	if name == "Kamra":
+		return html
+	return re.sub(r"<title>.*?</title>", lambda _m: f"<title>{escape(name)}</title>", html, count=1, flags=re.S)
 
 
 # Link previews and most crawlers never run the SPA, so the guest pages get
