@@ -618,10 +618,13 @@ def save_guest_details(reservation: str, phone: str | None = None,
                        gender: str | None = None,
                        id_expiry_date: str | None = None,
                        address_line: str | None = None,
-                       city: str | None = None):
+                       city: str | None = None,
+                       extra: dict | str | None = None):
 	"""Correct the primary guest's contact and ID details at the desk, or
 	keep what an ID scan read. Only what is passed changes; an ID type must
-	be one the country recognises."""
+	be one the country recognises. extra: {fieldname: value} for the pack's
+	occupant fields that also apply to the primary guest; unknown keys are
+	ignored."""
 	res = _res(reservation)
 	_open(res)
 	if not res.guest:
@@ -644,6 +647,18 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			changes[field] = value.strip()[:140]
 	if gender in ("Male", "Female", "Other"):
 		changes["gender"] = gender
+	if extra:
+		if isinstance(extra, str):
+			extra = frappe.parse_json(extra)
+		if isinstance(extra, dict):
+			from kamra.localization import installed_occupant_fields, pack_for
+			for f in installed_occupant_fields(pack_for(res.property), "Guest"):
+				name = f["fieldname"]
+				if f.get("holder") and name in extra and extra[name] is not None:
+					value = str(extra[name]).strip()
+					if value and f["fieldtype"] == "Date":
+						value = str(getdate(value))
+					changes[name] = value or None
 	if id_type:
 		if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
 			validate_id_type(res.property, id_type)

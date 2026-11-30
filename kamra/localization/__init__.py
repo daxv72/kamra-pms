@@ -202,6 +202,20 @@ def id_types(pack) -> list[str]:
 	return list(getattr(pack, "ID_TYPES", None) or GENERIC_ID_TYPES)
 
 
+def occupant_fields(pack) -> list[dict]:
+	"""Extra per-occupant fields the pack's register asks for, as
+	{fieldname, label, fieldtype (Data/Date/Select), options, required,
+	holder}. holder: also asked for the primary guest (stored on Guest)."""
+	return [dict(f) for f in getattr(pack, "OCCUPANT_FIELDS", None) or []]
+
+
+def installed_occupant_fields(pack, doctype: str) -> list[dict]:
+	"""The declared occupant fields whose column exists on `doctype`: a pack
+	may declare more than the site has installed, and those are ignored."""
+	meta = frappe.get_meta(doctype)
+	return [f for f in occupant_fields(pack) if meta.has_field(f["fieldname"])]
+
+
 def instant_payment_modes(pack) -> list[str]:
 	return list(getattr(pack, "INSTANT_PAYMENT_MODES", None) or [])
 
