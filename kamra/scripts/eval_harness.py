@@ -12259,6 +12259,50 @@ def t_non_fiscal_bill():
 	assert not issued, "on_invoice_issued must not run for a non-fiscal bill"
 
 
+@check("a required pack occupant field blocks guest_ids until filled, minors included where the register covers all")
+def t_occupant_fields_gate():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, checkin, localization
+	from kamra.localization import generic
+
+	# no Custom Field here (DDL would commit): use a column Stay Occupant and Guest share
+	# (gender; phone is trimmed from a child's row)
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.MINOR_IDS = "all"
+	pack.OCCUPANT_FIELDS = [{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+	                         "options": ["Male", "Female", "Other"], "required": True, "holder": True}]
+
+	def open_steps(res):
+		# only the room hard-blocks check_in; guest_ids is soft-required, so it
+		# shows as pending backfill until the register is complete
+		return [m["step"] for m in checkin.check_in_readiness(res)["pending_backfill"]]
+
+	with _steps_enforced(), mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		gname = _guest("Eval OccFields", "+91 70000 06101")
+		res = _res(gname, "2036-10-01", "2036-10-03", _ledger_room("F6101"))
+		frappe.db.set_value("Reservation", res.name, "adults", 1)
+		checkin.save_guest_details(res.name, id_type="Passport", id_number="OF1234567",
+		                           extra={"gender": ""})
+		assert not frappe.db.get_value("Guest", gname, "gender")
+		api.update_occupants(res.name, [{"full_name": "Eval OccKid", "age": 10, "id_type": "Passport",
+		                                 "id_number": "KID123456", "nationality": "Italian"}])
+		assert "guest_ids" in open_steps(res.name)
+		ids = checkin.build_context(frappe.get_doc("Reservation", res.name))["ids"]
+		assert any("Eval OccKid: Sex" in m for m in ids["missing"]), ids["missing"]
+		assert any("Sex" in m and "Eval OccKid" not in m for m in ids["missing"]), ids["missing"]
+		# the minor is no longer exempt, the holder is filled
+		checkin.save_guest_details(res.name, extra={"gender": "Female"})
+		row = frappe.get_doc("Reservation", res.name).occupants[0]
+		api.update_occupants(res.name, [{"row": row.name, "full_name": "Eval OccKid", "age": 10,
+		                                 "gender": "Male"}])
+		ids = checkin.build_context(frappe.get_doc("Reservation", res.name))["ids"]
+		assert not ids["missing"], ids["missing"]
+		tips = [m["tip"] for m in checkin.check_in_readiness(res.name)["pending_backfill"]]
+		assert not any("Sex" in t for t in tips), tips
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -12315,7 +12359,7 @@ def execute():
 		           t_rates_include_levy,
 		           t_audit_anomalies, t_early_arrival_check_in,
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
-		           t_non_fiscal_bill):
+		           t_non_fiscal_bill, t_occupant_fields_gate):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

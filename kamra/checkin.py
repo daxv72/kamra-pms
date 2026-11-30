@@ -135,13 +135,21 @@ def _symbol(property: str) -> str:
 def _ids(res, guest) -> dict:
 	"""Whose ID is still missing, under the country's register rules: a
 	minor is recorded by name and age only unless the pack keeps their ID."""
-	from kamra.localization import is_minor, minor_id_kept, pack_for
+	from kamra.localization import installed_occupant_fields, is_minor, minor_id_kept, pack_for
 	pack = pack_for(res.property)
 	missing = []
+	# fields the pack's register requires on every occupant, and on the main guest
+	occupant_cols = installed_occupant_fields(pack, "Stay Occupant")
+	need = [f for f in occupant_cols if f.get("required")]
+	need_holder = [f for f in installed_occupant_fields(pack, "Guest")
+	               if f.get("required") and f.get("holder")]
 	primary_ok = bool(guest and (guest.get("id_number") or guest.get("id_file"))
 	                  or res.get("id_document"))
 	if not primary_ok:
 		missing.append(res.guest_name or _("the guest"))
+	for f in need_holder:
+		if not (guest and guest.get(f["fieldname"])):
+			missing.append(f"{res.guest_name or _('the guest')}: {_(f['label'])}")
 	occupants, adults_named = [], 1
 	for o in res.get("occupants") or []:
 		# a blank age is stored as 0: it means not given, not a baby
@@ -152,12 +160,16 @@ def _ids(res, guest) -> dict:
 		has = bool(o.id_number or o.get("id_file"))
 		if not exempt and not has:
 			missing.append(o.full_name)
+		if not exempt:
+			missing.extend(f"{o.full_name}: {_(f['label'])}" for f in need
+			               if not o.get(f["fieldname"]))
 		occupants.append({
 			"row": o.name, "full_name": o.full_name, "age": age,
 			"guest_stated_age": o.get("guest_stated_age") or None,
 			"gender": o.gender, "nationality": o.nationality, "id_type": o.id_type,
 			"id_number": _mask(o.id_number), "has_id": has, "exempt": exempt,
 			"has_photo": bool(o.get("photo")),
+			"extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in occupant_cols},
 		})
 	# every adult on the booking is in the register, by name and ID
 	unnamed = max(0, cint(res.adults) - adults_named)
@@ -492,7 +504,7 @@ def _till(property: str) -> dict:
 
 
 def _flow_payload(res, steps, ctx, guest) -> dict:
-	from kamra.localization import front_desk_vocabulary, pack_for
+	from kamra.localization import front_desk_vocabulary, installed_occupant_fields, pack_for
 	return {
 		"reservation": {
 			"name": res.name, "status": res.status,
@@ -525,6 +537,10 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			"id_used_count": used_stays_count(guest.name) if guest else 0,
 			"has_photo": bool(guest and guest.get("photo")),
 			"gender": guest.get("gender") if guest else None,
+			# the pack's holder fields as stored on the profile
+			"extra": {f["fieldname"]: str(guest.get(f["fieldname"]) or "")
+			          for f in installed_occupant_fields(pack_for(res.property), "Guest")
+			          if f.get("holder")} if guest else {},
 			"date_of_birth": str(guest.get("date_of_birth") or "") or None if guest else None,
 			"address": ", ".join(x for x in [guest.get("address_line"), guest.get("city")]
 			                     if x) if guest else "",

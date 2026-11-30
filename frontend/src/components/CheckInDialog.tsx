@@ -13,14 +13,14 @@ import {
 import { amendStayPreview, call, type RepricePreview } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { toFullPath } from "../lib/routing"
-import { fmtMoney, sellsAlcohol } from "../lib/money"
+import { fmtMoney, sellsAlcohol, useLocale } from "../lib/money"
 import { useT, t as translateUI, useUILanguage } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import { Button } from "./ui/button"
 import { Badge } from "./ui/badge"
 import { Sheet } from "./ui/sheet"
 import { IdDocumentField } from "./IdDocumentField"
-import CheckInGuests, { type GuestOccupant } from "./CheckInGuests"
+import CheckInGuests, { OccupantFieldInput, type GuestOccupant } from "./CheckInGuests"
 import type { IdRead } from "./IdScan"
 import { SignaturePad } from "./SignaturePad"
 import DepositPanel, { type DepositState } from "./DepositPanel"
@@ -93,6 +93,8 @@ interface Flow {
     id_used_count: number
     address: string
     has_photo: boolean
+    /** the pack's holder fields as stored on the guest profile */
+    extra?: Record<string, string>
   }
   vocabulary: { id_types: string[] }
   steps: Step[]
@@ -319,6 +321,9 @@ export default function CheckInDialog(props: {
   // per-step drafts
   const [details, setDetails] = useState({ phone: "", email: "", nationality: "", id_type: "", id_number: "" })
   const [detailsDirty, setDetailsDirty] = useState(false)
+  // the country pack's extra fields for the main guest
+  const [holderExtra, setHolderExtra] = useState<Record<string, string>>({})
+  const loc = useLocale()
   // what an ID scan read beyond the form's fields; saved with the details
   const [scanned, setScanned] = useState<IdRead | null>(null)
   const [payer, setPayer] = useState("")
@@ -356,6 +361,7 @@ export default function CheckInDialog(props: {
         id_type: f.guest.id_type ?? "",
         id_number: "",
       })
+      setHolderExtra({ ...(f.guest.extra ?? {}) })
       setPayer((f.records.billing_check as { payer?: string } | undefined)?.payer ?? f.billing.payer)
       setKeyCount(f.keys.count || Math.max(1, Math.min(f.reservation.adults || 1, 4)))
       setKeyCards(f.keys.cards || "")
@@ -444,6 +450,8 @@ export default function CheckInDialog(props: {
     }
   }
 
+  const holderFields = loc.occupant_fields.filter((f) => f.holder)
+
   async function saveDetails() {
     if (!detailsDirty) return true
     const f = await run<Flow>("kamra.checkin.save_guest_details", {
@@ -457,6 +465,7 @@ export default function CheckInDialog(props: {
       id_expiry_date: scanned?.id_expiry_date ?? undefined,
       address_line: scanned?.address || undefined,
       city: scanned?.city || undefined,
+      extra: holderFields.length ? holderExtra : undefined,
     }, false)
     if (f) {
       setDetailsDirty(false)
@@ -823,6 +832,18 @@ export default function CheckInDialog(props: {
                     }}
                   />
                 </label>
+                {holderFields.map((f) => (
+                  <OccupantFieldInput
+                    key={f.fieldname}
+                    field={f}
+                    labelled
+                    value={holderExtra[f.fieldname] ?? ""}
+                    onChange={(v) => {
+                      setHolderExtra((x) => ({ ...x, [f.fieldname]: v }))
+                      setDetailsDirty(true)
+                    }}
+                  />
+                ))}
               </div>
               <IdDocumentField
                 method="kamra.api.upload_id_document"

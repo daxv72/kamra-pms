@@ -7,6 +7,18 @@ import { useEffect, useState } from "react"
 import { call, getCurrentProperty } from "./api"
 import { adoptGuestLanguage, applyEnabledLanguages } from "./dir"
 
+/** An extra per-occupant field the country's register asks for (pack OCCUPANT_FIELDS). */
+export interface OccupantField {
+  fieldname: string
+  /** English label as the pack declares it: pass it through t() */
+  label: string
+  fieldtype: "Data" | "Date" | "Select"
+  options: string[] | null
+  required: boolean
+  /** also asked for the main guest (stored on the guest profile) */
+  holder: boolean
+}
+
 interface Locale {
   currency_symbol: string
   locale: string
@@ -31,6 +43,8 @@ interface Locale {
   /** "foreign": a minor's ID is kept only for foreign nationals;
    *  "all": the country's register covers every guest. */
   minor_ids: "foreign" | "all"
+  /** Extra fields the pack asks for each occupant; empty where there are none. */
+  occupant_fields: OccupantField[]
   /** Country integrations this property has - India: Razorpay/Cashfree,
    *  GSTR-1, Kamra Verify. Off until the pack resolves. */
   integrations: Integrations
@@ -64,6 +78,7 @@ let cache: Locale = {
   default_nationality: "",
   adult_age: 18,
   minor_ids: "foreign",
+  occupant_fields: [],
   integrations: {
     payment_gateways: [],
     tax_return: false,
