@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import frappe
 
-from kamra import branding, public_api
+from kamra import branding, languages, public_api
 
 
 class TestBranding(unittest.TestCase):
@@ -54,3 +54,16 @@ class TestBranding(unittest.TestCase):
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				languages.assert_enabled_language("zz-nope")
 			self.assertIn("Ospiro", str(ctx.exception))
+
+	def test_existing_translation_survives_default_name(self):
+		old_lang = frappe.local.lang
+		try:
+			frappe.local.lang = "es"
+			frappe.local.lang_full_dict = None
+			with patch.dict(frappe.conf, {"kamra_product_name": None}):
+				with self.assertRaises(frappe.ValidationError) as ctx:
+					languages.assert_enabled_language("zz-nope")
+			self.assertIn("idioma de Kamra", str(ctx.exception))
+		finally:
+			frappe.local.lang = old_lang
+			frappe.local.lang_full_dict = None
