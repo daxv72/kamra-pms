@@ -8,7 +8,7 @@ import { SignaturePad } from "../components/SignaturePad"
 import { IdDocumentField } from "../components/IdDocumentField"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
 import { adoptUiLocale } from "../lib/money"
-import { useT, t as translate } from "../lib/i18n"
+import { useT, t as translate, tn } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
 import { LanguageSwitcher } from "../components/LanguageSwitcher"
 
@@ -254,8 +254,8 @@ export default function PublicCheckin() {
           <p className="mt-1 flex items-center gap-2 text-zinc-500">
             <CalendarDays className="size-4" aria-hidden />
             <span dir="ltr">{stay.check_in_date} → {stay.check_out_date}</span> ·{" "}
-            {t("{n} night{s}", { n: stay.nights, s: stay.nights === 1 ? "" : "s" })} ·{" "}
-            {t("{n} adult{s}", { n: stay.adults, s: stay.adults === 1 ? "" : "s" })}
+            {tn(stay.nights, "{n} night", "{n} nights")} ·{" "}
+            {tn(stay.adults, "{n} adult", "{n} adults")}
             {stay.children ? ` + ${t("{n} child", { n: stay.children })}` : ""}
           </p>
           <p className="mt-1 flex items-center gap-2 text-zinc-500">

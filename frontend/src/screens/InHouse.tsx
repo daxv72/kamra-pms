@@ -13,7 +13,7 @@ import { cn } from "../lib/utils"
 import { shiftDate } from "../lib/stay"
 import { cur, moneyLocale } from "../lib/money"
 import { serverError } from "../lib/resource"
-import { useT, t as translate, uiDateLocale } from "../lib/i18n"
+import { useT, t as translate, uiDateLocale, tn } from "../lib/i18n"
 
 /** Everyone at the property on a day, in one place: who is due in, who is
  *  in house and who is due out, each with the desk's actions. */
@@ -241,7 +241,7 @@ export default function InHouse() {
                     </td>
                     <td className="hidden px-3 py-2.5 text-zinc-600 sm:table-cell">
                       {short(row.check_in_date)} - {short(row.check_out_date)}
-                      <span className="text-zinc-400"> · {t("{n} night{s}", { n: row.nights, s: row.nights === 1 ? "" : "s" })}</span>
+                      <span className="text-zinc-400"> · {tn(row.nights, "{n} night", "{n} nights")}</span>
                     </td>
                     <td className="hidden px-3 py-2.5 md:table-cell">
                       <Badge tone={row.source === "OTA" ? "indigo" : row.source === "AI Agent" ? "brand" : "zinc"}>

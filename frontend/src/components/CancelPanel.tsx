@@ -5,7 +5,7 @@ import { serverError } from "../lib/resource"
 import type { Row } from "../lib/resource"
 import { Button } from "./ui/button"
 import { cur, moneyLocale } from "../lib/money"
-import { useT, t as translate } from "../lib/i18n"
+import { useT, t as translate, tn } from "../lib/i18n"
 
 
 /** Cancel a stay the right way: see what it costs, say why, get a
@@ -88,10 +88,7 @@ export default function CancelPanel({ row, reload }: { row: Row; reload: () => v
         <div className="space-y-3">
           {preview && (
             <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
-              {t("{n} day{s} before arrival.", {
-                n: preview.days_before_arrival,
-                s: preview.days_before_arrival === 1 ? "" : "s",
-              })}{" "}
+              {tn(preview.days_before_arrival, "{n} day before arrival.", "{n} days before arrival.")}{" "}
               {preview.inside_window && preview.fee_basis !== "None" ? (
                 <>
                   {t("Inside the {days}-day window - the {basis} ({amount}) will be charged.", {

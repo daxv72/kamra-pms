@@ -14,7 +14,7 @@ import { useAuth } from "../lib/auth"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import { cur, locale, taxLabel, useLocale } from "../lib/money"
-import { useT, t as translate, useUILanguage } from "../lib/i18n"
+import { useT, t as translate, useUILanguage, tn } from "../lib/i18n"
 import {
   Card,
   CardContent,
@@ -128,6 +128,8 @@ interface InvoiceData {
     title: string
     title_local?: string | null
     is_final: boolean
+    /** false when the country pack's closed bill is not a tax invoice */
+    fiscal?: boolean
     number: string
     date: string
     amount_in_words: string
@@ -430,6 +432,7 @@ export default function FolioView() {
 
   const { folio, property, stay, gst_summary } = data
   const doc = data.document
+  const fiscal = doc?.fiscal !== false
   // the server sends charges enriched with their service code; fall back
   // to the raw folio rows so a cached older payload still renders
   const lines = data.lines ?? folio.charges.map((c) => ({ ...c, row: c.name, qty: 1, rate: c.amount, service_code: null }))
@@ -617,7 +620,7 @@ export default function FolioView() {
             }).finally(() => window.print())
           }}>
             <Printer className="size-4" aria-hidden />
-            {folio.invoice_number ? t("Print invoice") : t("Print folio")}
+            {folio.invoice_number ? (fiscal ? t("Print invoice") : t("Print bill")) : t("Print folio")}
           </Button>
           {open &&
             folio.balance === 0 &&
@@ -645,7 +648,7 @@ export default function FolioView() {
               disabled={busy}
               onClick={() => setShowCancel((s) => !s)}
             >
-              {t("Cancel invoice")}
+              {fiscal ? t("Cancel invoice") : t("Cancel bill")}
             </Button>
           )}
           {open && (
@@ -655,7 +658,7 @@ export default function FolioView() {
                 act(() => call("kamra.api.close_folio", withPin({ folio: folio.name })))
               }
             >
-              {t("Close & generate invoice")}
+              {fiscal ? t("Close & generate invoice") : t("Close & number the bill")}
             </Button>
           )}
         </div>
@@ -854,7 +857,7 @@ export default function FolioView() {
                   {t("Place of supply")}: {property.place_of_supply}
                 </p>
               )}
-              {!doc?.is_final && (
+              {!doc?.is_final && fiscal && (
                 <p className="mt-1 max-w-52 text-xs text-amber-700">
                   {t("Not a tax invoice yet - the number is issued when the folio is settled.")}
                 </p>
@@ -898,10 +901,7 @@ export default function FolioView() {
               )}
             </Fact>
             <Fact label={t("Stay")}>
-              {stay.check_in} → {stay.check_out} · {t("{n} night{s}", {
-                n: stay.nights,
-                s: stay.nights === 1 ? "" : "s",
-              })}
+              {stay.check_in} → {stay.check_out} · {tn(stay.nights, "{n} night", "{n} nights")}
             </Fact>
             <Fact label={t("Pax / plan")}>
               {stay.pax || stay.adults || "-"}
@@ -1017,9 +1017,7 @@ export default function FolioView() {
                     <div className="mb-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3 text-sm print:hidden">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">
-                          {t("{n} line{s} · {cur}{amount} selected", {
-                            n: sel.length,
-                            s: sel.length > 1 ? "s" : "",
+                          {tn(sel.length, "{n} line · {cur}{amount} selected", "{n} lines · {cur}{amount} selected", {
                             cur: cur(),
                             amount: inr(selTotal),
                           })}
@@ -1260,7 +1258,7 @@ export default function FolioView() {
                       <td className="py-1">
                         {translate(h.head)}
                         <span className="ml-1.5 text-xs text-zinc-400">
-                          {t("{n} line{s}", { n: h.lines, s: h.lines === 1 ? "" : "s" })}
+                          {tn(h.lines, "{n} line", "{n} lines")}
                         </span>
                       </td>
                       <td className="py-1 text-right text-zinc-500">
@@ -1444,7 +1442,9 @@ export default function FolioView() {
                     India, ZATCA simplified invoice in Saudi Arabia…) */}
                 {doc?.footer
                   ? t(doc.footer)
-                  : t("This is a computer-generated invoice.")}
+                  : fiscal
+                    ? t("This is a computer-generated invoice.")
+                    : t("This is a computer-generated bill.")}
                 {property.gstin && property.tax_note
                   ? ` ${t(property.tax_note)}`
                   : ""}

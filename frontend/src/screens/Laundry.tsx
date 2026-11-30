@@ -10,7 +10,7 @@ import { Button } from "../components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { cn } from "../lib/utils"
 import { cur } from "../lib/money"
-import { useT, t as translate, useUILanguage } from "../lib/i18n"
+import { useT, t as translate, useUILanguage, tn } from "../lib/i18n"
 import {
   ExpressToggle,
   inr,
@@ -542,9 +542,7 @@ export default function Laundry() {
               }
               onClick={submitCollect}
             >
-              {t("Collect {n} piece{s} · {total}", {
-                n: countPieces,
-                s: countPieces === 1 ? "" : "s",
+              {tn(countPieces, "Collect {n} piece · {total}", "Collect {n} pieces · {total}", {
                 total: `${cur()}${inr(countTotal)}`,
               })}
             </Button>
@@ -1106,10 +1104,7 @@ function Billing({
             </div>
             {rev.non_billable_orders > 0 && (
               <p className="mt-2 text-xs text-zinc-400">
-                {t("+{n} house / complimentary order{s} (not billed)", {
-                  n: rev.non_billable_orders,
-                  s: rev.non_billable_orders === 1 ? "" : "s",
-                })}
+                {tn(rev.non_billable_orders, "+{n} house / complimentary order (not billed)", "+{n} house / complimentary orders (not billed)")}
               </p>
             )}
             {rev.by_service.length > 0 && (

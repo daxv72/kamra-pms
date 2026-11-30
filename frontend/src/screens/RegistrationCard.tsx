@@ -7,7 +7,7 @@ import EditableNationality from "../components/EditableNationality"
 import { Button } from "../components/ui/button"
 import { chargesTax, cur, locale, moneyLocale, taxLabel, useLocale } from "../lib/money"
 import { serverError } from "../lib/resource"
-import { useT, t as translate, useUILanguage } from "../lib/i18n"
+import { useT, t as translate, useUILanguage, tn } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import RoomChangeDialog from "../components/RoomChangeDialog"
 
@@ -714,7 +714,7 @@ export default function RegistrationCard() {
               <Row
                 label={t("Guests")}
                 value={
-                  t("{n} adult{s}", { n: r.adults, s: r.adults === 1 ? "" : "s" }) +
+                  tn(r.adults, "{n} adult", "{n} adults") +
                   (r.children ? ` + ${t("{n} child", { n: r.children })}` : "")
                 }
               />

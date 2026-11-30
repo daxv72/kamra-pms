@@ -41,7 +41,7 @@ import NoShowDialog from "../components/NoShowDialog"
 import BookingRequests from "../components/BookingRequests"
 import { serverError } from "../lib/resource"
 import { cur, moneyLocale } from "../lib/money"
-import { useT, t as translate, uiDateLocale } from "../lib/i18n"
+import { useT, t as translate, uiDateLocale, tn } from "../lib/i18n"
 import CheckOutDialog from "../components/CheckOutDialog"
 import RoomDrawer, { type RoomTab } from "../components/RoomDrawer"
 import RoomChangeDialog from "../components/RoomChangeDialog"
@@ -271,7 +271,7 @@ function ReservationList(props: {
               {row.room
                 ? t("Room {n}", { n: row.room.split("-").pop() ?? "" })
                 : t("Unassigned")}{" "}
-              · {t("{n} night{s}", { n: row.nights, s: row.nights === 1 ? "" : "s" })} ·{" "}
+              · {tn(row.nights, "{n} night", "{n} nights")} ·{" "}
               {t("{n} ad", { n: row.adults })}
               {row.children ? translate(" + {v0} ch", { v0: String(row.children) }) : ""}
               {row.eta && translate(" · ETA {v0}", { v0: String(row.eta) })}
@@ -559,8 +559,8 @@ function InHouseTable({
                   )}
                 </td>
                 <td className="py-2.5 text-zinc-500">
-                  {t("{n} night{s}", { n: row.nights, s: row.nights === 1 ? "" : "s" })} ·{" "}
-                  {t("{n} adult{s}", { n: row.adults, s: row.adults === 1 ? "" : "s" })}
+                  {tn(row.nights, "{n} night", "{n} nights")} ·{" "}
+                  {tn(row.adults, "{n} adult", "{n} adults")}
                 </td>
                 <td className="py-2.5 pe-1 text-end">
                   <div className="tabular-nums text-zinc-600">

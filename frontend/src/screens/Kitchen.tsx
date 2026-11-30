@@ -11,7 +11,7 @@ import { Button } from "../components/ui/button"
 import { cn } from "../lib/utils"
 import { cur } from "../lib/money"
 import { useFloorFullscreen } from "../lib/kiosk"
-import { useT, t as translate, uiDateLocale } from "../lib/i18n"
+import { useT, t as translate, uiDateLocale, tn } from "../lib/i18n"
 import { usePref } from "../lib/notifications"
 import { playAlert, previewSound } from "../lib/sound"
 import { usePrintStation, type StationPrinter } from "../lib/printStation"
@@ -209,7 +209,7 @@ function StationHead({ station, count }: { station: string; count: number }) {
       <Icon className="size-4 text-zinc-400" />
       <span className="text-xs font-black uppercase tracking-wider text-zinc-500">{t(station)}</span>
       <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-500">
-        {t("{n} item{s}", { n: count, s: count === 1 ? "" : "s" })}
+        {tn(count, "{n} item", "{n} items")}
       </span>
     </div>
   )

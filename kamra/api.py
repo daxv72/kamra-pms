@@ -3594,6 +3594,9 @@ def folio_invoice(folio: str):
 				_(loc.invoice_title(pack)) if settled else _("Provisional Bill")),
 			"title_local": (statutory or {}).get("title_ar"),
 			"is_final": settled,
+			# False when the pack's closed bill is a plain numbered bill, not
+			# a tax invoice: the screen then avoids "invoice" wording
+			"fiscal": loc.fiscal_invoicing(pack),
 			"number": doc.invoice_number or doc.name,
 			"date": str(doc.closed_on or "")[:10] or nowdate(),
 			"amount_in_words": loc.amount_in_words(pack, prop, doc.grand_total),
