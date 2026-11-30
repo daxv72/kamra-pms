@@ -2,6 +2,7 @@
 the site has installed them, and a client that does not know them (old SPA,
 MCP agent) never wipes what is already stored."""
 
+import unittest
 from unittest.mock import patch
 
 import frappe
@@ -19,9 +20,9 @@ from kamra.tests.audit_fixtures import (
 	make_room_type,
 )
 
-FIELD = "birth_place"
+FIELD = "kamra_test_extra_field"
 DECLARED = [
-	{"fieldname": FIELD, "label": "Birth place", "fieldtype": "Data",
+	{"fieldname": FIELD, "label": "Kamra test extra", "fieldtype": "Data",
 	 "options": None, "required": True, "holder": True},
 	{"fieldname": "not_installed", "label": "X", "fieldtype": "Data",
 	 "options": None, "required": True, "holder": False},
@@ -46,10 +47,15 @@ class TestOccupantFields(AuditTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		# never adopt (or later drop) a field the site already has
+		for dt in ("Stay Occupant", "Guest"):
+			if frappe.db.exists("Custom Field", {"dt": dt, "fieldname": FIELD}) \
+					or frappe.db.has_column(dt, FIELD):
+				raise unittest.SkipTest(f"{dt}.{FIELD} already exists on this site; not touching it")
 		# registered first so the fields go even if the setup below fails
 		cls.addClassCleanup(_drop_fields)
 		for dt in ("Stay Occupant", "Guest"):
-			create_custom_field(dt, {"fieldname": FIELD, "label": "Birth place",
+			create_custom_field(dt, {"fieldname": FIELD, "label": "Kamra test extra",
 			                         "fieldtype": "Data", "insert_after": "full_name"
 			                         if dt == "Stay Occupant" else "last_name"})
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- DDL ends the transaction anyway
@@ -83,6 +89,28 @@ class TestOccupantFields(AuditTestCase):
 		self.assertEqual(frappe.db.get_value("Stay Occupant", rows[0]["row"], FIELD),
 		                 "Portoferraio")
 
+	def test_kept_when_rows_have_no_ids(self):
+		self._save([{"full_name": "Mario Rossi", FIELD: "Portoferraio"}])
+		rows = self._save([{"full_name": "Mario Rossi"}])
+		self.assertEqual(frappe.db.get_value("Stay Occupant", rows[0]["row"], FIELD),
+		                 "Portoferraio")
+
+	def test_holder_extra_validation(self):
+		long = "x" * 300
+		checkin.save_guest_details(self.res.name, extra={FIELD: long})
+		self.assertEqual(len(frappe.db.get_value("Guest", self.res.guest, FIELD)), 140)
+		checkin.save_guest_details(self.res.name, extra={FIELD: ""})
+		self.assertFalse(frappe.db.get_value("Guest", self.res.guest, FIELD))
+		sel = [{**DECLARED[0], "fieldtype": "Select", "options": ["A", "B"]}]
+		with patch.object(self.pack, "OCCUPANT_FIELDS", sel, create=True):
+			checkin.save_guest_details(self.res.name, extra={FIELD: "A"})
+			with self.assertRaises(frappe.ValidationError):
+				checkin.save_guest_details(self.res.name, extra={FIELD: "C"})
+		date = [{**DECLARED[0], "fieldtype": "Date"}]
+		with patch.object(self.pack, "OCCUPANT_FIELDS", date, create=True), \
+				self.assertRaises(Exception):
+			checkin.save_guest_details(self.res.name, extra={FIELD: "not a date"})
+
 	def test_uninstalled_field_ignored(self):
 		names = [f["fieldname"] for f in
 		         localization.installed_occupant_fields(self.pack, "Stay Occupant")]
@@ -95,7 +123,7 @@ class TestOccupantFields(AuditTestCase):
 		                           extra={FIELD: "Livorno", "not_installed": "x", "bogus": "y"})
 		self.assertEqual(frappe.db.get_value("Guest", self.res.guest, FIELD), "Livorno")
 		# HTTP clients send JSON strings
-		checkin.save_guest_details(self.res.name, extra='{"birth_place": "Pisa"}')
+		checkin.save_guest_details(self.res.name, extra='{"kamra_test_extra_field": "Pisa"}')
 		self.assertEqual(frappe.db.get_value("Guest", self.res.guest, FIELD), "Pisa")
 
 	def test_locale_lists_installed_only(self):
