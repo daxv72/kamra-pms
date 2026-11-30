@@ -10,7 +10,7 @@ import { useState } from "react"
 import { Camera, Check, IdCard, Loader2, ScanLine, UserRound } from "lucide-react"
 import { call } from "../lib/api"
 import { serverError } from "../lib/resource"
-import { useLocale } from "../lib/money"
+import { useLocale, type OccupantField } from "../lib/money"
 import { useT, t as translate } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import { Button } from "./ui/button"
@@ -33,6 +33,8 @@ export interface GuestOccupant {
   has_id: boolean
   exempt: boolean
   has_photo?: boolean
+  /** the pack's extra fields, by fieldname */
+  extra?: Record<string, string>
 }
 
 interface Draft {
@@ -46,6 +48,7 @@ interface Draft {
   has_id: boolean
   has_photo: boolean
   stated: number | null
+  extra: Record<string, string>
 }
 
 const draft = (o?: GuestOccupant): Draft => ({
@@ -59,6 +62,7 @@ const draft = (o?: GuestOccupant): Draft => ({
   has_id: !!o?.has_id,
   has_photo: !!o?.has_photo,
   stated: o?.guest_stated_age ?? null,
+  extra: { ...(o?.extra ?? {}) },
 })
 
 const inputCls =
@@ -126,6 +130,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
       occupants: named.map((d) => ({
         row: d.row, full_name: d.full_name.trim(), age: d.age === "" ? null : Number(d.age),
         gender: d.gender, nationality: normalizeNationality(d.nationality), id_type: d.id_type, id_number: d.id_number,
+        ...d.extra,
       })),
     })
     let k = 0
@@ -269,6 +274,10 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
                     const tidy = normalizeNationality(e.target.value)
                     if (tidy !== e.target.value) set(i, { nationality: tidy })
                   }} />
+                {loc.occupant_fields.map((f) => (
+                  <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
+                    onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
+                ))}
               </>
             )}
           </div>
@@ -316,6 +325,34 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
         />
       )}
     </section>
+  )
+}
+
+/** One pack-declared field: Data is text, Date a date picker, Select a list. */
+export function OccupantFieldInput({ field, value, onChange, labelled }: {
+  field: OccupantField
+  value: string
+  onChange: (v: string) => void
+  /** a visible label above the input, for forms; cards use the placeholder */
+  labelled?: boolean
+}) {
+  const label = translate(field.label) + (field.required ? " *" : "")
+  const control = field.fieldtype === "Select" ? (
+    <select className={inputCls} value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{labelled ? translate("Choose…") : label}</option>
+      {(field.options ?? []).map((o) => <option key={o} value={o}>{translate(o)}</option>)}
+    </select>
+  ) : (
+    <input className={inputCls} type={field.fieldtype === "Date" ? "date" : "text"} aria-label={label}
+      placeholder={field.fieldtype === "Date" ? undefined : label} value={value}
+      onChange={(e) => onChange(e.target.value)} />
+  )
+  if (!labelled && field.fieldtype !== "Date") return control
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-zinc-500">{label}</span>
+      {control}
+    </label>
   )
 }
 
