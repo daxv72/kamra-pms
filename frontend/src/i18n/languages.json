@@ -12,6 +12,12 @@
     "dir": "ltr"
   },
   {
+    "code": "it",
+    "nativeLabel": "Italiano",
+    "englishLabel": "Italian",
+    "dir": "ltr"
+  },
+  {
     "code": "es",
     "nativeLabel": "Español",
     "englishLabel": "Spanish",
