@@ -34,7 +34,7 @@ A security deposit can't be taken on a {0} booking.,Non è possibile incassare u
 A served quantity can't be negative.,La quantità servita non può essere negativa.
 A stay joins or leaves a trip only through the trip itself.,Un soggiorno entra in un viaggio o ne esce solo tramite il viaggio stesso.
 A stay needs at least one adult.,Un soggiorno richiede almeno un adulto.
-"A stock take needs a note - what did you count, and why does it differ?",Un inventario richiede una nota - cosa hai contato e perché differisce?
+"A stock take needs a note - what did you count, and why does it differ?",Un inventario richiede una nota: cosa è stato contato e perché differisce?
 A supplementary needs a positive quantity.,Un'aggiunta richiede una quantità positiva.
 A {0} bag can't move to {1}.,Una borsa {0} non può passare a {1}.
 A {0} function can't go straight to {1}. From here: {2}.,Un evento {0} non può passare direttamente a {1}. Da qui: {2}.
@@ -411,7 +411,7 @@ Confirm you are cancelling {0}.,Conferma di voler cancellare {0}.
 Confirm {0} in restaurant / minibar charges with the guest.,Conferma con l'ospite {0} di addebiti ristorante / minibar.
 Confirmed Night Rates,Tariffe delle notti confermate
 Connect key,Chiave di connessione
-Connect your channel manager so OTA bookings arrive and rates and availability go out.,Collega il tuo channel manager per ricevere le prenotazioni OTA e inviare tariffe e disponibilità.
+Connect your channel manager so OTA bookings arrive and rates and availability go out.,Collega il channel manager per ricevere le prenotazioni OTA e inviare tariffe e disponibilità.
 Connection,Connessione
 Consecutive failures,Errori consecutivi
 Consent changed on,Consenso modificato il
@@ -697,7 +697,7 @@ Give the counted cash or the count by note.,Indica i contanti contati o il conte
 Give the floor a name.,Dai un nome al piano.
 Give the printer a name.,Dai un nome alla stampante.
 Give the vendor a name.,Dai un nome al fornitore.
-"Good news, {0}: {1} accepted your booking request for {2} to {3}. Reference {4}.","Buone notizie, {0}: {1} ha accettato la tua richiesta di prenotazione per {2} - {3}. Riferimento {4}."
+"Good news, {0}: {1} accepted your booking request for {2} to {3}. Reference {4}.","Buone notizie, {0}: {1} ha accettato la richiesta di prenotazione per {2} - {3}. Riferimento {4}."
 Google Maps Link,Link Google Maps
 Google Reviews URL,URL recensioni Google
 Grand Total,Totale complessivo
@@ -1549,7 +1549,7 @@ Snapshots (undo),Snapshot (annulla)
 "Some accounts are not on this property, or are closed.",Alcuni account non appartengono a questa struttura oppure sono chiusi.
 "Some lines still cost nothing, so the real margin is lower than this. Treat it as a ceiling, not an answer.","Alcune righe non hanno ancora un costo, quindi il margine reale è inferiore. Consideralo un tetto massimo, non un risultato."
 Some lines were not found (or already voided).,Alcune righe non sono state trovate (o sono già stornate).
-"Sorry, {0}: {1} can't accept your booking request for {2} to {3}. Reason: {4}. Reference {5}.","Spiacenti, {0}: {1} non può accettare la tua richiesta di prenotazione per dal {2} al {3}. Motivo: {4}. Riferimento {5}."
+"Sorry, {0}: {1} can't accept your booking request for {2} to {3}. Reason: {4}. Reference {5}.","Spiacenti, {0}: {1} non può accettare la richiesta di prenotazione dal {2} al {3}. Motivo: {4}. Riferimento {5}."
 Sort JSON,JSON ordinamento
 Sort Order,Ordine
 Source,Origine
@@ -1598,7 +1598,7 @@ System Other,Altro di sistema
 System UPI,UPI di sistema
 Table,Tavolo
 Tables,Tavoli
-"Taking or giving back money needs an open till, and your role can't open one. Ask {0} to settle the bill.","Incassare o restituire denaro richiede una cassa aperta, e il tuo ruolo non può aprirne una. Chiedi a {0} di saldare il conto."
+"Taking or giving back money needs an open till, and your role can't open one. Ask {0} to settle the bill.","Incassare o restituire denaro richiede una cassa aperta, e il ruolo non può aprirne una. Chiedi a {0} di saldare il conto."
 Task Type,Tipo di attività
 Task {0} is already {1}.,L'attività {0} è già {1}.
 Tasks,Attività
@@ -1710,7 +1710,7 @@ The guest folio is closed - withhold before closing it.,Il conto ospite è chius
 "The guest folio only has {0:,.2f} in credit. Settle the bill or withhold against it before refunding the deposit.","Il conto ospite ha solo {0:,.2f} di credito. Salda il conto o trattieni su di esso prima di rimborsare la cauzione."
 The guest has no open folio to take these charges.,L'ospite non ha un conto aperto per questi addebiti.
 The guest is already in house. Use Room move to change rooms.,L'ospite è già in casa. Usa Cambio camera per cambiare camera.
-The guest list changed since you opened it. Reload and save again.,L'elenco ospiti è cambiato da quando l'hai aperto. Ricarica e salva di nuovo.
+The guest list changed since you opened it. Reload and save again.,L'elenco ospiti è cambiato dopo l'apertura. Ricarica e salva di nuovo.
 The guest owes {0} - nothing is due back to refund.,L'ospite deve {0}: non c'è nulla da rimborsare.
 The guest pays.,Paga l'ospite.
 The guest's ID was discarded at checkout. Capture it again in the check-in steps.,Il documento dell'ospite è stato eliminato al check-out. Acquisiscilo di nuovo nei passaggi del check-in.
@@ -1810,7 +1810,7 @@ This payment is already refunded in full.,Questo pagamento è già stato rimbors
 This payment was already recorded on {0}.,Questo pagamento è già stato registrato il {0}.
 This payment was already reversed.,Questo pagamento è già stato stornato.
 This payment was already {0}.,Questo pagamento è già {0}.
-This person has access beyond your properties - ask IT.,Questa persona ha accesso oltre le tue strutture: rivolgiti all'IT.
+This person has access beyond your properties - ask IT.,Questa persona ha accesso oltre le strutture assegnate: rivolgersi all'IT.
 This pickup was already collected.,Questo ritiro è già stato effettuato.
 This printer is not a print station.,Questa stampante non è una postazione di stampa.
 This property cannot be booked as an Entire Villa for these dates because an individual room is already booked at {0} under Reservation {1}.,Questa struttura non può essere prenotata come Intera villa per queste date perché una singola camera è già prenotata in {0} con la Prenotazione {1}.
@@ -1950,7 +1950,7 @@ Webhooks can't be sent to internal hosts.,I webhook non possono essere inviati a
 "Webhooks can't be sent to private, loopback or internal addresses.","I webhook non possono essere inviati a indirizzi privati, loopback o interni."
 Website,Sito web
 Weekday,Giorno della settimana
-"Welcome, please let us know if you need anything.","Benvenuto, faccelo sapere se hai bisogno di qualcosa."
+"Welcome, please let us know if you need anything.","Benvenuto, faccelo sapere in caso di necessità."
 What it comes with,Cosa include
 What to say to the guest,Cosa dire all'ospite
 What was asked for can't change. Reject it and ask again.,Quanto richiesto non può cambiare. Rifiutalo e chiedi di nuovo.
@@ -1973,27 +1973,27 @@ Withholding a deposit needs a reason.,Trattenere una cauzione richiede una motiv
 Write the instruction.,Scrivi l'istruzione.
 Write the note first.,Scrivi prima la nota.
 Wrong payment mode pressed,Modalità di pagamento premuta per errore
-You asked for this allowance; another manager approves it.,Hai richiesto tu questo abbuono: lo approva un altro responsabile.
-You can only give access to your own properties.,Puoi dare accesso solo alle tue strutture.
-You can't change your own AI access.,Non puoi modificare il tuo accesso all'AI.
-You can't change your own access - ask another admin.,Non puoi modificare il tuo accesso: chiedi a un altro amministratore.
-You can't change your own job title - ask another admin.,Non puoi modificare la tua qualifica: chiedi a un altro amministratore.
-You cannot edit this report.,Non puoi modificare questo report.
-You don't have access to {0}.,Non hai accesso a {0}.
-You recorded this payment; another Finance user confirms it.,Hai registrato tu questo pagamento: lo conferma un altro utente della Contabilità.
+You asked for this allowance; another manager approves it.,Questo abbuono è stato richiesto dallo stesso utente: lo approva un altro responsabile.
+You can only give access to your own properties.,È possibile dare accesso solo alle strutture assegnate.
+You can't change your own AI access.,Non è possibile modificare il proprio accesso all'AI.
+You can't change your own access - ask another admin.,Non è possibile modificare il proprio accesso: chiedere a un altro amministratore.
+You can't change your own job title - ask another admin.,Non è possibile modificare la propria qualifica: chiedere a un altro amministratore.
+You cannot edit this report.,Questo report non può essere modificato.
+You don't have access to {0}.,Accesso a {0} non consentito.
+You recorded this payment; another Finance user confirms it.,Questo pagamento è stato registrato dallo stesso utente: lo conferma un altro utente della Contabilità.
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,Riceverai offerte da {0} su WhatsApp. Rispondi STOP in qualsiasi momento per annullare l'iscrizione.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Non riceverai più offerte da {0}. I messaggi su prenotazioni e soggiorni continuano. Rispondi START per iscriverti di nuovo.
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Il tuo provider AI agirà come {0}, entro il tuo ruolo. Prezzi, imposte e disponibilità restano in Kamra. Ogni azione è registrata a tuo nome nel Registro attività."
-Your booking request at {0},La tua richiesta di prenotazione presso {0}
-Your role can settle the bill but not check the guest out. Ask Front Desk or a Hotel Admin to press Check out.,Il tuo ruolo può saldare il conto ma non fare il check-out dell'ospite. Chiedi alla Reception o a un Hotel Admin di premere Check-out.
-Your role can't change {0} settings.,Il tuo ruolo non può modificare le impostazioni di {0}.
-Your role cannot open this report.,Il tuo ruolo non può aprire questo report.
-Your role cannot run any part of this pack.,Il tuo ruolo non può eseguire nessuna parte di questo pacchetto.
-Your role cannot run this dataset.,Il tuo ruolo non può eseguire questo dataset.
-Your role cannot save this dataset.,Il tuo ruolo non può salvare questo dataset.
-Your stay at {0} is confirmed,Il tuo soggiorno presso {0} è confermato
-Your team,Il tuo team
-Your till is closed. Open it here to take or give back money.,La tua cassa è chiusa. Aprila qui per incassare o restituire denaro.
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Il provider AI agirà come {0}, entro i limiti del ruolo. Prezzi, imposte e disponibilità restano in Kamra. Ogni azione è registrata a nome dell'utente nel Registro attività."
+Your booking request at {0},Richiesta di prenotazione presso {0}
+Your role can settle the bill but not check the guest out. Ask Front Desk or a Hotel Admin to press Check out.,Il ruolo può saldare il conto ma non fare il check-out dell'ospite. Chiedi alla Reception o a un Hotel Admin di premere Check-out.
+Your role can't change {0} settings.,Il ruolo non può modificare le impostazioni di {0}.
+Your role cannot open this report.,Il ruolo non può aprire questo report.
+Your role cannot run any part of this pack.,Il ruolo non può eseguire nessuna parte di questo pacchetto.
+Your role cannot run this dataset.,Il ruolo non può eseguire questo dataset.
+Your role cannot save this dataset.,Il ruolo non può salvare questo dataset.
+Your stay at {0} is confirmed,Soggiorno presso {0} confermato
+Your team,Il team
+Your till is closed. Open it here to take or give back money.,La cassa è chiusa. Aprila qui per incassare o restituire denaro.
 ZATCA response,Risposta ZATCA
 acknowledge must be a list of check keys.,acknowledge deve essere un elenco di chiavi di controllo.
 advance {0},anticipo {0}
