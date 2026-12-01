@@ -46,6 +46,7 @@ import { getTheme, setTheme } from "./lib/theme"
 import { setLang } from "./lib/dir"
 import { productName, useOfferedLanguages, useT } from "./lib/i18n"
 import { loadLocale } from "./lib/money"
+import { useUiExtensions, withExtensions } from "./lib/extensions"
 import { cn } from "./lib/utils"
 import { useKiosk } from "./lib/kiosk"
 import { getSiteInfo, versionLabel } from "./lib/siteInfo"
@@ -498,7 +499,9 @@ export default function AppShell() {
     return () => window.removeEventListener("kamra:modules-changed", load)
   }, [property])
 
-  const apps = visibleApps(roles, modules, can)
+  // panels other apps declared join their app's menu like any page
+  const uiExtensions = useUiExtensions(property)
+  const apps = withExtensions(visibleApps(roles, modules, can), uiExtensions)
   // the app the desk was last in, kept across reloads of a shared page
   const lastApp = useRef<string | undefined>(
     (() => {

@@ -103,6 +103,8 @@ MODULES = [
      "IT only. A key reaches only its scopes and properties; see Connected apps."),
     ("apps", "Connected apps (connect, pair, disconnect, property profile)",
      "pair is the one allow_guest endpoint here, rate-limited and logged; see Connected apps."),
+    ("ui_extensions", "UI extensions (panels and record sections other apps add)",
+     "Declared with the kamra_ui_extensions hook; only the ones whose module is on and whose permission the user holds are returned."),
     ("public_api", "Public (no auth - booking page, check-in)",
      "These are allow_guest endpoints: no token needed, rate-limited."),
 ]

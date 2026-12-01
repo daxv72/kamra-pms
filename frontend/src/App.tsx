@@ -25,6 +25,7 @@ const PublicListing = lazy(() => import("./screens/PublicListing"))
 const PublicCheckin = lazy(() => import("./screens/PublicCheckin"))
 const FolioView = lazy(() => import("./screens/FolioView"))
 const GuestJourney = lazy(() => import("./screens/GuestJourney"))
+const ExtensionPanel = lazy(() => import("./screens/ExtensionPanel"))
 const HkApp = lazy(() => import("./screens/HkApp"))
 const Guests = lazy(() => import("./screens/Guests"))
 const RegistrationCard = lazy(() => import("./screens/RegistrationCard"))
@@ -229,6 +230,7 @@ export default function App() {
           <Route path="trip/:name" element={<TripConfirmation />} />
           <Route path="guests" element={<Guests />} />
           <Route path="guests/:name" element={<GuestJourney />} />
+          <Route path="x/:key" element={<ExtensionPanel />} />
           <Route path="rooms" element={<RoomsSetup />} />
           <Route
             path="floors"

@@ -22,6 +22,7 @@ import { useAuth } from "../lib/auth"
 import { serverError, updateResource } from "../lib/resource"
 import type { ShellContext } from "../AppShell"
 import EditableNationality from "../components/EditableNationality"
+import ExtensionSections from "../components/ext/ExtensionSections"
 import GuestDocuments, { GuestAvatar, type GuestDocs } from "../components/GuestDocuments"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
@@ -743,6 +744,10 @@ export default function GuestJourney() {
             </CardContent>
           </Card>
         </div>
+      </div>
+      {/* sections other apps declared for a guest */}
+      <div className="mt-4">
+        <ExtensionSections target="Guest" name={guest.name} />
       </div>
     </div>
   )
