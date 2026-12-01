@@ -12443,6 +12443,55 @@ def t_pack_hard_checkin_steps():
 		assert api.check_in(res2.name)["ok"]
 
 
+@check("a pack can say which occupants need an ID: False waives it, True overrides the minor exemption")
+def t_pack_occupant_needs_id():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, checkin, localization
+	from kamra.localization import generic
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.CHECKIN_HARD_STEPS = ("guest_ids",)
+	pack.DEFAULT_NATIONALITY = "Indian"  # a home-country minor is exempt by default
+	patch = mock.patch.object(localization, "pack_for", lambda *a, **k: pack)
+
+	assert localization.occupant_needs_id(generic, None, None) is None
+
+	def ids(name):
+		return checkin.build_context(frappe.get_doc("Reservation", name))["ids"]
+
+	with _steps_enforced(), _no_deposit_policy(), patch:
+		res = _ci_stay("Eval NeedsId", "+91 70034 70001", room=_ci_room("G350"))
+		checkin.save_guest_details(res.name, id_type="Passport", id_number="NI1234567")
+		res = frappe.get_doc("Reservation", res.name)
+		res.append("occupants", {"full_name": "Eval NeedsId Adult", "age": 40})
+		res.append("occupants", {"full_name": "Eval NeedsId Child", "age": 8, "nationality": "Indian"})
+		res.adults = 3
+		res.save(ignore_permissions=True)
+
+		# no hook: today's rule - the adult needs an ID, the (home) minor does not
+		missing = ids(res.name)["missing"]
+		assert "Eval NeedsId Adult" in missing and "Eval NeedsId Child" not in missing, missing
+
+		# False: the adult without an ID is not missing, shows as exempt, and check-in passes
+		pack.occupant_needs_id = lambda res, row: False
+		out = ids(res.name)
+		assert out["ok"] and out["missing"] == [], out
+		assert all(o["exempt"] for o in out["occupants"]), out["occupants"]
+
+		# True: even the minor must show an ID
+		pack.occupant_needs_id = lambda res, row: True
+		out = ids(res.name)
+		assert "Eval NeedsId Child" in out["missing"] and "Eval NeedsId Adult" in out["missing"], out
+		assert not any(o["exempt"] for o in out["occupants"]), out["occupants"]
+		_refused(api.check_in, res.name, exc=checkin.CheckInStepsMissing, contains="Eval NeedsId Child")
+
+		pack.occupant_needs_id = lambda res, row: False
+		checkin.complete_checkin_step(res.name, "guest_ids")
+		assert api.check_in(res.name)["ok"]
+
+
 @check("app-declared UI extensions: filtered by the property's modules and the user's permissions")
 def t_ui_extensions_filtered():
 	from unittest import mock
@@ -12548,7 +12597,7 @@ def execute():
 		           t_audit_anomalies, t_early_arrival_check_in,
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
 		           t_non_fiscal_bill, t_occupant_fields_gate,
-		           t_pack_hard_checkin_steps, t_pack_link_and_stay_fields,
+		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
 		           t_ui_extensions_filtered):
 			fn()
 	finally:

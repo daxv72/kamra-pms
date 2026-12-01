@@ -141,8 +141,8 @@ def _ids(res, guest) -> dict:
 	"""Whose ID is still missing, under the country's register rules: a
 	minor is recorded by name and age only unless the pack keeps their ID."""
 	from kamra.localization import (
-		holder_fields, installed_occupant_fields, is_minor, minor_id_kept, pack_for,
-		register_missing)
+		holder_fields, installed_occupant_fields, is_minor, minor_id_kept, occupant_needs_id,
+		pack_for, register_missing)
 	pack = pack_for(res.property)
 	missing = []
 	# fields the pack's register requires on every occupant, and on the main guest
@@ -165,16 +165,21 @@ def _ids(res, guest) -> dict:
 		adults_named += 0 if minor else 1
 		exempt = minor and not minor_id_kept(pack, o.nationality)
 		has = bool(o.id_number or o.get("id_file"))
-		if not exempt and not has:
+		# the pack may say this occupant always (True), or never (False), shows
+		# an ID document; None keeps the minor rule above
+		hook = occupant_needs_id(pack, res, o)
+		needs_id = (not exempt) if hook is None else bool(hook)
+		if needs_id and not has:
 			missing.append(o.full_name)
-		if not exempt:
+		# the register's fields: everyone it covers, a minor the pack asks an ID of included
+		if not exempt or hook:
 			missing.extend(f"{o.full_name}: {_(f['label'])}" for f in need
 			               if not o.get(f["fieldname"]))
 		occupants.append({
 			"row": o.name, "full_name": o.full_name, "age": age,
 			"guest_stated_age": o.get("guest_stated_age") or None,
 			"gender": o.gender, "nationality": o.nationality, "id_type": o.id_type,
-			"id_number": _mask(o.id_number), "has_id": has, "exempt": exempt,
+			"id_number": _mask(o.id_number), "has_id": has, "exempt": not needs_id,
 			"has_photo": bool(o.get("photo")),
 			"extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in occupant_cols},
 		})
