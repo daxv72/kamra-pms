@@ -209,6 +209,21 @@ def occupant_fields(pack) -> list[dict]:
 	return [dict(f) for f in getattr(pack, "OCCUPANT_FIELDS", None) or []]
 
 
+def checkin_hard_steps(pack) -> tuple[str, ...]:
+	"""Check-in steps that refuse check_in: the room always, plus any the
+	pack names in CHECKIN_HARD_STEPS (e.g. a register it must file)."""
+	from kamra.sop import CHECKIN_ALWAYS_REQUIRED
+	extra = getattr(pack, "CHECKIN_HARD_STEPS", None) or ()
+	return tuple(dict.fromkeys((*CHECKIN_ALWAYS_REQUIRED, *extra)))
+
+
+def register_missing(pack, res) -> list[str]:
+	"""What the pack's register still lacks for this stay, as translated
+	messages, from the pack's optional register_missing(res) hook."""
+	fn = getattr(pack, "register_missing", None)
+	return list(fn(res) or []) if fn else []
+
+
 def installed_occupant_fields(pack, doctype: str) -> list[dict]:
 	"""The declared occupant fields whose column exists on `doctype`: a pack
 	may declare more than the site has installed, and those are ignored."""

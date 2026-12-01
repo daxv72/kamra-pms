@@ -4461,7 +4461,7 @@ def _checkin_backfill(res) -> list[dict]:
 	from kamra.checkin import evaluate, soft_pending
 	steps, _ctx = evaluate(res)
 	return [{"step": s["step_key"], "title": s["title"], "tip": s.get("tip") or ""}
-	        for s in soft_pending(steps)]
+	        for s in soft_pending(steps, res.property)]
 
 
 @frappe.whitelist()
@@ -4832,7 +4832,7 @@ def check_in(reservation: str, room: str | None = None,
 	out = {"ok": True, "reservation": doc.name, "room": doc.room,
 	       "checked_in_by": frappe.session.user}
 	steps, _ctx = evaluate(doc)
-	pending = soft_pending(steps)
+	pending = soft_pending(steps, doc.property)
 	if pending:
 		out["pending_backfill"] = [
 			{"step": s["step_key"], "title": s["title"]} for s in pending]
