@@ -12306,6 +12306,81 @@ def t_occupant_fields_gate():
 		assert not any("Sex" in t for t in tips), tips
 
 
+def _eval_country_search(txt, context, limit):
+	return [{"value": "Italy", "label": "Italy"}]
+
+
+@check("pack occupant fields: Link with search, stay-level holder fields, validated extras")
+def t_pack_link_and_stay_fields():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, checkin, localization
+	from kamra.localization import generic
+
+	link = {"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Link",
+	        "options": "Country", "required": False, "holder": False,
+	        "search": "kamra.scripts.eval_harness._eval_country_search"}
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.OCCUPANT_FIELDS = [
+		link,
+		{"fieldname": "special_requests", "label": "Stay note", "fieldtype": "Data",
+		 "required": True, "holder": "stay"},
+		{"fieldname": "date_of_birth", "label": "Born", "fieldtype": "Date",
+		 "required": False, "holder": True},
+	]
+	# no spare Stay Occupant column to carry a Link or Date (DDL would commit):
+	# the value rules and the search are checked on the field spec itself, and
+	# update_occupants with a stand-in Date field
+	vov = localization.validate_occupant_value
+	assert vov(link, "") is None and vov(link, "Italy") == "Italy"
+	_refused(vov, link, "Nowhere", contains="pick a value from the list")
+	date = {"fieldname": "date_of_birth", "label": "Born", "fieldtype": "Date"}
+	assert vov(date, "1990-02-03") == "1990-02-03"
+	_refused(vov, date, "1990-02-31", contains="not a valid date")
+	assert vov({"fieldname": "x", "fieldtype": "Data"}, " " + "a" * 200) == "a" * 140
+	_refused(vov, {"fieldname": "x", "label": "X", "fieldtype": "Select", "options": ["a"]}, "b",
+	         contains="listed options")
+
+	with _steps_enforced(), mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		gname = _guest("Eval LinkStay", "+91 70000 06201")
+		res = _res(gname, "2036-10-05", "2036-10-07", _ledger_room("F6201"))
+		frappe.db.set_value("Reservation", res.name, "adults", 1)
+		assert api.search_occupant_field(P, "nationality", "it") == [{"value": "Italy", "label": "Italy"}]
+		_refused(api.search_occupant_field, P, "special_requests", "x", contains="no search")
+		_refused(api.search_occupant_field, P, "nope", "x", contains="no search")
+
+		hf = {f["fieldname"]: f["store"] for f in api.property_locale(P)["holder_fields"]}
+		assert hf == {"special_requests": "Reservation", "date_of_birth": "Guest"}, hf
+
+		checkin.save_guest_details(res.name, extra={"special_requests": "late"})
+		assert frappe.db.get_value("Reservation", res.name, "special_requests") == "late"
+		_refused(checkin.save_guest_details, res.name, extra={"date_of_birth": "1990-02-31"},
+		         contains="not a valid date")
+		checkin.save_guest_details(res.name, extra={"date_of_birth": "1990-02-03"})
+		assert str(frappe.db.get_value("Guest", gname, "date_of_birth")) == "1990-02-03"
+		# the stay-level field is read back for the screen
+		payload = checkin.checkin_flow(res.name)
+		assert payload["guest"]["extra"]["special_requests"] == "late", payload["guest"]["extra"]
+
+		# a required stay-level holder field is a register gap until filled
+		frappe.db.set_value("Reservation", res.name, "special_requests", "")
+		ids = checkin.build_context(frappe.get_doc("Reservation", res.name))["ids"]
+		assert any("Stay note" in m for m in ids["missing"]), ids["missing"]
+
+	stand_in = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	seen = {"fieldname": "seen_on", "label": "Seen", "fieldtype": "Date", "required": False,
+	        "holder": False}
+	stand_in.OCCUPANT_FIELDS = [seen]
+	real = localization.installed_occupant_fields
+	with _steps_enforced(), mock.patch.object(localization, "pack_for", lambda *a, **k: stand_in), \
+			mock.patch.object(localization, "installed_occupant_fields",
+			                  lambda p, dt: [seen] if dt == "Stay Occupant" else real(p, dt)):
+		_refused(api.update_occupants, res.name,
+		         [{"full_name": "Eval LinkKid", "seen_on": "2036-02-31"}], contains="not a valid date")
+		api.update_occupants(res.name, [{"full_name": "Eval LinkKid", "seen_on": "2036-02-03"}])
+
+
 @check("a pack can make check-in steps hard and add register checks: guest_ids refuses check_in, walk-in included")
 def t_pack_hard_checkin_steps():
 	from types import SimpleNamespace
@@ -12411,7 +12486,7 @@ def execute():
 		           t_audit_anomalies, t_early_arrival_check_in,
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
 		           t_non_fiscal_bill, t_occupant_fields_gate,
-		           t_pack_hard_checkin_steps):
+		           t_pack_hard_checkin_steps, t_pack_link_and_stay_fields):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

@@ -2325,6 +2325,31 @@ def add_occupant_names(reservation: str, names):
 	return {"reservation": reservation, "added": added}
 
 
+def _occupant_extra(field: dict, value, stored, validate) -> str:
+	"""A pack field's value for a register row: checked unless it is what the
+	row already holds (a value stored earlier is never re-judged)."""
+	if (value or "") == (stored or ""):
+		return value or ""
+	return validate(field, value) or ""
+
+
+@frappe.whitelist()
+@require_perm("Reservation", "handle_stays")
+def search_occupant_field(property: str, fieldname: str, txt: str = "",
+                          context: dict | str | None = None):
+	"""Suggestions for a pack occupant field of type Link, from the search
+	function its country pack names: [{value, label}]. context: the current
+	values of the fields the pack asked to see (a dict or JSON)."""
+	from kamra.localization import occupant_fields, pack_for
+	if isinstance(context, str):
+		context = frappe.parse_json(context) if context.strip() else {}
+	field = next((f for f in occupant_fields(pack_for(property))
+	              if f["fieldname"] == fieldname), None)
+	if not field or field.get("fieldtype") != "Link" or not field.get("search"):
+		frappe.throw(_("This field has no search."))
+	return frappe.get_attr(field["search"])((txt or "").strip(), context or {}, 20)
+
+
 @frappe.whitelist()
 @require_perm("Reservation", "handle_stays")
 def update_occupants(reservation: str, occupants):
@@ -2345,11 +2370,13 @@ def update_occupants(reservation: str, occupants):
 		pack_for,
 		store_id_number,
 		validate_id_type,
+		validate_occupant_value,
 	)
 	pack = pack_for(doc.property)
 	default_nat = getattr(pack, "DEFAULT_NATIONALITY", "")
 	# pack-declared extra fields installed on the doctype
-	extra_names = [f["fieldname"] for f in installed_occupant_fields(pack, "Stay Occupant")]
+	extra_fields = installed_occupant_fields(pack, "Stay Occupant")
+	extra_names = [f["fieldname"] for f in extra_fields]
 	# scans survive edits even when the client sends stale rows: carry the
 	# stored id_file for any row that comes back without one
 	existing_scans = {o.name: o.get("id_file")
@@ -2410,7 +2437,9 @@ def update_occupants(reservation: str, occupants):
 			"guest_stated_age": stated_ages.get(o.get("row")) or None,
 			"photo": existing_photos.get(o.get("row")) or None,
 			# a client that doesn't know the extra fields leaves them as stored
-			**{k: o.get(k) or "" for k in extra_names},
+			**{f["fieldname"]: _occupant_extra(f, o.get(f["fieldname"]),
+			                                   prev.get(f["fieldname"]), validate_occupant_value)
+			   for f in extra_fields},
 		}
 		row.update(_occupant_times(
 			o, existing_times.get(o.get("row"))
@@ -9254,13 +9283,20 @@ def property_locale(property: str):
 	localization pack. Drives the frontend's money formatting and tax dropdowns
 	so no screen hardcodes ₹ or GST %. `integrations` says which country
 	integrations (gateways, tax return, ID checks) this property has."""
-	from kamra.localization import front_desk_vocabulary, installed_occupant_fields, integrations, pack_for
+	from kamra.localization import (
+		front_desk_vocabulary,
+		holder_fields,
+		installed_occupant_fields,
+		integrations,
+		pack_for,
+	)
 	from kamra.settings import get_setting
 	prop = frappe.get_cached_doc("Property", property)
 	pack = pack_for(property)
 	return {**pack.locale(prop), **front_desk_vocabulary(pack),
 	        "integrations": integrations(pack),
 	        "occupant_fields": installed_occupant_fields(pack, "Stay Occupant"),
+	        "holder_fields": holder_fields(pack),
 	        # the rate the server puts on any food & beverage charge, whatever
 	        # rate the caller picked (_resolve_charge_gst) - so the folio's
 	        # charge form shows the rate that will apply instead of a choice
