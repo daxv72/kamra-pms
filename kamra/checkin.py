@@ -3,8 +3,9 @@
 The steps and which of them are required come from the property's check-in
 SOP (kamra.sop, "checkin"; Settings > Front desk > Check-in steps). This
 module builds what each step needs, records who did each step and when, and
-holds the one hard rule the server enforces: check_in refuses only while
-there is no room (assign_room). Other steps the property marks required are
+holds the hard rule the server enforces: check_in refuses while there is no
+room (assign_room), and while any step the country pack makes hard
+(CHECKIN_HARD_STEPS) is open. Other steps the property marks required are
 soft: the desk can check the guest in and finish them later (backfill).
 
 Every step writes through the existing writer for its data: rooms through
@@ -14,7 +15,7 @@ through the folio, requests through create_ticket. The step record itself
 trail, and each step also lands in the activity log under the operator who
 did it.
 
-Only the room step cannot be skipped. Soft-required steps can be skipped
+Only the room step, and any step the pack makes hard, cannot be skipped. Soft-required steps can be skipped
 with a reason, or left open and finished after check-in.
 """
 
@@ -60,8 +61,11 @@ class CheckInStepsMissing(frappe.ValidationError):
 def checkin_steps(property: str) -> list[dict]:
 	"""The property's check-in steps in order: its SOP template, with any
 	built-in step it lacks added back at its default (a template saved
-	before a step existed keeps working) and the room always required."""
-	from kamra.sop import CHECKIN_ALWAYS_REQUIRED, checkin_default_steps
+	before a step existed keeps working), the room always required and any
+	step the country pack makes hard."""
+	from kamra.localization import checkin_hard_steps, pack_for
+	from kamra.sop import checkin_default_steps
+	hard = checkin_hard_steps(pack_for(property))
 	# read-only: a property with no saved template uses the defaults (the
 	# settings page saves one); never seed it from here, so two desks
 	# opening check-ins at once don't race to insert the same template
@@ -81,7 +85,7 @@ def checkin_steps(property: str) -> list[dict]:
 	out = []
 	for s in steps:
 		s = dict(s)
-		if s.get("step_key") in CHECKIN_ALWAYS_REQUIRED:
+		if s.get("step_key") in hard:
 			s["is_blocking"] = 1
 		out.append(s)
 	out.sort(key=lambda s: int(s.get("sequence") or 0))
@@ -135,7 +139,8 @@ def _symbol(property: str) -> str:
 def _ids(res, guest) -> dict:
 	"""Whose ID is still missing, under the country's register rules: a
 	minor is recorded by name and age only unless the pack keeps their ID."""
-	from kamra.localization import installed_occupant_fields, is_minor, minor_id_kept, pack_for
+	from kamra.localization import (
+		installed_occupant_fields, is_minor, minor_id_kept, pack_for, register_missing)
 	pack = pack_for(res.property)
 	missing = []
 	# fields the pack's register requires on every occupant, and on the main guest
@@ -171,6 +176,8 @@ def _ids(res, guest) -> dict:
 			"has_photo": bool(o.get("photo")),
 			"extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in occupant_cols},
 		})
+	# whatever else the pack's register needs for this stay
+	missing.extend(register_missing(pack, res))
 	# every adult on the booking is in the register, by name and ID
 	unnamed = max(0, cint(res.adults) - adults_named)
 	if unnamed:
@@ -399,40 +406,48 @@ def evaluate(res, room_override: str | None = None) -> tuple[list[dict], dict]:
 	return steps, ctx
 
 
-def hard_missing(steps: list[dict]) -> list[dict]:
-	"""Steps that refuse check_in: only the room (no room, no stay)."""
+def hard_missing(steps: list[dict], property: str | None = None) -> list[dict]:
+	"""Steps that refuse check_in: the room (no room, no stay) and any step
+	the property's country pack makes hard. Without a property: the room."""
+	from kamra.localization import checkin_hard_steps, pack_for
 	from kamra.sop import CHECKIN_ALWAYS_REQUIRED
+	hard = checkin_hard_steps(pack_for(property)) if property else CHECKIN_ALWAYS_REQUIRED
 	return [s for s in steps
-	        if s.get("step_key") in CHECKIN_ALWAYS_REQUIRED
+	        if s.get("step_key") in hard
 	        and s.get("relevant") and s.get("state") != "done"]
 
 
-def soft_pending(steps: list[dict]) -> list[dict]:
-	"""Property-marked required steps still open — warn and backfill later;
-	they do not refuse check_in."""
+def soft_pending(steps: list[dict], property: str | None = None) -> list[dict]:
+	"""Property-marked required steps still open, other than the hard ones —
+	warn and backfill later; they do not refuse check_in."""
+	from kamra.localization import checkin_hard_steps, pack_for
 	from kamra.sop import CHECKIN_ALWAYS_REQUIRED
+	hard = checkin_hard_steps(pack_for(property)) if property else CHECKIN_ALWAYS_REQUIRED
 	return [s for s in steps
 	        if s.get("is_blocking") and s.get("relevant") and s.get("state") != "done"
-	        and s.get("step_key") not in CHECKIN_ALWAYS_REQUIRED]
+	        and s.get("step_key") not in hard]
 
 
-def missing_required(steps: list[dict]) -> list[dict]:
-	"""What still blocks check_in (room only). Kept name for callers."""
-	return hard_missing(steps)
+def missing_required(steps: list[dict], property: str | None = None) -> list[dict]:
+	"""What still blocks check_in. Kept name for callers."""
+	return hard_missing(steps, property)
 
 
 def assert_ready(res, room: str | None = None) -> None:
-	"""check_in's hard gate: a room must be assigned. Other required steps
-	are soft — check_in goes through and the desk finishes them later.
+	"""check_in's hard gate: a room must be assigned, and any step the
+	country pack makes hard must be done. Other required steps are soft —
+	check_in goes through and the desk finishes them later.
 	Turned off only by server code (frappe.flags), never by a request."""
 	if frappe.flags.kamra_checkin_steps_off:
 		return
 	steps, _ctx = evaluate(res, room_override=room)
-	todo = hard_missing(steps)
+	todo = hard_missing(steps, res.property)
 	if todo:
-		frappe.throw(
-			_("Assign a room before check-in."),
-			exc=CheckInStepsMissing, title=_("Check-in not finished"))
+		if any(s.get("step_key") == "assign_room" for s in todo):
+			msg = _("Assign a room before check-in.")
+		else:
+			msg = _("Finish before check-in: {0}").format("; ".join(s.get("tip") or s["title"] for s in todo))
+		frappe.throw(msg, exc=CheckInStepsMissing, title=_("Check-in not finished"))
 
 
 def early_arrival_to(res) -> str | None:
@@ -596,10 +611,10 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		},
 		"vocabulary": front_desk_vocabulary(pack_for(res.property)),
 		"steps": steps,
-		"missing_required": [s["step_key"] for s in hard_missing(steps)],
+		"missing_required": [s["step_key"] for s in hard_missing(steps, res.property)],
 		"pending_backfill": [
 			{"step": s["step_key"], "title": s["title"], "tip": s.get("tip") or ""}
-			for s in soft_pending(steps)],
+			for s in soft_pending(steps, res.property)],
 		"rooms": _free_rooms(res) if not res.room else [],
 		# booked to arrive after today: check_in moves the arrival here
 		"early_arrival_to": early_arrival_to(res),
@@ -622,8 +637,8 @@ def check_in_readiness(reservation: str):
 	steps for it."""
 	res = _res(reservation)
 	steps, _ctx = evaluate(res)
-	hard = hard_missing(steps)
-	soft = soft_pending(steps)
+	hard = hard_missing(steps, res.property)
+	soft = soft_pending(steps, res.property)
 	return {
 		"reservation": res.name, "status": res.status,
 		"ready": res.status == "Confirmed" and not hard,
@@ -660,14 +675,14 @@ def complete_checkin_step(reservation: str, step: str, note: str | None = None):
 @frappe.whitelist(methods=["POST"])
 @require_perm("Reservation", "guided_check_in")
 def skip_checkin_step(reservation: str, step: str, reason: str | None = None):
-	"""Skip a step to finish later. Only the room cannot be skipped."""
-	from kamra.sop import CHECKIN_ALWAYS_REQUIRED
+	"""Skip a step to finish later. Only the room, and any step the country
+	pack makes hard, cannot be skipped."""
+	from kamra.localization import checkin_hard_steps, pack_for
 	res = _res(reservation)
 	_open(res)
 	s = _step(res, step)
-	if (s.get("step_key") or step) in CHECKIN_ALWAYS_REQUIRED:
-		frappe.throw(_("{0} cannot be skipped — assign a room first.")
-		             .format(_(s.get("title") or step)))
+	if (s.get("step_key") or step) in checkin_hard_steps(pack_for(res.property)):
+		frappe.throw(_("{0} cannot be skipped.").format(_(s.get("title") or step)))
 	note = (reason or "").strip() or _("Backfill after check-in")
 	record_step(res, step, "skipped", note=note)
 	return checkin_flow(reservation)

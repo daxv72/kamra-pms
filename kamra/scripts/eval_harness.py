@@ -13219,6 +13219,54 @@ def t_occupant_fields_gate():
 		assert not any("Sex" in t for t in tips), tips
 
 
+@check("a pack can make check-in steps hard and add register checks: guest_ids refuses check_in, walk-in included")
+def t_pack_hard_checkin_steps():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, checkin, localization
+	from kamra.localization import generic
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.CHECKIN_HARD_STEPS = ("guest_ids",)
+	msg = "Register: birth place"
+	pack.register_missing = lambda res: [msg]
+	patch = mock.patch.object(localization, "pack_for", lambda *a, **k: pack)
+
+	assert localization.checkin_hard_steps(generic) == ("assign_room",)
+	assert localization.checkin_hard_steps(pack) == ("assign_room", "guest_ids")
+	assert localization.register_missing(generic, None) == []
+
+	with _steps_enforced(), _no_deposit_policy(), patch:
+		room = _ci_room("G346")
+		res = _ci_stay("Eval HardIds", "+91 70034 60001", room=room)
+		checkin.save_guest_details(res.name, id_type="Passport", id_number="HI1234567")
+		ids = checkin.build_context(frappe.get_doc("Reservation", res.name))["ids"]
+		assert ids["ok"] is False and msg in ids["missing"], ids
+		_refused(api.check_in, res.name, exc=checkin.CheckInStepsMissing, contains=msg)
+		_refused(checkin.skip_checkin_step, res.name, "guest_ids", "later",
+		         contains="cannot be skipped")
+		assert "guest_ids" in {m["step"] for m in checkin.check_in_readiness(res.name)["missing_required"]}
+		walk_room = _ci_room("G347")
+		_refused(api.walk_in, P, RT, walk_room, add_days(nowdate(), 1), "Eval HardWalk",
+		         phone="+91 70034 60002", id_type="Passport", id_number="HW1234567", adults=1,
+		         exc=checkin.CheckInStepsMissing, contains=msg)
+		# the register is complete, but the desk has not confirmed the step yet
+		pack.register_missing = lambda res: []
+		_refused(api.check_in, res.name, exc=checkin.CheckInStepsMissing)
+		checkin.complete_checkin_step(res.name, "guest_ids")
+		assert api.check_in(res.name)["ok"]
+		# a walk-in with an ID and a complete register goes straight in
+		out = api.walk_in(P, RT, _ci_room("G349"), add_days(nowdate(), 1), "Eval HardWalk Ok",
+		                  phone="+91 70034 60004", id_type="Passport", id_number="HW7654321", adults=1)
+		assert frappe.db.get_value("Reservation", out["reservation"], "status") == "Checked In", out
+
+	# a pack that does not opt in keeps today's soft behaviour
+	with _steps_enforced(), _no_deposit_policy():
+		res2 = _ci_stay("Eval SoftIds", "+91 70034 60003", room=_ci_room("G348"))
+		assert api.check_in(res2.name)["ok"]
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -13287,7 +13335,8 @@ def execute():
 		           t_pos_refunds_whole_units, t_room_stay_competition,
 		           t_meal_plan_tax_inside, t_stock_backdate_limit,
 		           t_orders_export_formulas, t_walk_in_party, t_checkin_left_to_pay, t_moved_price_survives_extension, t_no_discount_charge, t_ota_total_follows_dates,
-		           t_non_fiscal_bill, t_occupant_fields_gate):
+		           t_non_fiscal_bill, t_occupant_fields_gate,
+		           t_pack_hard_checkin_steps):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
