@@ -2485,6 +2485,10 @@ def update_occupants(reservation: str, occupants):
 	# an agent that sends rows without ids keeps each guest's extra fields: match by name
 	extras_by_name = {(o.full_name or "").strip().casefold(): {k: o.get(k) for k in extra_names}
 	                  for o in (doc.get("occupants") or [])} if extra_names else {}
+	# a row the client sends back by id keeps its name (and creation), so whatever points at a guest's
+	# register row keeps pointing at it; rows without an id are new rows, as before
+	kept_rows = {o.name: (o.creation, o.owner) for o in (doc.get("occupants") or [])}
+	reused = set()
 	doc.set("occupants", [])
 	stale_scans, minors_trimmed = [], 0
 	for o in occupants or []:
@@ -2538,6 +2542,11 @@ def update_occupants(reservation: str, occupants):
 			row.update(trim)
 		if row["id_type"] and row["id_type"] != existing_types.get(o.get("row")):
 			validate_id_type(doc.property, row["id_type"])
+		row_id = o.get("row")
+		if row_id in kept_rows and row_id not in reused:
+			reused.add(row_id)
+			creation, owner = kept_rows[row_id]
+			row.update({"name": row_id, "creation": creation, "owner": owner})
 		doc.append("occupants", row)
 	doc.save()
 	# a row taken off the register takes its ID scan and photo with it
