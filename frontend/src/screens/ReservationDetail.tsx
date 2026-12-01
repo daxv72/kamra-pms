@@ -43,6 +43,7 @@ import RoomChangeDialog from "../components/RoomChangeDialog"
 import CheckOutDialog from "../components/CheckOutDialog"
 import CheckInDialog from "../components/CheckInDialog"
 import StayInstructions from "../components/StayInstructions"
+import ExtensionSections from "../components/ext/ExtensionSections"
 import { cur, moneyLocale } from "../lib/money"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
@@ -784,6 +785,8 @@ export default function ReservationDetail({
           }}
         />
       )}
+      {/* sections other apps declared for a reservation */}
+      <ExtensionSections target="Reservation" name={name} />
       {markingNoShow && (
         <NoShowDialog
           reservation={name}

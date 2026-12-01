@@ -30,6 +30,7 @@ import { call, getCurrentProperty } from "../lib/api"
 import { useAuth } from "../lib/auth"
 import { itemVisible, visibleApps, type AppNavItem } from "../lib/apps"
 import type { Can } from "../lib/can"
+import { type UiExtension, useUiExtensions, withExtensions } from "../lib/extensions"
 import { FEATURES } from "../lib/searchIndex"
 import { cn } from "../lib/utils"
 import { cur, moneyLocale } from "../lib/money"
@@ -66,13 +67,13 @@ function rank(text: string, q: string): number | null {
 // sidebar uses, so the palette reaches exactly the pages the user may open -
 // no second list to keep in sync, and item-level gates (Developers, Frappe
 // Desk) are honoured too.
-function navItemsForRoles(roles: string[], can: Can): {
+function navItemsForRoles(roles: string[], can: Can, exts: UiExtension[] | null): {
   item: AppNavItem
   app: string
 }[] {
   const out: { item: AppNavItem; app: string }[] = []
   const seen = new Set<string>()
-  for (const app of visibleApps(roles, undefined, can)) {
+  for (const app of withExtensions(visibleApps(roles, undefined, can), exts)) {
     for (const item of app.items) {
       if (!itemVisible(item, roles, can)) continue
       const key = item.to ?? item.href ?? item.label
@@ -226,7 +227,8 @@ export function CommandPalette() {
     }
   }, [searchQ, open])
 
-  const navItems = useMemo(() => navItemsForRoles(roles, can), [roles, can])
+  const uiExtensions = useUiExtensions(getCurrentProperty())
+  const navItems = useMemo(() => navItemsForRoles(roles, can, uiExtensions), [roles, can, uiExtensions])
 
   const navResults = useMemo<Result[]>(
     () =>

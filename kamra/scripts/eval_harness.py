@@ -12443,6 +12443,46 @@ def t_pack_hard_checkin_steps():
 		assert api.check_in(res2.name)["ok"]
 
 
+@check("app-declared UI extensions: filtered by the property's modules and the user's permissions")
+def t_ui_extensions_filtered():
+	from unittest import mock
+
+	from kamra.ui_extensions import get_ui_extensions
+
+	declared = [
+		{"key": "eval-desk", "kind": "panel", "app": "front-desk", "label": "Eval desk",
+		 "icon": "ClipboardCheck", "method": "kamra.api.enabled_modules",
+		 "perm": ["Reservation", "handle_stays"]},
+		{"key": "eval-admin", "kind": "panel", "app": "front-desk", "label": "Eval admin",
+		 "method": "kamra.api.enabled_modules", "perm": ["Property", "configure"]},
+		{"key": "eval-events", "kind": "section", "app": "events", "target": "Reservation",
+		 "label": "Eval events", "method": "kamra.api.enabled_modules",
+		 "perm": ["Reservation", "handle_stays"]},
+		{"key": "eval-broken", "kind": "panel", "app": "front-desk"},  # no label/method/perm
+	]
+	real = frappe.get_hooks
+
+	def hooks(hook=None, *a, **k):
+		return list(declared) if hook == "kamra_ui_extensions" else real(hook, *a, **k)
+
+	before = frappe.db.get_value("Property", P, "enabled_modules")
+	with mock.patch.object(frappe, "get_hooks", hooks), mock.patch.object(frappe, "log_error") as log:
+		try:
+			frappe.db.set_value("Property", P, "enabled_modules", "front-desk")
+			frappe.set_user("frontdesk@kamra.local")  # nosemgrep: frappe-setuser -- controlled user context switch for an RBAC check
+			keys = [e["key"] for e in get_ui_extensions(P)]
+			assert keys == ["eval-desk"], keys
+		finally:
+			frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- controlled user context switch for an RBAC check
+		frappe.db.set_value("Property", P, "enabled_modules", "")
+		out = get_ui_extensions(P)
+		assert [e["key"] for e in out] == ["eval-desk", "eval-admin", "eval-events"], out
+		assert log.called, "a malformed entry must be logged"
+		events = next(e for e in out if e["key"] == "eval-events")
+		assert events["target"] == "Reservation" and events["kind"] == "section", events
+	frappe.db.set_value("Property", P, "enabled_modules", before)
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -12500,7 +12540,8 @@ def execute():
 		           t_audit_anomalies, t_early_arrival_check_in,
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
 		           t_non_fiscal_bill, t_occupant_fields_gate,
-		           t_pack_hard_checkin_steps, t_pack_link_and_stay_fields):
+		           t_pack_hard_checkin_steps, t_pack_link_and_stay_fields,
+		           t_ui_extensions_filtered):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
