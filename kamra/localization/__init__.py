@@ -228,6 +228,15 @@ def register_missing(pack, res) -> list[str]:
 	return list(fn(res) or []) if fn else []
 
 
+def on_register_change(pack, reservation: str) -> None:
+	"""Tell the pack a stay's register data (guest details, stay holder
+	fields, occupants) was saved, from its optional on_register_change(name)
+	hook. Those writes fire no document events, so this is the only signal."""
+	fn = getattr(pack, "on_register_change", None)
+	if fn:
+		fn(reservation)
+
+
 def installed_occupant_fields(pack, doctype: str) -> list[dict]:
 	"""The declared occupant fields whose column exists on `doctype`: a pack
 	may declare more than the site has installed, and those are ignored."""
@@ -268,6 +277,8 @@ def validate_occupant_value(field: dict, value) -> str | None:
 			frappe.throw(_("{0}: pick one of the listed options.").format(label))
 		return text
 	if kind == "Link":
+		if not field.get("options"):
+			frappe.throw(_("{0}: this field has no list to pick from.").format(label))
 		if not frappe.db.exists(field.get("options"), text):
 			frappe.throw(_("{0}: pick a value from the list.").format(label))
 		return text
