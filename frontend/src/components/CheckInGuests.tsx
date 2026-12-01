@@ -6,7 +6,7 @@
     details, typed or read by a scanner (IdScan). A child is kept by name
     and age only, unless the country's register needs their ID. */
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Camera, Check, IdCard, Loader2, ScanLine, UserRound } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
@@ -375,9 +375,10 @@ function LinkInput({ field, value, onChange, label, context }: {
   context?: Record<string, string>
 }) {
   const [text, setText] = useState(value)
+  // the label of the picked value: what the box shows while the pick stands
+  const [picked, setPicked] = useState(value)
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState<Suggestion[]>([])
-  const typed = useRef(false)
   const ctx = JSON.stringify(context ?? {})
 
   const search = useCallback(async (txt: string) => {
@@ -390,17 +391,16 @@ function LinkInput({ field, value, onChange, label, context }: {
     }
   }, [field.fieldname, ctx])
 
-  // an existing value shows its label: one search for the stored value
+  // a stored value shows its label, whenever it changes from outside
   useEffect(() => {
     if (!value) return
     let live = true
     void search(value).then((r) => {
       const hit = r.find((s) => s.value === value)
-      if (live && hit && !typed.current) setText(hit.label)
+      if (live && hit) { setText(hit.label); setPicked(hit.label) }
     })
     return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [value, search])
 
   useEffect(() => {
     if (!open) return
@@ -416,13 +416,14 @@ function LinkInput({ field, value, onChange, label, context }: {
       <input className={inputCls} type="text" aria-label={label} placeholder={label} value={text}
         autoComplete="off"
         onFocus={() => setOpen(true)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onBlur={() => {
+          window.setTimeout(() => setOpen(false), 150)
+          // left with text that was never picked from the list: nothing is chosen
+          if (value && text !== picked) onChange("")
+        }}
         onChange={(e) => {
-          typed.current = true
           setText(e.target.value)
           setOpen(true)
-          // typing again unsets the pick until a suggestion is chosen
-          if (value) onChange("")
         }} />
       {open && found.length > 0 && (
         <ul role="listbox"
@@ -432,8 +433,8 @@ function LinkInput({ field, value, onChange, label, context }: {
               className="cursor-pointer px-2.5 py-1.5 hover:bg-zinc-100"
               onMouseDown={(e) => {
                 e.preventDefault()
-                typed.current = true
                 setText(s.label)
+                setPicked(s.label)
                 onChange(s.value)
                 setOpen(false)
               }}>

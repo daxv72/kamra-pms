@@ -13235,6 +13235,8 @@ def t_pack_link_and_stay_fields():
 	        "options": "Country", "required": False, "holder": False,
 	        "search": "kamra.scripts.eval_harness._eval_country_search"}
 	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	register_calls = []
+	pack.on_register_change = register_calls.append
 	pack.OCCUPANT_FIELDS = [
 		link,
 		{"fieldname": "special_requests", "label": "Stay note", "fieldtype": "Data",
@@ -13267,6 +13269,9 @@ def t_pack_link_and_stay_fields():
 		assert hf == {"special_requests": "Reservation", "date_of_birth": "Guest"}, hf
 
 		checkin.save_guest_details(res.name, extra={"special_requests": "late"})
+		assert register_calls == [res.name], register_calls
+		checkin.save_guest_details(res.name, extra={"special_requests": "late"})  # no change
+		assert register_calls == [res.name], register_calls
 		assert frappe.db.get_value("Reservation", res.name, "special_requests") == "late"
 		_refused(checkin.save_guest_details, res.name, extra={"date_of_birth": "1990-02-31"},
 		         contains="not a valid date")
@@ -13284,14 +13289,23 @@ def t_pack_link_and_stay_fields():
 	stand_in = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
 	seen = {"fieldname": "seen_on", "label": "Seen", "fieldtype": "Date", "required": False,
 	        "holder": False}
-	stand_in.OCCUPANT_FIELDS = [seen]
+	pick = {"fieldname": "pick", "label": "Pick", "fieldtype": "Link", "options": "Country",
+	        "required": False, "holder": False}
+	stand_in.OCCUPANT_FIELDS = [seen, pick]
+	stand_in.on_register_change = register_calls.append
+	register_calls.clear()
 	real = localization.installed_occupant_fields
 	with _steps_enforced(), mock.patch.object(localization, "pack_for", lambda *a, **k: stand_in), \
 			mock.patch.object(localization, "installed_occupant_fields",
-			                  lambda p, dt: [seen] if dt == "Stay Occupant" else real(p, dt)):
+			                  lambda p, dt: [seen, pick] if dt == "Stay Occupant" else real(p, dt)):
 		_refused(api.update_occupants, res.name,
 		         [{"full_name": "Eval LinkKid", "seen_on": "2036-02-31"}], contains="not a valid date")
-		api.update_occupants(res.name, [{"full_name": "Eval LinkKid", "seen_on": "2036-02-03"}])
+		_refused(api.update_occupants, res.name,
+		         [{"full_name": "Eval LinkKid", "pick": "Nowhere"}], contains="pick a value")
+		assert not register_calls, register_calls
+		api.update_occupants(res.name, [{"full_name": "Eval LinkKid", "seen_on": "2036-02-03",
+		                                 "pick": "Italy"}])
+		assert register_calls == [res.name], register_calls
 
 
 @check("a pack can make check-in steps hard and add register checks: guest_ids refuses check_in, walk-in included")

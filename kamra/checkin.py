@@ -782,6 +782,8 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		from kamra.savings import log_action
 		log_action("guest_details", "Reservation", res.name, res.property,
 		           rationale=f"Desk updated {changed}")
+		from kamra.localization import on_register_change, pack_for
+		on_register_change(pack_for(res.property), res.name)
 	return checkin_flow(reservation)
 
 

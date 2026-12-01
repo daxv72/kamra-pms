@@ -2405,7 +2405,7 @@ def add_occupant_names(reservation: str, names):
 def _occupant_extra(field: dict, value, stored, validate) -> str:
 	"""A pack field's value for a register row: checked unless it is what the
 	row already holds (a value stored earlier is never re-judged)."""
-	if (value or "") == (stored or ""):
+	if (value or "") == str(stored or ""):
 		return value or ""
 	return validate(field, value) or ""
 
@@ -2548,6 +2548,8 @@ def update_occupants(reservation: str, occupants):
 		from kamra.privacy import _delete_files
 		for url in set(stale_scans):
 			_delete_files("Reservation", reservation, url=url)
+	from kamra.localization import on_register_change
+	on_register_change(pack, reservation)
 	return {"reservation": reservation, "occupants": len(doc.occupants),
 	        "minors_trimmed": minors_trimmed,
 	        "rows": [
