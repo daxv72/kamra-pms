@@ -38,38 +38,47 @@ function SectionCard({ ext, property, name }: { ext: UiExtension; property: stri
     return () => io.disconnect()
   }, [seen])
 
+  // only the latest request may land: an older answer never overwrites a newer one
+  const seq = useRef(0)
   const load = useCallback(() => {
+    const mine = ++seq.current
     call<ExtPayload>(ext.method, { property, name })
       .then((p) => {
+        if (mine !== seq.current) return
         setPayload(p)
         setError(null)
       })
-      .catch((e) => setError(serverError(e)))
+      .catch((e) => {
+        if (mine === seq.current) setError(serverError(e))
+      })
   }, [ext.method, property, name])
 
   useEffect(() => {
     if (seen) load()
+    return () => {
+      seq.current++
+    }
   }, [seen, load])
 
   return (
     <div ref={ref}>
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Icon className="size-4" aria-hidden />
-          {payload?.title || ext.label}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {error ? (
-          <p role="alert" className="text-sm text-rose-700">{error}</p>
-        ) : payload ? (
-          <ExtensionView payload={payload} reload={load} />
-        ) : (
-          <p className="text-sm text-zinc-400">{t("Loading…")}</p>
-        )}
-      </CardContent>
-    </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Icon className="size-4" aria-hidden />
+            {payload?.title || ext.label}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {error ? (
+            <p role="alert" className="text-sm text-rose-700">{error}</p>
+          ) : payload ? (
+            <ExtensionView payload={payload} reload={load} />
+          ) : (
+            <p className="text-sm text-zinc-400">{t("Loading…")}</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -87,7 +96,7 @@ export default function ExtensionSections({
   return (
     <div className="space-y-4">
       {sections.map((s) => (
-        <SectionCard key={`${s.key}:${name}`} ext={s} property={property} name={name} />
+        <SectionCard key={`${property}:${s.key}:${name}`} ext={s} property={property} name={name} />
       ))}
     </div>
   )

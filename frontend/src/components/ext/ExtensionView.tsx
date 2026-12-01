@@ -35,6 +35,21 @@ const NOTICE_TONE: Record<"info" | "warn" | "error", string> = {
   error: "border-rose-200 bg-rose-50 text-rose-800",
 }
 
+/** A file opens from this site or over http(s); a link stays inside the SPA
+ *  ("/x", never "//host" or "/\host", which browsers read as another site).
+ *  Anything else is drawn as plain text. */
+const SAFE_FILE_URL = /^(\/(?![/\\])|https?:\/\/)/i
+const SAFE_LINK_TO = /^\/(?![/\\])/
+
+/** The text a cell shows, for filtering: badge text, link/file label. */
+function cellText(value: unknown): string {
+  if (value && typeof value === "object") {
+    const o = value as { text?: unknown; label?: unknown }
+    return String(o.text ?? o.label ?? "")
+  }
+  return String(value ?? "")
+}
+
 const TH = "py-2 pr-4"
 const TD = "py-2.5 pr-4"
 
@@ -93,6 +108,7 @@ function Cell({ value, kind, now }: { value: unknown; kind?: Kind; now: number }
       return <Countdown iso={String(v)} now={now} />
     case "file": {
       const f = v as { url: string; label: string }
+      if (!SAFE_FILE_URL.test(String(f.url ?? ""))) return <>{f.label}</>
       return (
         <a href={f.url} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">
           {f.label}
@@ -101,6 +117,7 @@ function Cell({ value, kind, now }: { value: unknown; kind?: Kind; now: number }
     }
     case "link": {
       const l = v as { to: string; label: string }
+      if (!SAFE_LINK_TO.test(String(l.to ?? ""))) return <>{l.label}</>
       return (
         <Link to={l.to} className="text-brand-700 hover:underline">
           {l.label}
@@ -211,7 +228,7 @@ function TableView({
   const rows = useMemo(
     () =>
       block.rows.filter((r) =>
-        Object.entries(filter).every(([k, v]) => !v || String(r[k] ?? "") === v),
+        Object.entries(filter).every(([k, v]) => !v || cellText(r[k]) === v),
       ),
     [block.rows, filter],
   )

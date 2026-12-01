@@ -12459,6 +12459,12 @@ def t_ui_extensions_filtered():
 		 "label": "Eval events", "method": "kamra.api.enabled_modules",
 		 "perm": ["Reservation", "handle_stays"]},
 		{"key": "eval-broken", "kind": "panel", "app": "front-desk"},  # no label/method/perm
+		# a second declaration of a key already taken
+		{"key": "eval-desk", "kind": "panel", "app": "front-desk", "label": "Eval dup",
+		 "method": "kamra.api.enabled_modules", "perm": ["Reservation", "handle_stays"]},
+		# a section must say which record it sits on
+		{"key": "eval-no-target", "kind": "section", "app": "front-desk", "label": "Eval no target",
+		 "method": "kamra.api.enabled_modules", "perm": ["Reservation", "handle_stays"]},
 	]
 	real = frappe.get_hooks
 
@@ -12475,9 +12481,11 @@ def t_ui_extensions_filtered():
 		finally:
 			frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- controlled user context switch for an RBAC check
 		frappe.db.set_value("Property", P, "enabled_modules", "")
+		log.reset_mock()
 		out = get_ui_extensions(P)
 		assert [e["key"] for e in out] == ["eval-desk", "eval-admin", "eval-events"], out
-		assert log.called, "a malformed entry must be logged"
+		assert log.call_count == 3, f"broken, duplicate and target-less entries are logged: {log.call_count}"
+		assert next(e for e in out if e["key"] == "eval-desk")["label"] == "Eval desk", out
 		events = next(e for e in out if e["key"] == "eval-events")
 		assert events["target"] == "Reservation" and events["kind"] == "section", events
 	frappe.db.set_value("Property", P, "enabled_modules", before)
