@@ -257,6 +257,14 @@ def register_missing(pack, res) -> list[str]:
 	return list(fn(res) or []) if fn else []
 
 
+def occupant_needs_id(pack, res, row) -> bool | None:
+	"""Whether this occupant row must show an ID document, from the pack's
+	optional occupant_needs_id(res, row) hook: True always (no minor
+	exemption), False never, None (or no hook) leaves the core rule."""
+	fn = getattr(pack, "occupant_needs_id", None)
+	return fn(res, row) if fn else None
+
+
 def on_register_change(pack, reservation: str) -> None:
 	"""Tell the pack a stay's register data (guest details, stay holder
 	fields, occupants) was saved, from its optional on_register_change(name)
