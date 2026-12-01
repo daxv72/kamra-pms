@@ -484,7 +484,7 @@ export default function CheckInDialog(props: {
     }
   }
 
-  const holderFields = loc.occupant_fields.filter((f) => f.holder)
+  const holderFields = loc.holder_fields
 
   async function saveDetails() {
     if (!detailsDirty) return true
@@ -886,6 +886,7 @@ export default function CheckInDialog(props: {
                     key={f.fieldname}
                     field={f}
                     labelled
+                    context={Object.fromEntries((f.context ?? []).map((k) => [k, holderExtra[k] ?? ""]))}
                     value={holderExtra[f.fieldname] ?? ""}
                     onChange={(v) => {
                       setHolderExtra((x) => ({ ...x, [f.fieldname]: v }))

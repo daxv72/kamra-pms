@@ -15,8 +15,9 @@ through the folio, requests through create_ticket. The step record itself
 trail, and each step also lands in the activity log under the operator who
 did it.
 
-Only the room step, and any step the pack makes hard, cannot be skipped. Soft-required steps can be skipped
-with a reason, or left open and finished after check-in.
+Only the room step, and any step the pack makes hard, cannot be skipped.
+Soft-required steps can be skipped with a reason, or left open and finished
+after check-in.
 """
 
 from __future__ import annotations
@@ -140,20 +141,21 @@ def _ids(res, guest) -> dict:
 	"""Whose ID is still missing, under the country's register rules: a
 	minor is recorded by name and age only unless the pack keeps their ID."""
 	from kamra.localization import (
-		installed_occupant_fields, is_minor, minor_id_kept, pack_for, register_missing)
+		holder_fields, installed_occupant_fields, is_minor, minor_id_kept, pack_for,
+		register_missing)
 	pack = pack_for(res.property)
 	missing = []
 	# fields the pack's register requires on every occupant, and on the main guest
 	occupant_cols = installed_occupant_fields(pack, "Stay Occupant")
 	need = [f for f in occupant_cols if f.get("required")]
-	need_holder = [f for f in installed_occupant_fields(pack, "Guest")
-	               if f.get("required") and f.get("holder")]
+	need_holder = [f for f in holder_fields(pack) if f.get("required")]
 	primary_ok = bool(guest and (guest.get("id_number") or guest.get("id_file"))
 	                  or res.get("id_document"))
 	if not primary_ok:
 		missing.append(res.guest_name or _("the guest"))
 	for f in need_holder:
-		if not (guest and guest.get(f["fieldname"])):
+		holder = res if f["store"] == "Reservation" else guest
+		if not (holder and holder.get(f["fieldname"])):
 			missing.append(f"{res.guest_name or _('the guest')}: {_(f['label'])}")
 	occupants, adults_named = [], 1
 	for o in res.get("occupants") or []:
@@ -446,7 +448,8 @@ def assert_ready(res, room: str | None = None) -> None:
 		if any(s.get("step_key") == "assign_room" for s in todo):
 			msg = _("Assign a room before check-in.")
 		else:
-			msg = _("Finish before check-in: {0}").format("; ".join(s.get("tip") or s["title"] for s in todo))
+			msg = _("Finish before check-in: {0}").format(
+				"; ".join(s.get("tip") or s["title"] for s in todo))
 		frappe.throw(msg, exc=CheckInStepsMissing, title=_("Check-in not finished"))
 
 
@@ -546,8 +549,8 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 	from kamra.localization import (
 		default_nationality,
 		front_desk_vocabulary,
+		holder_fields,
 		home_country_iso3,
-		installed_occupant_fields,
 		is_foreign_national,
 		pack_for,
 	)
@@ -602,9 +605,9 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			                    or "Store") != "Verify & Discard",
 			"gender": guest.get("gender") if guest else None,
 			# the pack's holder fields as stored on the profile
-			"extra": {f["fieldname"]: str(guest.get(f["fieldname"]) or "")
-			          for f in installed_occupant_fields(pack_for(res.property), "Guest")
-			          if f.get("holder")} if guest else {},
+			"extra": {f["fieldname"]: str((res if f["store"] == "Reservation" else guest)
+			                              .get(f["fieldname"]) or "")
+			          for f in holder_fields(pack_for(res.property))} if guest else {},
 			"date_of_birth": str(guest.get("date_of_birth") or "") or None if guest else None,
 			"address": ", ".join(x for x in [guest.get("address_line"), guest.get("city")]
 			                     if x) if guest else "",
@@ -714,7 +717,7 @@ def save_guest_details(reservation: str, phone: str | None = None,
 	if not res.guest:
 		frappe.throw(_("This booking has no guest profile."))
 	from kamra.localization import validate_id_type, validate_visa_type
-	changes = {}
+	changes, stay_changes = {}, {}
 	if phone is not None:
 		changes["phone"] = phone.strip() or None
 	if email is not None:
@@ -745,21 +748,12 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		if isinstance(extra, str):
 			extra = frappe.parse_json(extra)
 		if isinstance(extra, dict):
-			from kamra.localization import installed_occupant_fields, pack_for
-			for f in installed_occupant_fields(pack_for(res.property), "Guest"):
+			from kamra.localization import holder_fields, pack_for, validate_occupant_value
+			for f in holder_fields(pack_for(res.property)):
 				name = f["fieldname"]
-				if f.get("holder") and name in extra and extra[name] is not None:
-					value = str(extra[name]).strip()
-					if value and f["fieldtype"] == "Date":
-						value = str(getdate(value))
-					elif value and f["fieldtype"] == "Select":
-						if value not in (f.get("options") or []):
-							frappe.throw(_("{0}: pick one of the listed options.")
-							             .format(_(f.get("label") or name)))
-					else:
-						# set_value skips validation: keep within the column
-						value = value[:140]
-					changes[name] = value or None
+				if name in extra and extra[name] is not None:
+					value = validate_occupant_value(f, extra[name])
+					(stay_changes if f["store"] == "Reservation" else changes)[name] = value
 	if id_type:
 		if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
 			validate_id_type(res.property, id_type)
@@ -776,10 +770,15 @@ def save_guest_details(reservation: str, phone: str | None = None,
 	current = frappe.db.get_value("Guest", res.guest, list(changes), as_dict=True) \
 		if changes else {}
 	changes = {k: v for k, v in changes.items() if (current or {}).get(k) != v}
-	if changes:
+	# stay-level holder fields live on the booking, not the profile
+	stay_changes = {k: v for k, v in stay_changes.items() if (res.get(k) or None) != v}
+	if changes or stay_changes:
 		# field names only: the activity log never holds the ID number itself
-		changed = ", ".join(sorted(changes))
-		frappe.db.set_value("Guest", res.guest, changes)
+		changed = ", ".join(sorted({**changes, **stay_changes}))
+		if changes:
+			frappe.db.set_value("Guest", res.guest, changes)
+		if stay_changes:
+			frappe.db.set_value("Reservation", res.name, stay_changes)
 		from kamra.savings import log_action
 		log_action("guest_details", "Reservation", res.name, res.property,
 		           rationale=f"Desk updated {changed}")

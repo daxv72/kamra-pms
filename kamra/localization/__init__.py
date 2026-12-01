@@ -233,8 +233,12 @@ def visa_labels(pack) -> dict:
 
 def occupant_fields(pack) -> list[dict]:
 	"""Extra per-occupant fields the pack's register asks for, as
-	{fieldname, label, fieldtype (Data/Date/Select), options, required,
-	holder}. holder: also asked for the primary guest (stored on Guest)."""
+	{fieldname, label, fieldtype (Data/Date/Select/Link), options, required,
+	holder, search, context}. holder: True also asks the primary guest (stored
+	on Guest); "stay" asks once per stay (stored on Reservation); False keeps
+	it on the occupant row only. A Link field's options is the target doctype
+	and search a dotted path to fn(txt, context, limit) -> [{value, label}];
+	context lists the fieldnames whose current values the screen sends along."""
 	return [dict(f) for f in getattr(pack, "OCCUPANT_FIELDS", None) or []]
 
 
@@ -258,6 +262,46 @@ def installed_occupant_fields(pack, doctype: str) -> list[dict]:
 	may declare more than the site has installed, and those are ignored."""
 	meta = frappe.get_meta(doctype)
 	return [f for f in occupant_fields(pack) if meta.has_field(f["fieldname"])]
+
+
+def holder_fields(pack) -> list[dict]:
+	"""The fields asked once for the booking holder: holder True ones stored on
+	Guest, holder "stay" ones on Reservation. Each carries its "store"."""
+	out = []
+	for f in installed_occupant_fields(pack, "Guest"):
+		if f.get("holder") is True:
+			out.append({**f, "store": "Guest"})
+	for f in installed_occupant_fields(pack, "Reservation"):
+		if f.get("holder") == "stay":
+			out.append({**f, "store": "Reservation"})
+	return out
+
+
+def validate_occupant_value(field: dict, value) -> str | None:
+	"""A pack occupant field's value, checked against its type and normalised
+	to what is stored; empty is None. Throws when it is not acceptable."""
+	from frappe import _
+	from frappe.utils import getdate
+	text = "" if value is None else str(value).strip()
+	if not text:
+		return None
+	label = _(field.get("label") or field["fieldname"])
+	kind = field.get("fieldtype")
+	if kind == "Date":
+		try:
+			return str(getdate(text))
+		except Exception:
+			frappe.throw(_("{0}: not a valid date.").format(label))
+	if kind == "Select":
+		if text not in (field.get("options") or []):
+			frappe.throw(_("{0}: pick one of the listed options.").format(label))
+		return text
+	if kind == "Link":
+		if not frappe.db.exists(field.get("options"), text):
+			frappe.throw(_("{0}: pick a value from the list.").format(label))
+		return text
+	# set_value skips validation: keep within the column
+	return text[:140]
 
 
 def instant_payment_modes(pack) -> list[str]:

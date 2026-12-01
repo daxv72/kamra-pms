@@ -6,9 +6,9 @@
     details, typed or read by a scanner (IdScan). A child is kept by name
     and age only, unless the country's register needs their ID. */
 
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Camera, Check, IdCard, Loader2, ScanLine, UserRound } from "lucide-react"
-import { call } from "../lib/api"
+import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { useLocale, type OccupantField } from "../lib/money"
 import { useT, t as translate } from "../lib/i18n"
@@ -276,6 +276,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
                   }} />
                 {loc.occupant_fields.map((f) => (
                   <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
+                    context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
                     onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
                 ))}
               </>
@@ -328,19 +329,25 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   )
 }
 
-/** One pack-declared field: Data is text, Date a date picker, Select a list. */
-export function OccupantFieldInput({ field, value, onChange, labelled }: {
+/** One pack-declared field: Data is text, Date a date picker, Select a list,
+ *  Link a text box that suggests values from the pack's search. */
+export function OccupantFieldInput({ field, value, onChange, labelled, context }: {
   field: OccupantField
   value: string
   onChange: (v: string) => void
   /** a visible label above the input, for forms; cards use the placeholder */
   labelled?: boolean
+  /** current values of the fields a Link's search asks to see */
+  context?: Record<string, string>
 }) {
   const label = translate(field.label) + (field.required ? " *" : "")
-  const control = field.fieldtype === "Select" ? (
+  const options = Array.isArray(field.options) ? field.options : []
+  const control = field.fieldtype === "Link" ? (
+    <LinkInput field={field} value={value} onChange={onChange} label={label} context={context} />
+  ) : field.fieldtype === "Select" ? (
     <select className={inputCls} value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
       <option value="">{labelled ? translate("Choose…") : label}</option>
-      {(field.options ?? []).map((o) => <option key={o} value={o}>{translate(o)}</option>)}
+      {options.map((o) => <option key={o} value={o}>{translate(o)}</option>)}
     </select>
   ) : (
     <input className={inputCls} type={field.fieldtype === "Date" ? "date" : "text"} aria-label={label}
@@ -353,6 +360,89 @@ export function OccupantFieldInput({ field, value, onChange, labelled }: {
       <span className="mb-1 block text-xs font-medium text-zinc-500">{label}</span>
       {control}
     </label>
+  )
+}
+
+interface Suggestion { value: string; label: string }
+
+/** A Link field: type to search (debounced), pick a suggestion; the stored
+ *  value is the suggestion's value, shown by its label. */
+function LinkInput({ field, value, onChange, label, context }: {
+  field: OccupantField
+  value: string
+  onChange: (v: string) => void
+  label: string
+  context?: Record<string, string>
+}) {
+  const [text, setText] = useState(value)
+  const [open, setOpen] = useState(false)
+  const [found, setFound] = useState<Suggestion[]>([])
+  const typed = useRef(false)
+  const ctx = JSON.stringify(context ?? {})
+
+  const search = useCallback(async (txt: string) => {
+    try {
+      return await call<Suggestion[]>("kamra.api.search_occupant_field", {
+        property: getCurrentProperty(), fieldname: field.fieldname, txt, context: JSON.parse(ctx),
+      })
+    } catch {
+      return []
+    }
+  }, [field.fieldname, ctx])
+
+  // an existing value shows its label: one search for the stored value
+  useEffect(() => {
+    if (!value) return
+    let live = true
+    void search(value).then((r) => {
+      const hit = r.find((s) => s.value === value)
+      if (live && hit && !typed.current) setText(hit.label)
+    })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    const id = window.setTimeout(() => {
+      void search(text).then((r) => { if (live) setFound(r) })
+    }, 250)
+    return () => { live = false; window.clearTimeout(id) }
+  }, [text, open, search])
+
+  return (
+    <div className="relative">
+      <input className={inputCls} type="text" aria-label={label} placeholder={label} value={text}
+        autoComplete="off"
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onChange={(e) => {
+          typed.current = true
+          setText(e.target.value)
+          setOpen(true)
+          // typing again unsets the pick until a suggestion is chosen
+          if (value) onChange("")
+        }} />
+      {open && found.length > 0 && (
+        <ul role="listbox"
+          className="absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-zinc-200 bg-white text-sm shadow-lg">
+          {found.map((s) => (
+            <li key={s.value} role="option" aria-selected={s.value === value}
+              className="cursor-pointer px-2.5 py-1.5 hover:bg-zinc-100"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                typed.current = true
+                setText(s.label)
+                onChange(s.value)
+                setOpen(false)
+              }}>
+              {s.label}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
