@@ -1,43 +1,46 @@
 /*  /x/:key - a panel another app declared (kamra_ui_extensions). The page
     asks the panel's method for its content with {property} and draws it. */
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useOutletContext, useParams } from "react-router-dom"
 
 import type { ShellContext } from "../AppShell"
 import ExtensionView from "../components/ext/ExtensionView"
 import { Card, CardContent } from "../components/ui/card"
 import { call, getCurrentProperty, serverError } from "../lib/api"
-import { type ExtPayload, useUiExtensions } from "../lib/extensions"
+import { type ExtPayload, type UiExtension, useUiExtensions } from "../lib/extensions"
 import { useT } from "../lib/i18n"
 
-export default function ExtensionPanel() {
+function Panel({ ext, property, refreshKey }: { ext: UiExtension; property: string; refreshKey: number }) {
   const { t } = useT()
-  const { key } = useParams()
-  const { refreshKey } = useOutletContext<ShellContext>()
-  const property = getCurrentProperty()
-  const exts = useUiExtensions(property)
-  const ext = exts?.find((e) => e.kind === "panel" && e.key === key)
   const [payload, setPayload] = useState<ExtPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // only the latest request may land: an older answer never overwrites a newer one
+  const seq = useRef(0)
 
   const load = useCallback(() => {
-    if (!ext) return
+    const mine = ++seq.current
     call<ExtPayload>(ext.method, { property })
       .then((p) => {
+        if (mine !== seq.current) return
         setPayload(p)
         setError(null)
       })
-      .catch((e) => setError(serverError(e)))
-  }, [ext, property])
+      .catch((e) => {
+        if (mine === seq.current) setError(serverError(e))
+      })
+  }, [ext.method, property])
 
-  useEffect(load, [load, refreshKey])
+  useEffect(() => {
+    load()
+    return () => {
+      seq.current++
+    }
+  }, [load, refreshKey])
 
-  if (exts && !ext)
-    return <p className="py-10 text-center text-sm text-zinc-400">{t("This page is not available.")}</p>
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">{payload?.title || ext?.label || ""}</h1>
+      <h1 className="text-xl font-semibold">{payload?.title || ext.label}</h1>
       <Card>
         <CardContent>
           {error ? (
@@ -51,4 +54,19 @@ export default function ExtensionPanel() {
       </Card>
     </div>
   )
+}
+
+export default function ExtensionPanel() {
+  const { t } = useT()
+  const { key } = useParams()
+  const { refreshKey } = useOutletContext<ShellContext>()
+  const property = getCurrentProperty()
+  const exts = useUiExtensions(property)
+  const ext = exts?.find((e) => e.kind === "panel" && e.key === key)
+
+  if (!exts) return <p className="py-10 text-center text-sm text-zinc-400">{t("Loading…")}</p>
+  if (!ext)
+    return <p className="py-10 text-center text-sm text-zinc-400">{t("This page is not available.")}</p>
+  // keyed: another panel or property starts from a clean slate
+  return <Panel key={`${property}:${ext.key}`} ext={ext} property={property} refreshKey={refreshKey} />
 }

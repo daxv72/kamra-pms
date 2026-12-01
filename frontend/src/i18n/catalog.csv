@@ -7363,3 +7363,10 @@ Based on Kamra PMS,Based on Kamra PMS,مبني على Kamra PMS,Basado en Kamra 
 Close & number the bill,Close & number the bill,إغلاق وترقيم الفاتورة,Cerrar y numerar la cuenta,Fechar e numerar a conta,关闭并为账单编号,Chiudi e numera il conto,screens/FolioView.tsx,,translated
 This is a computer-generated bill.,This is a computer-generated bill.,هذه فاتورة صادرة عن الحاسوب.,Esta cuenta ha sido generada por ordenador.,Esta conta foi gerada por computador.,本账单由计算机生成。,Questo conto è generato dal computer.,screens/FolioView.tsx,,translated
 Residence Permit,Residence Permit,تصريح إقامة,Permiso de residencia,Autorização de residência,居留许可,Permesso di soggiorno,,,translated
+{d}d {h}h,{d}d {h}h,,,,,,components/ext/ExtensionView.tsx,d h,needs_translation
+{h}h {m}m,{h}h {m}m,,,,,,components/ext/ExtensionView.tsx,h m,needs_translation
+{m}m,{m}m,,,,,,components/ext/ExtensionView.tsx,m,needs_translation
+in {span},in {span},,,,,,components/ext/ExtensionView.tsx,span,needs_translation
+overdue {span},overdue {span},,,,,,components/ext/ExtensionView.tsx,span,needs_translation
+This page is not available.,This page is not available.,,,,,,screens/ExtensionPanel.tsx,,needs_translation
+This panel needs a newer version,This panel needs a newer version,,,,,,components/ext/ExtensionView.tsx,,needs_translation

@@ -121,17 +121,29 @@ export function loadUiExtensions(property: string): Promise<UiExtension[]> {
   return p
 }
 
+// Settings → Modules switches an app on or off without a reload: what an
+// extension's app allows has changed, so ask again
+const MODULES_CHANGED = "kamra:modules-changed"
+if (typeof window !== "undefined") window.addEventListener(MODULES_CHANGED, () => cache.clear())
+
 /** null until the server answers. */
 export function useUiExtensions(property: string | null | undefined): UiExtension[] | null {
   const [exts, setExts] = useState<UiExtension[] | null>(null)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1)
+    window.addEventListener(MODULES_CHANGED, bump)
+    return () => window.removeEventListener(MODULES_CHANGED, bump)
+  }, [])
+  // another property's list is never shown while this one loads
+  useEffect(() => setExts(null), [property])
   useEffect(() => {
     let live = true
-    setExts(null)
     if (property) loadUiExtensions(property).then((rows) => live && setExts(rows))
     return () => {
       live = false
     }
-  }, [property])
+  }, [property, version])
   return exts
 }
 
