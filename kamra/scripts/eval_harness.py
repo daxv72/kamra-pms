@@ -12492,6 +12492,57 @@ def t_pack_occupant_needs_id():
 		assert api.check_in(res.name)["ok"]
 
 
+@check("update_occupants keeps a register row's name when the client sends its id; dropped rows go, rowless rows are new")
+def t_occupant_rows_keep_names():
+	from frappe.utils import add_days, nowdate
+
+	from kamra.api import update_occupants
+
+	guest = frappe.get_doc({
+		"doctype": "Guest", "first_name": "Rows", "last_name": "Kept",
+	}).insert(ignore_permissions=True)
+	res = frappe.get_doc({
+		"doctype": "Reservation", "property": P, "guest": guest.name,
+		"room_type": RT, "check_in_date": nowdate(),
+		"check_out_date": add_days(nowdate(), 1), "adults": 3,
+		"source": "PMS",
+	}).insert(ignore_permissions=True)
+
+	def stored():
+		return {r.name: r for r in frappe.get_all(
+			"Stay Occupant", filters={"parent": res.name, "parenttype": "Reservation"},
+			fields=["name", "full_name", "age", "creation", "idx"])}
+
+	out = update_occupants(res.name, [{"full_name": "Eval Row A", "age": 30},
+	                                  {"full_name": "Eval Row B", "age": 31}])
+	a, b = (r["row"] for r in out["rows"])
+	first = stored()
+	assert set(first) == {a, b}, first
+
+	# saved again by id, one edited: same names, same creation, the edit kept
+	out = update_occupants(res.name, [{"row": a, "full_name": "Eval Row A2", "age": 30},
+	                                  {"row": b, "full_name": "Eval Row B", "age": 32}])
+	assert [r["row"] for r in out["rows"]] == [a, b], out["rows"]
+	again = stored()
+	assert set(again) == {a, b}, again
+	assert again[a].full_name == "Eval Row A2" and again[b].age == 32, again
+	assert again[a].creation == first[a].creation, (again[a].creation, first[a].creation)
+
+	# a row left out disappears; a row without an id is a new row; a repeated id is used once
+	out = update_occupants(res.name, [{"row": b, "full_name": "Eval Row B", "age": 32},
+	                                  {"row": b, "full_name": "Eval Row B twin", "age": 5},
+	                                  {"full_name": "Eval Row C", "age": 40}])
+	now = stored()
+	assert a not in now and b in now and len(now) == 3, now
+	assert {r.full_name for r in now.values()} == {"Eval Row B", "Eval Row B twin", "Eval Row C"}, now
+	assert [r.idx for r in sorted(now.values(), key=lambda r: r.idx)] == [1, 2, 3], now
+
+	# an agent's rowless list still replaces the register
+	out = update_occupants(res.name, [{"full_name": "Eval Row D", "age": 50}])
+	now = stored()
+	assert len(now) == 1 and b not in now and next(iter(now.values())).full_name == "Eval Row D", now
+
+
 @check("app-declared UI extensions: filtered by the property's modules and the user's permissions")
 def t_ui_extensions_filtered():
 	from unittest import mock
@@ -12598,7 +12649,7 @@ def execute():
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
 		           t_non_fiscal_bill, t_occupant_fields_gate,
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
-		           t_ui_extensions_filtered):
+		           t_ui_extensions_filtered, t_occupant_rows_keep_names):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
