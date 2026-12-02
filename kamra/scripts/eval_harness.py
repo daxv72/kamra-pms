@@ -13626,6 +13626,70 @@ def t_guest_form_field_search():
 		_refused(pub.precheckin_search_field, token, "nationality", "x", exc=frappe.ValidationError)
 
 
+@check("guest form: the page asks an occupant for an ID exactly when its save keeps one")
+def t_guest_form_needs_id_matches_save():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_pack([])
+	pack.DEFAULT_NATIONALITY = "Indian"  # MINOR_IDS "foreign": a foreign minor's ID is kept
+	res = _res(_guest("Eval GFSame", "+91 70035 10004"), "2036-11-13", "2036-11-15")
+	# the desk set the nationalities; the ages are only what the guest said
+	res.append("occupants", {"full_name": "Eval GFSame Abroad", "guest_stated_age": 9,
+	                         "nationality": "French"})
+	res.append("occupants", {"full_name": "Eval GFSame Home", "guest_stated_age": 8,
+	                         "nationality": "Indian"})
+	res.save(ignore_permissions=True)
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		asked = {o["full_name"]: o["needs_id"] for o in pub.precheckin_info(token)["occupants"]}
+		assert asked == {"Eval GFSame Abroad": True, "Eval GFSame Home": False}, asked
+		rows = [{"row": o.name, "full_name": o.full_name, "age": o.guest_stated_age,
+		         "id_type": "Passport", "id_number": f"GS{i}234567"}
+		        for i, o in enumerate(frappe.get_doc("Reservation", res.name).occupants)]
+		pub._merge_precheckin_occupants(frappe.get_doc("Reservation", res.name), rows)
+		kept = {o.full_name: bool(o.id_number) for o in frappe.get_doc("Reservation", res.name).occupants}
+		assert kept == asked, (kept, asked)
+
+
+@check("guest form: the page judges the ID by the stated age, the desk by the confirmed one")
+def t_guest_form_stated_age_online():
+	from unittest import mock
+
+	from kamra import checkin, localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_pack([])
+	pack.DEFAULT_NATIONALITY = "Indian"
+	with _no_deposit_policy(), mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		res = _ci_stay("Eval GFStated", "+91 70035 10005", room=_ci_room("G351"))
+		res = frappe.get_doc("Reservation", res.name)
+		res.append("occupants", {"full_name": "Eval GFStated Kid", "guest_stated_age": 10,
+		                         "nationality": "Indian"})
+		res.save(ignore_permissions=True)
+		token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+
+		def page():
+			return next(o for o in pub.precheckin_info(token)["occupants"]
+			            if o["full_name"] == "Eval GFStated Kid")
+
+		def desk():
+			ids = checkin.build_context(frappe.get_doc("Reservation", res.name))["ids"]
+			return next(o for o in ids["occupants"] if o["full_name"] == "Eval GFStated Kid")
+
+		# stated under the adult age, nothing confirmed: the page does not ask,
+		# the desk (confirmed age only) still will at check-in
+		assert page()["needs_id"] is False, page()
+		assert desk()["exempt"] is False, desk()
+		# the desk confirms an adult age: the page asks too
+		row = next(o for o in frappe.get_doc("Reservation", res.name).occupants
+		           if o.full_name == "Eval GFStated Kid")
+		frappe.db.set_value("Stay Occupant", row.name, "age", 30)
+		assert page()["needs_id"] is True, page()
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -13698,7 +13762,8 @@ def execute():
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
 		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
 		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
-		           t_guest_form_field_search):
+		           t_guest_form_field_search, t_guest_form_needs_id_matches_save,
+		           t_guest_form_stated_age_online):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

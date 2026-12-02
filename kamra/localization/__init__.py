@@ -324,15 +324,22 @@ def guest_form_notice(pack) -> str | None:
 	return _(text) if text else None
 
 
-def occupant_id_needed(pack, res, row, age=None) -> bool:
-	"""Whether this occupant must show an ID document: the pack's
-	occupant_needs_id hook when it answers, else the core rule - a minor is
-	exempt unless the register keeps a minor's ID of their nationality.
-	`age` defaults to the row's confirmed age."""
+def occupant_id_needed(pack, res, row) -> bool:
+	"""Whether the guest's pre-check-in page asks this occupant for an ID,
+	and so whether its save keeps one (kamra.public_api uses this for both,
+	so the page never asks for an ID the save would drop).
+
+	The pack's occupant_needs_id hook decides when it answers. Otherwise the
+	core rule: a minor is exempt unless the register keeps a minor's ID of
+	the row's nationality. The age is the best the page has - the desk's
+	confirmed `age`, else the `guest_stated_age` the guest typed - so a
+	stated child is not asked online. The desk still decides at check-in on
+	the confirmed age only (kamra.checkin._ids, which keeps its own copy of
+	this rule: change the two together) and may then ask for the ID there."""
 	hook = occupant_needs_id(pack, res, row)
 	if hook is not None:
 		return bool(hook)
-	age = (row.age or None) if age is None else age
+	age = row.age or row.get("guest_stated_age") or None
 	return not (is_minor(pack, age) and not minor_id_kept(pack, row.nationality))
 
 

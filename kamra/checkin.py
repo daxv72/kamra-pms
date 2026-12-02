@@ -166,7 +166,8 @@ def _ids(res, guest) -> dict:
 		exempt = minor and not minor_id_kept(pack, o.nationality)
 		has = bool(o.id_number or o.get("id_file"))
 		# the pack may say this occupant always (True), or never (False), shows
-		# an ID document; None keeps the minor rule above
+		# an ID document; None keeps the minor rule above. The guest page's copy
+		# is localization.occupant_id_needed (stated age there): change both together
 		hook = occupant_needs_id(pack, res, o)
 		needs_id = (not exempt) if hook is None else bool(hook)
 		if needs_id and not has:
