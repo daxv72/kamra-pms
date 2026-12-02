@@ -541,8 +541,19 @@ def _link_labels(fields, values: dict) -> dict:
 
 def _public_field(f: dict) -> dict:
 	"""A pack field as the public page sees it: whether it has a search, not
-	which server function runs it."""
-	return {**{k: v for k, v in f.items() if k != "search"}, "search": bool(f.get("search"))}
+	which server function runs it. Labels (and Select option labels) are
+	translated in the language of the request so a pack's Italian sources
+	reach a German guest as German without living in the SPA catalogue."""
+	from frappe import _
+
+	out = {**{k: v for k, v in f.items() if k != "search"}, "search": bool(f.get("search"))}
+	if out.get("label"):
+		out["label"] = _(out["label"])
+	opts = out.get("options")
+	if isinstance(opts, list) and opts:
+		# values stay as the pack wrote them (what submit stores); labels are display only
+		out["option_labels"] = {o: _(o) for o in opts if isinstance(o, str)}
+	return out
 
 
 def occupant_locked(row) -> bool:
@@ -559,8 +570,12 @@ def _live_res_by_token(token: str):
 
 
 @frappe.whitelist(allow_guest=True)
-def precheckin_info(token: str):
-	"""Stay summary for the pre-arrival check-in page."""
+def precheckin_info(token: str, lang: str | None = None):
+	"""Stay summary for the pre-arrival check-in page.
+
+	`lang` is the guest's UI language (Frappe code): field labels, Select
+	option labels and the pack notice are translated in that language. The
+	page sends it and refetches when the guest switches."""
 	res = _live_res_by_token(token)
 	prop = frappe.get_doc("Property", res.property)
 	guest = frappe.get_doc("Guest", res.guest)
@@ -574,91 +589,98 @@ def precheckin_info(token: str):
 		pack_for,
 	)
 	pack = pack_for(res.property)
-	vocab = front_desk_vocabulary(pack)
-	core = guest_form_core(pack)
-	holder_cols = guest_form_holder_fields(pack)
-	occupant_cols = guest_form_fields(pack, "Stay Occupant")
-	guest_values = _form_values(guest, [{"fieldname": f} for f in core])
-	for f in holder_cols:
-		guest_values.update(_form_values(res if f["store"] == "Reservation" else guest, [f]))
-	occupants = []
-	for o in res.get("occupants") or []:
-		values = _form_values(o, occupant_cols)
-		occupants.append({
-			"row": o.name, "full_name": o.full_name,
-			"age": o.age or o.get("guest_stated_age") or None,
-			"has_id": bool(o.id_number or o.get("id_file")),
-			"locked": occupant_locked(o),
-			# the pack's register fields already given, never a document
-			"values": values,
-			"labels": _link_labels(occupant_cols, values),
-			# whether the page asks this person for an ID - the same
-			# rule decides what _merge_precheckin_occupants keeps
-			"needs_id": occupant_id_needed(pack, res, o),
-		})
-	return {
-		"ui_locale": _public_locale(res.property),
-		# which IDs this country accepts, and the likely nationality
-		"id_types": vocab["id_types"],
-		"id_type_hints": vocab["id_type_hints"],
-		"default_nationality": vocab["default_nationality"],
-		"property": {
-			"property_name": prop.property_name,
-			"logo_url": prop.get("logo_url"),
-			"city": prop.city,
-			"checkin_time": str(prop.checkin_time or ""),
-			"phone": prop.phone,
-			"house_rules": prop.get("house_rules"),
-			"pets_policy": prop.get("pets_policy"),
-			"children_policy": prop.get("children_policy"),
-			"extra_bed_policy": prop.get("extra_bed_policy"),
-			# drives what the guest is promised about their ID photo; the
-			# page must not claim "deleted at checkout" under Store mode
-			"id_retention": prop.get("id_retention") or "Store",
-			"privacy_contact": prop.get("privacy_contact") or prop.get("email") or prop.phone,
-			"guest_retention_months": prop.get("guest_retention_months") or 0,
-		},
-		"stay": {
-			"reservation": res.name,
-			"room_type": res.room_type.split("-")[-1],
-			"check_in_date": str(res.check_in_date),
-			"check_out_date": str(res.check_out_date),
-			"nights": res.nights,
-			"adults": res.adults,
-			"children": res.children,
-			"status": res.precheckin_status,
-		},
-		"guest": {
-			"full_name": guest.full_name,
-			"phone": guest.phone,
-			"email": guest.email,
-			"id_type": guest.id_type,
-			"has_id_file": bool(guest.get("id_file")),
-			"has_address_file": bool(guest.get("address_proof_file")),
-			"nationality": guest.nationality,
-			# a boolean, never a URL: Frappe refuses a Guest session any
-			# private file, so the guest cannot see their own scan back and a
-			# read-back endpoint would only be a brute-force oracle for the
-			# token. "We have it" is all the page needs to say.
-			"has_id_document": bool(res.get("id_document")),
-			"id_document_on": str(res.get("id_document_on") or ""),
-			# the core and holder register fields already on file
-			"values": guest_values,
-			# what a stored Link value reads as, by fieldname
-			"labels": _link_labels(holder_cols, guest_values),
-		},
-		# the others staying, as named at booking: name and age only - their
-		# ID details are never sent back to the link. A row the desk has
-		# confirmed (an age or an ID) is locked: the guest cannot change it.
-		"occupants": occupants,
-		# what the country's register asks on this page, beyond the ID
-		"form": {
-			"core": list(core),
-			"holder_fields": [_public_field(f) for f in holder_cols],
-			"occupant_fields": [_public_field(f) for f in occupant_cols],
-			"notice": guest_form_notice(pack),
-		},
-	}
+	# translate form copy in the guest's language without changing the rest of the request
+	prev_lang = frappe.local.lang
+	if lang:
+		frappe.local.lang = str(lang)[:10]
+	try:
+		vocab = front_desk_vocabulary(pack)
+		core = guest_form_core(pack)
+		holder_cols = guest_form_holder_fields(pack)
+		occupant_cols = guest_form_fields(pack, "Stay Occupant")
+		guest_values = _form_values(guest, [{"fieldname": f} for f in core])
+		for f in holder_cols:
+			guest_values.update(_form_values(res if f["store"] == "Reservation" else guest, [f]))
+		occupants = []
+		for o in res.get("occupants") or []:
+			values = _form_values(o, occupant_cols)
+			occupants.append({
+				"row": o.name, "full_name": o.full_name,
+				"age": o.age or o.get("guest_stated_age") or None,
+				"has_id": bool(o.id_number or o.get("id_file")),
+				"locked": occupant_locked(o),
+				# the pack's register fields already given, never a document
+				"values": values,
+				"labels": _link_labels(occupant_cols, values),
+				# whether the page asks this person for an ID - the same
+				# rule decides what _merge_precheckin_occupants keeps
+				"needs_id": occupant_id_needed(pack, res, o),
+			})
+		return {
+			"ui_locale": _public_locale(res.property),
+			# which IDs this country accepts, and the likely nationality
+			"id_types": vocab["id_types"],
+			"id_type_hints": vocab["id_type_hints"],
+			"default_nationality": vocab["default_nationality"],
+			"property": {
+				"property_name": prop.property_name,
+				"logo_url": prop.get("logo_url"),
+				"city": prop.city,
+				"checkin_time": str(prop.checkin_time or ""),
+				"phone": prop.phone,
+				"house_rules": prop.get("house_rules"),
+				"pets_policy": prop.get("pets_policy"),
+				"children_policy": prop.get("children_policy"),
+				"extra_bed_policy": prop.get("extra_bed_policy"),
+				# drives what the guest is promised about their ID photo; the
+				# page must not claim "deleted at checkout" under Store mode
+				"id_retention": prop.get("id_retention") or "Store",
+				"privacy_contact": prop.get("privacy_contact") or prop.get("email") or prop.phone,
+				"guest_retention_months": prop.get("guest_retention_months") or 0,
+			},
+			"stay": {
+				"reservation": res.name,
+				"room_type": res.room_type.split("-")[-1],
+				"check_in_date": str(res.check_in_date),
+				"check_out_date": str(res.check_out_date),
+				"nights": res.nights,
+				"adults": res.adults,
+				"children": res.children,
+				"status": res.precheckin_status,
+			},
+			"guest": {
+				"full_name": guest.full_name,
+				"phone": guest.phone,
+				"email": guest.email,
+				"id_type": guest.id_type,
+				"has_id_file": bool(guest.get("id_file")),
+				"has_address_file": bool(guest.get("address_proof_file")),
+				"nationality": guest.nationality,
+				# a boolean, never a URL: Frappe refuses a Guest session any
+				# private file, so the guest cannot see their own scan back and a
+				# read-back endpoint would only be a brute-force oracle for the
+				# token. "We have it" is all the page needs to say.
+				"has_id_document": bool(res.get("id_document")),
+				"id_document_on": str(res.get("id_document_on") or ""),
+				# the core and holder register fields already on file
+				"values": guest_values,
+				# what a stored Link value reads as, by fieldname
+				"labels": _link_labels(holder_cols, guest_values),
+			},
+			# the others staying, as named at booking: name and age only - their
+			# ID details are never sent back to the link. A row the desk has
+			# confirmed (an age or an ID) is locked: the guest cannot change it.
+			"occupants": occupants,
+			# what the country's register asks on this page, beyond the ID
+			"form": {
+				"core": list(core),
+				"holder_fields": [_public_field(f) for f in holder_cols],
+				"occupant_fields": [_public_field(f) for f in occupant_cols],
+				"notice": guest_form_notice(pack),
+			},
+		}
+	finally:
+		frappe.local.lang = prev_lang
 
 
 @frappe.whitelist(allow_guest=True)

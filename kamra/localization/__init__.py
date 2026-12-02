@@ -267,12 +267,15 @@ def holder_fields(pack) -> list[dict]:
 
 def guest_form_fields(pack, doctype: str) -> list[dict]:
 	"""The installed occupant fields the guest's own pre-check-in page may
-	ask: a field declared with "guest_form": False stays desk-only."""
+	ask: a field declared with "guest_form": False stays desk-only.
+	`"guest_form": "with_companions"` stays in the list; the page shows it
+	only when the party has companions."""
 	return [f for f in installed_occupant_fields(pack, doctype) if f.get("guest_form", True) is not False]
 
 
 def guest_form_holder_fields(pack) -> list[dict]:
-	"""holder_fields the guest's pre-check-in page may ask (not guest_form False)."""
+	"""holder_fields the guest's pre-check-in page may ask (not guest_form False).
+	`"guest_form": "with_companions"` is kept for the page to hide alone."""
 	return [f for f in holder_fields(pack) if f.get("guest_form", True) is not False]
 
 

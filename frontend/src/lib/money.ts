@@ -10,17 +10,22 @@ import { adoptGuestLanguage, applyEnabledLanguages } from "./dir"
 /** An extra per-occupant field the country's register asks for (pack OCCUPANT_FIELDS). */
 export interface OccupantField {
   fieldname: string
-  /** English label as the pack declares it: pass it through t() */
+  /** Pack label, already translated by precheckin_info when that is the source;
+   *  desk paths still pass the pack's source string through t(). */
   label: string
   fieldtype: "Data" | "Date" | "Select" | "Link"
   /** Select: the choices. Link: the target doctype (a string). */
   options: string[] | string | null
+  /** Select: display text per stored value, from precheckin_info (server-translated). */
+  option_labels?: Record<string, string>
   required: boolean
   /** true: also asked for the main guest (guest profile); "stay": asked once
    *  per stay (on the booking); false: only on each occupant */
   holder: boolean | "stay"
+  /** false: desk-only; "with_companions": guest page shows only with companions */
+  guest_form?: boolean | "with_companions"
   /** Link: the pack's search takes the typed text, with this field's context */
-  search?: string
+  search?: string | boolean
   /** Link: fieldnames whose current values are sent along with each search */
   context?: string[]
 }
