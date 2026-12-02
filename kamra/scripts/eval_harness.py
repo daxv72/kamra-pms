@@ -13858,6 +13858,82 @@ def t_guest_form_submit_partial_and_draft():
 	assert calls == [(res.name, True), (res2.name, True)], calls
 
 
+@check("guest form submit: a pack hook that fails never loses the guest's save")
+def t_guest_form_submit_hook_fails():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	calls = []
+	pack = _guest_form_submit_pack(calls)
+
+	def broken(name):
+		calls.append(name)
+		raise RuntimeError("eval pack hook broke")
+
+	pack.on_register_change = broken
+	gname = _guest("Eval GFHook", "+91 70035 10016")
+	res = _res(gname, "2036-12-05", "2036-12-07")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	# an Error Log outlives the harness rollback: the call is captured instead
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack), \
+			mock.patch.object(frappe, "log_error") as log:
+		out = pub.precheckin_submit(token, holder_extra=json.dumps({"date_of_birth": "1984-03-02"}),
+		                            occupants=json.dumps([{"full_name": "Eval GFHook Friend"}]))
+	assert out["ok"] and calls == [res.name], (out, calls)
+	assert str(frappe.db.get_value("Guest", gname, "date_of_birth")) == "1984-03-02"
+	assert frappe.db.get_value("Reservation", res.name, "precheckin_status") == "Submitted"
+	assert [o.full_name for o in frappe.get_doc("Reservation", res.name).occupants] == ["Eval GFHook Friend"]
+	assert log.call_count == 1, log.call_args_list
+	kw = log.call_args.kwargs
+	assert kw.get("reference_doctype") == "Reservation" and kw.get("reference_name") == res.name, kw
+	# the log names the stay and the failing hook, never what the guest typed
+	assert kw.get("message") and "RuntimeError" in kw["message"], kw
+	assert "1984-03-02" not in json.dumps(kw) and "Traceback" not in json.dumps(kw), kw
+	assert not frappe.flags.kamra_guest_form
+
+
+@check("guest form submit: no draft after a signed submit; blanks keep stored details")
+def t_guest_form_submit_draft_rules():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	calls = []
+	pack = _guest_form_submit_pack(calls)
+	gname = _guest("Eval GFBlank", "+91 70035 10017")
+	res = _res(gname, "2036-12-09", "2036-12-11")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	cols = ["email", "nationality", "address_line", "city"]
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		pub.precheckin_submit(token, email="blank@x.it", nationality="Italian", address_line="Via Roma 1",
+		                      city="Lucca", eta="17:00", draft=1)
+		# a later draft with the details blank or left out keeps them
+		pub.precheckin_submit(token, email="", nationality=" ", eta="", draft=1)
+		g = frappe.db.get_value("Guest", gname, cols, as_dict=True)
+		assert g == {"email": "blank@x.it", "nationality": "Italian", "address_line": "Via Roma 1",
+		             "city": "Lucca"}, g
+		assert frappe.db.get_value("Reservation", res.name, "eta") == "17:00"
+		assert frappe.db.get_value("Reservation", res.name, "precheckin_status") == "Not Started"
+		# the full submit with blanks keeps them too
+		pub.precheckin_submit(token, "Passport", "GK1234567", signature="data:image/png;base64,AAAA",
+		                      consent=1)
+		assert frappe.db.get_value("Guest", gname, cols, as_dict=True) == g
+		assert frappe.db.get_value("Reservation", res.name, "precheckin_status") == "Submitted"
+		# once signed, a draft is refused and the card stays as signed
+		n = len(calls)
+		_refused(pub.precheckin_submit, token, email="late@x.it", draft=1,
+		         exc=frappe.ValidationError, contains="submit and sign again")
+		assert len(calls) == n, calls
+		assert frappe.db.get_value("Guest", gname, "email") == "blank@x.it"
+		assert frappe.db.get_value("Reservation", res.name, "precheckin_signature")
+		# submitting and signing again still works
+		pub.precheckin_submit(token, email="late@x.it", signature="data:image/png;base64,AAAA", consent=1)
+		assert frappe.db.get_value("Guest", gname, "email") == "late@x.it"
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -13933,7 +14009,8 @@ def execute():
 		           t_guest_form_field_search, t_guest_form_needs_id_matches_save,
 		           t_guest_form_stated_age_online,
 		           t_guest_form_submit_saves, t_guest_form_submit_atomic,
-		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft):
+		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft,
+		           t_guest_form_submit_hook_fails, t_guest_form_submit_draft_rules):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

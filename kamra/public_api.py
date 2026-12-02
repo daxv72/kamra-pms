@@ -867,6 +867,10 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 		frappe.throw("Check-in details were already verified by the desk.")
 	pack = pack_for(res.property)
 	draft = bool(cint(draft))
+	if draft and res.precheckin_status == "Submitted":
+		# a signed card stays as signed: changing it means signing again
+		frappe.throw("Your check-in details are already submitted and signed. "
+		             "To change them, submit and sign again.")
 
 	# -- check everything first: one bad value leaves the stay as it was --
 	id_type = (id_type or "").strip()
@@ -894,10 +898,11 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 		             if address_image else None)
 		guest_changes = {
 			**({"id_type": id_type, "id_number": id_number} if id_number else {}),
-			"email": email or None,
-			"nationality": nationality or None,
-			"address_line": address_line or None,
-			"city": city or None,
+			# a blank or omitted detail keeps what is stored (a draft is saved
+			# again and again, and the page does not echo every field back)
+			**{k: v.strip()[:140] for k, v in (("email", email), ("nationality", nationality),
+			                                   ("address_line", address_line), ("city", city))
+			   if v and v.strip()},
 			**({"id_file": id_file} if id_file else {}),
 			**({"address_proof_file": addr_file} if addr_file else {}),
 			**guest_extra,
@@ -908,13 +913,14 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 			names.update({k: v for k, v in guest_extra.items() if k in ("first_name", "last_name")})
 			guest_changes["full_name"] = " ".join(
 				p.strip() for p in (names.first_name or "", names.last_name or "") if p.strip())
-		frappe.db.set_value("Guest", res.guest, guest_changes)
+		if guest_changes:
+			frappe.db.set_value("Guest", res.guest, guest_changes)
 		if party is not None:
 			# saved before the stay fields below, which move its timestamp;
 			# the save also refreshes guest_name from the profile
 			party.save(ignore_permissions=True)
 		stay_changes = {
-			"eta": eta or None,
+			**({"eta": eta.strip()} if eta and eta.strip() else {}),
 			"special_requests": special_requests or res.special_requests,
 			**stay_extra,
 		}
@@ -930,7 +936,17 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 		frappe.db.set_value("Reservation", res.name, stay_changes)
 		# the pack reads the flag while it runs (a register it keeps may
 		# treat what the guest typed differently from what the desk saw)
-		on_register_change(pack, res.name)
+		try:
+			on_register_change(pack, res.name)
+		except Exception as e:
+			# the pack's own bookkeeping failing must not lose the guest's
+			# save: log it for the desk. Only where it failed - no traceback
+			# (Frappe's carries the locals) and no exception text, either of
+			# which can hold what the guest typed
+			where = getattr(getattr(pack, "on_register_change", None), "__qualname__", "on_register_change")
+			frappe.log_error(title="Pre-check-in: country pack register hook failed",
+			                 message=f"{type(e).__name__} in {where} for {res.name}",
+			                 reference_doctype="Reservation", reference_name=res.name)
 	finally:
 		frappe.flags.kamra_guest_form = False
 
