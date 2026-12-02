@@ -18,6 +18,10 @@ class TestPrecheckinLink(AuditTestCase):
 		super().setUp()
 		make_property(PROP_A, auto_send_checkin_links=1)
 		frappe.db.delete("Channel Provider Connection", {"property": PROP_A})
+		# these tests assume no mail, whatever the site is configured with
+		p = patch("kamra.api._outgoing_mail_ready", return_value=False)
+		p.start()
+		self.addCleanup(p.stop)
 		rt = make_room_type(PROP_A)
 		# arriving tomorrow: the daily run looks ahead from today
 		tomorrow = add_days(nowdate(), 1)
@@ -163,3 +167,15 @@ class TestPrecheckinLinkByEmail(AuditTestCase):
 			out = run_prearrival_outreach(horizon_days=2)
 		self.assertEqual(out["processed"], 1)
 		self.assertEqual(self._row().precheckin_link_channel, "Email")
+
+	def test_a_muted_site_is_not_mail_ready_and_falls_through(self):
+		from kamra.api import _outgoing_mail_ready
+		with patch.dict(frappe.conf, {"mail_server": "smtp.test", "mute_emails": 1}):
+			self.assertFalse(_outgoing_mail_ready())
+			with patch("frappe.sendmail") as mail, \
+			     patch("kamra.agents_channels.send_outbound", return_value={"sent": True}):
+				out = send_precheckin_link(self.res)
+		mail.assert_not_called()
+		self.assertEqual(out["channel"], "WhatsApp")
+		with patch.dict(frappe.conf, {"mail_server": "smtp.test", "mute_emails": 0}):
+			self.assertTrue(_outgoing_mail_ready())
