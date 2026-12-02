@@ -4231,10 +4231,10 @@
         "kamra.api.send_precheckin_link"
        ]
       },
-      "description": "Send the guest their self check-in link (mints a token if needed). Sends\nover a connected channel when there is one; otherwise returns the link for\nthe desk to share. Marks when it went out so the arrivals board can show it;\na link nobody was sent is not marked.",
+      "description": "Send the guest their self check-in link (mints a token if needed).\nchannel=None tries Email, then WhatsApp; an explicit \"Email\" or \"WhatsApp\"\ntries only that one. With no working channel the link is returned for the\ndesk to share. Marks when (and how) it went out so the arrivals board can\nshow it; a link nobody was sent is not marked.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"channel\": \"WhatsApp\"\n}",
+       "raw": "{\n  \"reservation\": \"RES-2026-00001\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -20889,10 +20889,43 @@
         "kamra.public_api.precheckin_info"
        ]
       },
-      "description": "Stay summary for the pre-arrival check-in page.",
+      "description": "Stay summary for the pre-arrival check-in page.\n\n`lang` is the guest's UI language (Frappe code): field labels, Select\noption labels and the pack notice are translated in that language. The\npage sends it and refetches when the guest switches.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"token\": \"<token>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "precheckin_search_field",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.public_api.precheckin_search_field",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.public_api.precheckin_search_field"
+       ]
+      },
+      "description": "Suggestions for a pack Link field on the pre-check-in page: the same\nsearch the desk uses (kamra.api.search_occupant_field), but behind the\nstay's link, only for a field the page shows, with a short query and only\nthe context values the pack asked for. [{value, label}], at most 20.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"fieldname\": \"<fieldname>\",\n  \"txt\": \"\",\n  \"context\": \"\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -20922,10 +20955,10 @@
         "kamra.public_api.precheckin_submit"
        ]
       },
-      "description": "Guest completes pre-arrival check-in and signs the registration card\n(PRD FR-20 - details + declaration + e-signature; the signed card becomes\nthe paperless GRC the desk views at arrival). The guest can attach a\nphoto of their ID - camera capture or upload - stored privately.",
+      "description": "Guest completes pre-arrival check-in and signs the registration card\n(PRD FR-20 - details + declaration + e-signature; the signed card becomes\nthe paperless GRC the desk views at arrival). The guest can attach a\nphoto of their ID - camera capture or upload - stored privately.\n\nPartial by design: what the guest leaves out the desk completes at\narrival, so the ID and the pack's fields are optional. holder_extra is\n{fieldname: value} for the core Guest fields and holder fields the\ncountry pack asks on this page (localization.guest_form_core /\nguest_form_holder_fields), stored on Guest or Reservation by their\n\"store\"; occupants carry their own pack fields and ID (see\n_merge_precheckin_occupants). draft=1 saves without signing: the status\nis left as it is. Every value is checked before anything is written, then\nthe pack is told once (on_register_change), with\nfrappe.flags.kamra_guest_form up while it runs.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"token\": \"<token>\",\n  \"id_type\": \"<id_type>\",\n  \"id_number\": \"<id_number>\",\n  \"email\": \"guest@example.com\",\n  \"nationality\": \"\",\n  \"address_line\": \"\",\n  \"city\": \"\",\n  \"eta\": \"\",\n  \"special_requests\": \"\",\n  \"signature\": \"\",\n  \"consent\": 0,\n  \"id_image\": \"\",\n  \"address_image\": \"\",\n  \"occupants\": \"\"\n}",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"id_type\": \"\",\n  \"id_number\": \"\",\n  \"email\": \"guest@example.com\",\n  \"nationality\": \"\",\n  \"address_line\": \"\",\n  \"city\": \"\",\n  \"eta\": \"\",\n  \"special_requests\": \"\",\n  \"signature\": \"\",\n  \"consent\": 0,\n  \"id_image\": \"\",\n  \"address_image\": \"\",\n  \"occupants\": \"\",\n  \"holder_extra\": \"\",\n  \"draft\": 0\n}",
        "options": {
         "raw": {
          "language": "json"
