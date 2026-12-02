@@ -589,10 +589,12 @@ def precheckin_info(token: str, lang: str | None = None):
 		pack_for,
 	)
 	pack = pack_for(res.property)
-	# translate form copy in the guest's language without changing the rest of the request
+	# translate form copy in the guest's language without changing the rest of the request.
+	# only installed Language codes (avoids unbounded Redis translation-cache keys)
 	prev_lang = frappe.local.lang
-	if lang:
-		frappe.local.lang = str(lang)[:10]
+	code = (str(lang).strip()[:10] if lang else "")
+	if code and frappe.db.exists("Language", code):
+		frappe.local.lang = code
 	try:
 		vocab = front_desk_vocabulary(pack)
 		core = guest_form_core(pack)
