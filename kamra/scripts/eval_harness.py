@@ -13546,6 +13546,26 @@ def t_guest_form_lang_and_companions():
 		assert field["label"] == frappe._("Sex", lang="de"), field
 
 
+@check("guest form: an unknown lang keeps default labels (no error)")
+def t_guest_form_unknown_lang():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_pack([
+		{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+		 "options": ["Male", "Female"], "required": False, "holder": True},
+	])
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		res = _res(_guest("Eval GFBadLang", "+91 70035 10019"), "2036-12-04", "2036-12-06")
+		token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+		default = pub.precheckin_info(token)["form"]["holder_fields"][0]["label"]
+		junk = pub.precheckin_info(token, lang="zz-bogus")["form"]["holder_fields"][0]["label"]
+		assert junk == default, (junk, default)
+		assert junk == frappe._("Sex"), junk
+
+
 @check("guest form: a field marked guest_form False is not offered to the guest page")
 def t_guest_form_hides_desk_only_fields():
 	from unittest import mock
@@ -14071,7 +14091,7 @@ def execute():
 		           t_non_fiscal_bill, t_occupant_fields_gate,
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
 		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
-		           t_guest_form_lang_and_companions,
+		           t_guest_form_lang_and_companions, t_guest_form_unknown_lang,
 		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
 		           t_guest_form_field_search, t_guest_form_link_labels,
 		           t_guest_form_needs_id_matches_save,
