@@ -107,6 +107,8 @@ interface Flow {
     keeps_id_images: boolean
     /** the pack's holder fields as stored on the guest profile */
     extra?: Record<string, string>
+    gender?: string | null
+    date_of_birth?: string | null
   }
   vocabulary: {
     id_types: string[]
@@ -485,6 +487,13 @@ export default function CheckInDialog(props: {
   }
 
   const holderFields = loc.holder_fields
+  // the holder's core values a pack field's search may need as context
+  // (field.context names them), the scan's reading first
+  const holderCore: Record<string, string> = {
+    date_of_birth: scanned?.date_of_birth || flow?.guest.date_of_birth || "",
+    gender: scanned?.gender || flow?.guest.gender || "",
+    nationality: details.nationality || "",
+  }
 
   async function saveDetails() {
     if (!detailsDirty) return true
@@ -886,7 +895,9 @@ export default function CheckInDialog(props: {
                     key={f.fieldname}
                     field={f}
                     labelled
-                    context={Object.fromEntries((f.context ?? []).map((k) => [k, holderExtra[k] ?? ""]))}
+                    context={Object.fromEntries(
+                      (f.context ?? []).map((k) => [k, holderExtra[k] ?? holderCore[k] ?? ""]),
+                    )}
                     value={holderExtra[f.fieldname] ?? ""}
                     onChange={(v) => {
                       setHolderExtra((x) => ({ ...x, [f.fieldname]: v }))

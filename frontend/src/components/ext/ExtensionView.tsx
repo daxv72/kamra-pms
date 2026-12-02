@@ -37,9 +37,17 @@ const NOTICE_TONE: Record<"info" | "warn" | "error", string> = {
 
 /** A file opens from this site or over http(s); a link stays inside the SPA
  *  ("/x", never "//host" or "/\host", which browsers read as another site).
+ *  A control character anywhere refuses the value: browsers strip tab and
+ *  newlines from URLs, so "/\t/evil" would open "//evil".
  *  Anything else is drawn as plain text. */
 const SAFE_FILE_URL = /^(\/(?![/\\])|https?:\/\/)/i
 const SAFE_LINK_TO = /^\/(?![/\\])/
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+const safeUrl = (re: RegExp, value: unknown) => {
+  const v = String(value ?? "")
+  return !CONTROL_CHARS.test(v) && re.test(v)
+}
 
 /** The text a cell shows, for filtering: badge text, link/file label. */
 function cellText(value: unknown): string {
@@ -108,7 +116,7 @@ function Cell({ value, kind, now }: { value: unknown; kind?: Kind; now: number }
       return <Countdown iso={String(v)} now={now} />
     case "file": {
       const f = v as { url: string; label: string }
-      if (!SAFE_FILE_URL.test(String(f.url ?? ""))) return <>{f.label}</>
+      if (!safeUrl(SAFE_FILE_URL, f.url)) return <>{f.label}</>
       return (
         <a href={f.url} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">
           {f.label}
@@ -117,7 +125,7 @@ function Cell({ value, kind, now }: { value: unknown; kind?: Kind; now: number }
     }
     case "link": {
       const l = v as { to: string; label: string }
-      if (!SAFE_LINK_TO.test(String(l.to ?? ""))) return <>{l.label}</>
+      if (!safeUrl(SAFE_LINK_TO, l.to)) return <>{l.label}</>
       return (
         <Link to={l.to} className="text-brand-700 hover:underline">
           {l.label}
@@ -363,11 +371,12 @@ export default function ExtensionView({
     setError(null)
     try {
       await call(method, args)
-      reload()
     } catch (e) {
       setError(serverError(e))
     } finally {
       setBusy(false)
+      // also after a refusal: part of the action may have gone through (a bulk send)
+      reload()
     }
   }
 
