@@ -5,7 +5,7 @@ outline: 2
 # REST API reference
 
 Every endpoint below is a whitelisted function - the same governed layer
-the UI and the AI use. **564 endpoints**, generated from the source
+the UI and the AI use. **565 endpoints**, generated from the source
 (`docs-site/gen_api.py`), so this page always matches the code.
 
 ## Calling convention
@@ -1751,15 +1751,16 @@ Rooms × dates grid with reservation bars - the front desk's home.
 
 **POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
 
-Send the guest their self check-in link (mints a token if needed). Sends
-over a connected channel when there is one; otherwise returns the link for
-the desk to share. Marks when it went out so the arrivals board can show it;
-a link nobody was sent is not marked.
+Send the guest their self check-in link (mints a token if needed).
+channel=None tries Email, then WhatsApp; an explicit "Email" or "WhatsApp"
+tries only that one. With no working channel the link is returned for the
+desk to share. Marks when (and how) it went out so the arrivals board can
+show it; a link nobody was sent is not marked.
 
 | Param | Required | Default |
 | --- | --- | --- |
 | `reservation` | yes |  |
-| `channel` | no | `'WhatsApp'` |
+| `channel` | no | `None` |
 
 ### `kamra.api.set_stay_times`
 
@@ -8171,9 +8172,30 @@ what it sleeps but within the extra guests it allows by arrangement.
 
 Stay summary for the pre-arrival check-in page.
 
+`lang` is the guest's UI language (Frappe code): field labels, Select
+option labels and the pack notice are translated in that language. The
+page sends it and refetches when the guest switches.
+
 | Param | Required | Default |
 | --- | --- | --- |
 | `token` | yes |  |
+| `lang` | no | `None` |
+
+### `kamra.public_api.precheckin_search_field` <Badge type='tip' text='public' />
+
+**GET/POST**
+
+Suggestions for a pack Link field on the pre-check-in page: the same
+search the desk uses (kamra.api.search_occupant_field), but behind the
+stay's link, only for a field the page shows, with a short query and only
+the context values the pack asked for. [{value, label}], at most 20.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `token` | yes |  |
+| `fieldname` | yes |  |
+| `txt` | no | `''` |
+| `context` | no | `''` |
 
 ### `kamra.public_api.precheckin_submit` <Badge type='tip' text='public' />
 
@@ -8184,11 +8206,22 @@ Guest completes pre-arrival check-in and signs the registration card
 the paperless GRC the desk views at arrival). The guest can attach a
 photo of their ID - camera capture or upload - stored privately.
 
+Partial by design: what the guest leaves out the desk completes at
+arrival, so the ID and the pack's fields are optional. holder_extra is
+{fieldname: value} for the core Guest fields and holder fields the
+country pack asks on this page (localization.guest_form_core /
+guest_form_holder_fields), stored on Guest or Reservation by their
+"store"; occupants carry their own pack fields and ID (see
+_merge_precheckin_occupants). draft=1 saves without signing: the status
+is left as it is. Every value is checked before anything is written, then
+the pack is told once (on_register_change), with
+frappe.flags.kamra_guest_form up while it runs.
+
 | Param | Required | Default |
 | --- | --- | --- |
 | `token` | yes |  |
-| `id_type` | yes |  |
-| `id_number` | yes |  |
+| `id_type` | no | `''` |
+| `id_number` | no | `''` |
 | `email` | no | `''` |
 | `nationality` | no | `''` |
 | `address_line` | no | `''` |
@@ -8200,6 +8233,8 @@ photo of their ID - camera capture or upload - stored privately.
 | `id_image` | no | `''` |
 | `address_image` | no | `''` |
 | `occupants` | no | `''` |
+| `holder_extra` | no | `''` |
+| `draft` | no | `0` |
 
 ### `kamra.public_api.precheckin_upload_id` <Badge type='tip' text='public' />
 
