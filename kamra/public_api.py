@@ -666,28 +666,45 @@ def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: 
 	return [{"value": r.get("value"), "label": r.get("label")} for r in found[:20]]
 
 
-def _merge_precheckin_occupants(res, rows) -> None:
+def _merge_precheckin_occupants(res, rows, save: bool = True):
 	"""The people staying with the guest, from the pre-check-in page. The
 	list is the guest's own: a row left out is removed, and a row sent back
-	is edited in place. Only rows the desk has not confirmed can change.
+	is edited in place. Only rows the desk has not confirmed can change: a
+	locked row (occupant_locked) keeps its name, age, pack fields and ID.
 
 	An age from this page is only what the guest says: it goes in
 	guest_stated_age, never in `age`, because `age` decides who stays free
 	and the price must not move on an unverified word. The desk confirms it
-	at check-in. An ID is kept only for a row the page asks one of
-	(localization.occupant_id_needed): a child's is not, unless the register
-	needs it."""
-	from kamra.localization import occupant_id_needed, pack_for, validate_id_type
+	at check-in. The pack's guest-form row fields are validated and kept
+	(a key left out keeps the stored value). An ID is kept only for a row
+	the page asks one of (localization.occupant_id_needed): a child's is
+	not, unless the register needs it.
+
+	Everything is checked on the in-memory booking before it is saved, so a
+	bad value throws with nothing written. save=False returns that booking
+	unsaved, for a caller that validates other things first."""
+	from kamra.localization import (
+		guest_form_fields,
+		occupant_id_needed,
+		pack_for,
+		validate_id_type,
+		validate_occupant_value,
+	)
 	if isinstance(rows, str):
 		rows = frappe.parse_json(rows) if rows.strip() else []
+	if not isinstance(rows, list):
+		rows = []
 
 	doc = frappe.get_doc("Reservation", res.name)
 	pack = pack_for(doc.property)
 	default_nat = getattr(pack, "DEFAULT_NATIONALITY", "")
+	extra_fields = guest_form_fields(pack, "Stay Occupant")
 	by_row = {o.name: o for o in doc.get("occupants") or []}
 	by_name = {(o.full_name or "").strip().lower(): o for o in doc.get("occupants") or []}
 	kept = set()
-	for o in (rows or [])[:20]:
+	for o in rows[:20]:
+		if not isinstance(o, dict):
+			continue
 		name = str(o.get("full_name") or "").strip()[:140]
 		if not name or name.lower() == (doc.guest_name or "").strip().lower():
 			continue
@@ -695,15 +712,24 @@ def _merge_precheckin_occupants(res, rows) -> None:
 		age = cint(o.get("age")) or None
 		if age is not None and not 0 < age <= 120:
 			age = None
+		# checked whatever the row: one bad value refuses the whole page
+		extras = {f["fieldname"]: validate_occupant_value(f, o.get(f["fieldname"]))
+		          for f in extra_fields if f["fieldname"] in o}
 		row = by_row.get(o.get("row")) or by_name.get(name.lower())
+		if row is not None and occupant_locked(row):
+			# confirmed by the desk: the guest's page changes nothing on it
+			kept.add(id(row))
+			continue
 		if row is None:
 			row = doc.append("occupants", {"full_name": name, "nationality": default_nat,
 			                               "from_precheckin": 1})
 			by_name[name.lower()] = row
-		elif not occupant_locked(row):
+		else:
 			row.full_name = name
 		kept.add(id(row))
-		if not row.age and age is not None:
+		for field, value in extras.items():
+			row.set(field, value)
+		if age is not None:
 			row.guest_stated_age = age
 		id_type = str(o.get("id_type") or "").strip()[:60]
 		id_number = str(o.get("id_number") or "").strip()[:40]
@@ -719,7 +745,9 @@ def _merge_precheckin_occupants(res, rows) -> None:
 	for row in list(doc.get("occupants") or []):
 		if id(row) not in kept and not occupant_locked(row):
 			doc.remove(row)
-	doc.save(ignore_permissions=True)
+	if save:
+		doc.save(ignore_permissions=True)
+	return doc
 
 
 def _save_id_image(guest: str, data_url: str,
@@ -755,22 +783,79 @@ def _save_id_image(guest: str, data_url: str,
 	return fdoc.file_url
 
 
+def _guest_form_holder_specs(pack) -> list[dict]:
+	"""What the pre-check-in page may send in holder_extra, as field specs
+	validate_occupant_value takes: the pack's guest-form holder fields (each
+	with its "store") and the core Guest fields it asks (GUEST_FORM_CORE),
+	read off Guest's own definition. A holder field wins over a core one."""
+	from kamra.localization import guest_form_core, guest_form_holder_fields
+	specs = {f["fieldname"]: f for f in guest_form_holder_fields(pack)}
+	meta = frappe.get_meta("Guest")
+	for name in guest_form_core(pack):
+		df = meta.get_field(name)
+		if name in specs or not df:
+			continue
+		spec = {"fieldname": name, "label": df.label, "fieldtype": df.fieldtype, "store": "Guest"}
+		if df.fieldtype == "Select":
+			spec["options"] = [o for o in (df.options or "").split("\n") if o]
+		specs[name] = spec
+	return list(specs.values())
+
+
+def _holder_extra_changes(pack, holder_extra) -> tuple[dict, dict]:
+	"""The page's holder_extra ({fieldname: value}) checked and split into
+	(Guest changes, Reservation changes). Keys the page may not send are
+	ignored; a key left out keeps the stored value. Throws on a bad value."""
+	from frappe import _
+
+	from kamra.localization import validate_occupant_value
+	if isinstance(holder_extra, str):
+		try:
+			holder_extra = frappe.parse_json(holder_extra) if holder_extra.strip() else {}
+		except Exception:
+			frappe.throw(_("The form could not be read. Reload the page and try again."))
+	if not isinstance(holder_extra, dict):
+		holder_extra = {}
+	guest, stay = {}, {}
+	for f in _guest_form_holder_specs(pack):
+		name = f["fieldname"]
+		if name not in holder_extra:
+			continue
+		value = validate_occupant_value(f, holder_extra[name])
+		if name == "first_name" and not value:
+			continue  # a guest profile always keeps a first name
+		(stay if f["store"] == "Reservation" else guest)[name] = value
+	return guest, stay
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=20, seconds=3600)
-def precheckin_submit(token: str, id_type: str, id_number: str,
+def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
                       email: str = "", nationality: str = "",
                       address_line: str = "", city: str = "",
                       eta: str = "", special_requests: str = "",
                       signature: str = "", consent: int = 0,
                       id_image: str = "", address_image: str = "",
-                      occupants: str = ""):
+                      occupants: str = "", holder_extra: str = "",
+                      draft: int = 0):
 	"""Guest completes pre-arrival check-in and signs the registration card
 	(PRD FR-20 - details + declaration + e-signature; the signed card becomes
 	the paperless GRC the desk views at arrival). The guest can attach a
-	photo of their ID - camera capture or upload - stored privately."""
-	if not id_type or not id_number.strip():
-		frappe.throw("ID type and number are required.")
+	photo of their ID - camera capture or upload - stored privately.
+
+	Partial by design: what the guest leaves out the desk completes at
+	arrival, so the ID and the pack's fields are optional. holder_extra is
+	{fieldname: value} for the core Guest fields and holder fields the
+	country pack asks on this page (localization.guest_form_core /
+	guest_form_holder_fields), stored on Guest or Reservation by their
+	"store"; occupants carry their own pack fields and ID (see
+	_merge_precheckin_occupants). draft=1 saves without signing: the status
+	is left as it is. Every value is checked before anything is written, then
+	the pack is told once (on_register_change), with
+	frappe.flags.kamra_guest_form up while it runs."""
 	from kamra.id_documents import ACTIVE_STATUSES
+	from kamra.localization import on_register_change, pack_for, validate_id_type
+
 	res = _res_by_token(token)
 	if res.status not in ACTIVE_STATUSES:
 		frappe.throw("This booking is no longer active.")
@@ -780,51 +865,87 @@ def precheckin_submit(token: str, id_type: str, id_number: str,
 			"guest": res.guest, "precheckin_status": "Verified",
 			"status": ("in", ACTIVE_STATUSES)}):
 		frappe.throw("Check-in details were already verified by the desk.")
-	if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
-		from kamra.localization import validate_id_type
+	pack = pack_for(res.property)
+	draft = bool(cint(draft))
+
+	# -- check everything first: one bad value leaves the stay as it was --
+	id_type = (id_type or "").strip()
+	id_number = (id_number or "").strip()
+	if id_number and not id_type:
+		frappe.throw("ID type and number are required.")
+	if id_number and id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
 		validate_id_type(res.property, id_type)
 
-	# a signed card requires the declaration to be accepted
-	signed = bool(signature and str(signature).startswith("data:image"))
+	# a signed card requires the declaration to be accepted; a draft is not signed
+	signed = not draft and bool(signature and str(signature).startswith("data:image"))
 	if signed and not int(consent or 0):
 		frappe.throw("Please accept the registration declaration to sign.")
 
-	id_file = _save_id_image(res.guest, id_image) if id_image else None
-	addr_file = (_save_id_image(res.guest, address_image,
-	                            "address_proof_file")
-	             if address_image else None)
-	frappe.db.set_value("Guest", res.guest, {
-		"id_type": id_type,
-		"id_number": id_number.strip(),
-		"email": email or None,
-		"nationality": nationality or None,
-		"address_line": address_line or None,
-		"city": city or None,
-		**({"id_file": id_file} if id_file else {}),
-		**({"address_proof_file": addr_file} if addr_file else {}),
-	})
-	frappe.db.set_value("Reservation", res.name, {
-		"precheckin_status": "Submitted",
-		"precheckin_on": frappe.utils.now_datetime(),
-		"eta": eta or None,
-		"special_requests": special_requests or res.special_requests,
-		"precheckin_signature": signature if signed else None,
-		"precheckin_consent": 1 if int(consent or 0) else 0,
-	})
-	if occupants:
-		_merge_precheckin_occupants(res, occupants)
+	guest_extra, stay_extra = _holder_extra_changes(pack, holder_extra)
+	# the party, merged on the booking in memory: validated, not yet saved
+	party = _merge_precheckin_occupants(res, occupants, save=False) if occupants else None
 
-	from kamra.savings import log_action
-	log_action(
-		action_type="self_checkin",
-		reference_doctype="Reservation",
-		reference_name=res.name,
-		property=res.property,
-		minutes_saved=8,
-		rationale="Guest completed pre-arrival check-in online",
-		agent_name="Self Check-in",
-		channel="API",
-	)
+	# -- then write --
+	frappe.flags.kamra_guest_form = True
+	try:
+		id_file = _save_id_image(res.guest, id_image) if id_image else None
+		addr_file = (_save_id_image(res.guest, address_image,
+		                            "address_proof_file")
+		             if address_image else None)
+		guest_changes = {
+			**({"id_type": id_type, "id_number": id_number} if id_number else {}),
+			"email": email or None,
+			"nationality": nationality or None,
+			"address_line": address_line or None,
+			"city": city or None,
+			**({"id_file": id_file} if id_file else {}),
+			**({"address_proof_file": addr_file} if addr_file else {}),
+			**guest_extra,
+		}
+		if "first_name" in guest_extra or "last_name" in guest_extra:
+			# set_value skips Guest.before_save, which builds the full name
+			names = frappe.db.get_value("Guest", res.guest, ["first_name", "last_name"], as_dict=True)
+			names.update({k: v for k, v in guest_extra.items() if k in ("first_name", "last_name")})
+			guest_changes["full_name"] = " ".join(
+				p.strip() for p in (names.first_name or "", names.last_name or "") if p.strip())
+		frappe.db.set_value("Guest", res.guest, guest_changes)
+		if party is not None:
+			# saved before the stay fields below, which move its timestamp;
+			# the save also refreshes guest_name from the profile
+			party.save(ignore_permissions=True)
+		stay_changes = {
+			"eta": eta or None,
+			"special_requests": special_requests or res.special_requests,
+			**stay_extra,
+		}
+		if "full_name" in guest_changes:
+			stay_changes["guest_name"] = guest_changes["full_name"]
+		if not draft:
+			stay_changes.update({
+				"precheckin_status": "Submitted",
+				"precheckin_on": frappe.utils.now_datetime(),
+				"precheckin_signature": signature if signed else None,
+				"precheckin_consent": 1 if int(consent or 0) else 0,
+			})
+		frappe.db.set_value("Reservation", res.name, stay_changes)
+		# the pack reads the flag while it runs (a register it keeps may
+		# treat what the guest typed differently from what the desk saw)
+		on_register_change(pack, res.name)
+	finally:
+		frappe.flags.kamra_guest_form = False
+
+	if not draft:
+		from kamra.savings import log_action
+		log_action(
+			action_type="self_checkin",
+			reference_doctype="Reservation",
+			reference_name=res.name,
+			property=res.property,
+			minutes_saved=8,
+			rationale="Guest completed pre-arrival check-in online",
+			agent_name="Self Check-in",
+			channel="API",
+		)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- persists the completed operation before returning to an external/public caller; reviewed as intentional
 	return {"ok": True, "reservation": res.name}
 

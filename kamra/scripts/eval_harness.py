@@ -13690,6 +13690,174 @@ def t_guest_form_stated_age_online():
 		assert page()["needs_id"] is True, page()
 
 
+def _guest_form_submit_pack(calls):
+	"""A pack asking a holder field (Guest), a stay field (Reservation) and two
+	row fields, that records each on_register_change with the guest-form flag."""
+	pack = _guest_form_pack([
+		{"fieldname": "date_of_birth", "label": "Born", "fieldtype": "Date",
+		 "required": True, "holder": True},
+		{"fieldname": "pickup_note", "label": "Arrival note", "fieldtype": "Data",
+		 "required": False, "holder": "stay"},
+		{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+		 "options": ["Male", "Female"], "required": True, "holder": False},
+		{"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Link",
+		 "options": "Country", "required": False, "holder": False},
+	])
+	pack.GUEST_FORM_CORE = ("first_name", "last_name")
+	pack.DEFAULT_NATIONALITY = "Indian"
+	pack.on_register_change = lambda name: calls.append((name, bool(frappe.flags.kamra_guest_form)))
+	return pack
+
+
+def _stay_rows(reservation):
+	return {o.name: (o.full_name, o.gender, o.nationality, o.age, o.guest_stated_age, o.id_number or "")
+	        for o in frappe.get_doc("Reservation", reservation).occupants}
+
+
+@check("guest form submit: pack fields saved to Guest, Reservation and rows, then the pack is told")
+def t_guest_form_submit_saves():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	calls = []
+	pack = _guest_form_submit_pack(calls)
+	gname = _guest("Eval GFSubmit", "+91 70035 10011")
+	res = _res(gname, "2036-11-17", "2036-11-19")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		pub.precheckin_submit(
+			token,
+			holder_extra=json.dumps({"date_of_birth": "1985-04-03", "pickup_note": "by train",
+			                         "last_name": "Bianchi", "id_number": "NOPE123", "unknown": "x"}),
+			occupants=json.dumps([{"full_name": "Eval GFSubmit Friend", "age": 34,
+			                       "gender": "Female", "nationality": "Italy"}]))
+	g = frappe.db.get_value("Guest", gname, ["date_of_birth", "last_name", "full_name", "id_number"],
+	                        as_dict=True)
+	assert str(g.date_of_birth) == "1985-04-03" and g.last_name == "Bianchi", g
+	assert g.full_name == "Eval GFSubmit Bianchi" and not g.id_number, g
+	r = frappe.get_doc("Reservation", res.name)
+	assert r.pickup_note == "by train" and r.precheckin_status == "Submitted", r.as_dict()
+	assert r.guest_name == "Eval GFSubmit Bianchi", r.guest_name
+	assert len(r.occupants) == 1, r.occupants
+	row = r.occupants[0]
+	assert (row.full_name, row.gender, row.nationality) == ("Eval GFSubmit Friend", "Female", "Italy"), \
+		row.as_dict()
+	assert row.guest_stated_age == 34 and not row.age, row.as_dict()
+	# once, with the flag up while the pack runs; down afterwards
+	assert calls == [(res.name, True)], calls
+	assert not frappe.flags.kamra_guest_form
+
+
+@check("guest form submit: one bad Link value refuses the whole submit")
+def t_guest_form_submit_atomic():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	calls = []
+	pack = _guest_form_submit_pack(calls)
+	gname = _guest("Eval GFBad", "+91 70035 10012")
+	frappe.db.set_value("Guest", gname, "email", "old@x.it")
+	res = _res(gname, "2036-11-21", "2036-11-23")
+	res.append("occupants", {"full_name": "Eval GFBad Old", "gender": "Male", "nationality": "Indian"})
+	res.save(ignore_permissions=True)
+	old = res.occupants[0].name
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	guest_cols = ["email", "id_type", "id_number", "date_of_birth", "last_name", "id_file"]
+	guest_before = frappe.db.get_value("Guest", gname, guest_cols, as_dict=True)
+	res_cols = ["precheckin_status", "pickup_note", "precheckin_signature", "eta"]
+	res_before = frappe.db.get_value("Reservation", res.name, res_cols, as_dict=True)
+	rows_before = _stay_rows(res.name)
+	good_holder = json.dumps({"date_of_birth": "1985-04-03", "pickup_note": "x", "last_name": "Neri"})
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		_refused(pub.precheckin_submit, token, "Passport", "GB1234567", email="new@x.it", eta="18:00",
+		         holder_extra=good_holder, signature="data:image/png;base64,AAAA", consent=1,
+		         occupants=json.dumps([
+		             {"row": old, "full_name": "Eval GFBad Renamed", "gender": "Female"},
+		             {"full_name": "Eval GFBad New", "nationality": "Nowhere"}]),
+		         exc=frappe.ValidationError, contains="Citizenship")
+		# a bad holder value refuses too, the good rows with it
+		_refused(pub.precheckin_submit, token, "Passport", "GB1234567",
+		         holder_extra=json.dumps({"date_of_birth": "1985-02-31"}),
+		         occupants=json.dumps([{"row": old, "full_name": "Eval GFBad Renamed"}]),
+		         exc=frappe.ValidationError, contains="Born")
+	assert frappe.db.get_value("Guest", gname, guest_cols, as_dict=True) == guest_before
+	assert frappe.db.get_value("Reservation", res.name, res_cols, as_dict=True) == res_before
+	assert _stay_rows(res.name) == rows_before, (_stay_rows(res.name), rows_before)
+	assert calls == [], calls
+	assert not frappe.flags.kamra_guest_form
+
+
+@check("guest form submit: a row the desk confirmed keeps its values")
+def t_guest_form_submit_locked_row():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	calls = []
+	pack = _guest_form_submit_pack(calls)
+	res = _res(_guest("Eval GFLock", "+91 70035 10013"), "2036-11-25", "2036-11-27")
+	res.append("occupants", {"full_name": "Eval GFLock Desk", "age": 30, "gender": "Male",
+	                         "nationality": "Indian"})
+	res.append("occupants", {"full_name": "Eval GFLock Open", "guest_stated_age": 25,
+	                         "gender": "Male", "nationality": "Indian"})
+	res.save(ignore_permissions=True)
+	desk, free = (o.name for o in res.occupants)
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	locked_before = _stay_rows(res.name)[desk]
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		pub.precheckin_submit(token, occupants=json.dumps([
+			{"row": desk, "full_name": "Eval GFLock Changed", "age": 31, "gender": "Female",
+			 "nationality": "Italy", "id_type": "Passport", "id_number": "GL1234567"},
+			{"row": free, "full_name": "Eval GFLock Open2", "gender": "Female",
+			 "nationality": "Italy"}]))
+	rows = _stay_rows(res.name)
+	assert rows[desk] == locked_before, (rows[desk], locked_before)
+	assert rows[free][:3] == ("Eval GFLock Open2", "Female", "Italy"), rows[free]
+	assert calls == [(res.name, True)], calls
+
+
+@check("guest form submit: missing fields are not an error; draft keeps the status")
+def t_guest_form_submit_partial_and_draft():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	calls = []
+	pack = _guest_form_submit_pack(calls)
+	gname = _guest("Eval GFPartial", "+91 70035 10014")
+	res = _res(gname, "2036-11-28", "2036-11-30")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	g2 = _guest("Eval GFDraft", "+91 70035 10015")
+	res2 = _res(g2, "2036-12-01", "2036-12-03")
+	tok2 = frappe.db.get_value("Reservation", res2.name, "precheckin_token")
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		# only the names: no ID, no pack field - still submitted
+		pub.precheckin_submit(token, occupants=json.dumps([{"full_name": "Eval GFPartial Kid"}]))
+		assert frappe.db.get_value("Reservation", res.name, "precheckin_status") == "Submitted"
+		assert [o.full_name for o in frappe.get_doc("Reservation", res.name).occupants] == \
+			["Eval GFPartial Kid"]
+		assert not frappe.db.get_value("Guest", gname, "id_number")
+		# an ID number without a type is still refused
+		_refused(pub.precheckin_submit, token, "", "GP1234567", exc=frappe.ValidationError)
+		# a draft saves what is there, leaves the status and takes no signature
+		pub.precheckin_submit(tok2, holder_extra=json.dumps({"date_of_birth": "1990-01-02"}),
+		                      occupants=json.dumps([{"full_name": "Eval GFDraft Friend",
+		                                             "gender": "Male"}]),
+		                      signature="data:image/png;base64,AAAA", consent=1, draft=1)
+	r2 = frappe.get_doc("Reservation", res2.name)
+	assert r2.precheckin_status == "Not Started", r2.precheckin_status
+	assert not r2.precheckin_signature and not r2.precheckin_consent, r2.as_dict()
+	assert str(frappe.db.get_value("Guest", g2, "date_of_birth")) == "1990-01-02"
+	assert [(o.full_name, o.gender) for o in r2.occupants] == [("Eval GFDraft Friend", "Male")], r2.occupants
+	assert calls == [(res.name, True), (res2.name, True)], calls
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -13763,7 +13931,9 @@ def execute():
 		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
 		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
 		           t_guest_form_field_search, t_guest_form_needs_id_matches_save,
-		           t_guest_form_stated_age_online):
+		           t_guest_form_stated_age_online,
+		           t_guest_form_submit_saves, t_guest_form_submit_atomic,
+		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
