@@ -7370,3 +7370,12 @@ in {span},in {span},,,,,,components/ext/ExtensionView.tsx,span,needs_translation
 overdue {span},overdue {span},,,,,,components/ext/ExtensionView.tsx,span,needs_translation
 This page is not available.,This page is not available.,,,,,,screens/ExtensionPanel.tsx,,needs_translation
 This panel needs a newer version,This panel needs a newer version,,,,,,components/ext/ExtensionView.tsx,,needs_translation
+{n} detail missing - you can complete it at the desk.,{n} detail missing - you can complete it at the desk.,,,,,Manca {n} dato - si può completare alla reception.,screens/PublicCheckin.tsx,n,needs_translation
+{n} details missing - you can complete them at the desk.,{n} details missing - you can complete them at the desk.,,,,,Mancano {n} dati - si possono completare alla reception.,screens/PublicCheckin.tsx,n,needs_translation
+Confirmed by the hotel - ask at the desk to change it.,Confirmed by the hotel - ask at the desk to change it.,,,,,Confermato dalla struttura - per modificarlo rivolgersi alla reception.,screens/PublicCheckin.tsx,,needs_translation
+Date of birth,Date of birth,,,,,Data di nascita,,,needs_translation
+First name,First name,,,,,Nome,,,needs_translation
+Last name,Last name,,,,,Cognome,,,needs_translation
+Prefer not to say,Prefer not to say,,,,,Preferisco non specificare,,,needs_translation
+Save and finish later,Save and finish later,,,,,Salva e completa più tardi,screens/PublicCheckin.tsx,,needs_translation
+Saved. Open this link again to finish and sign.,Saved. Open this link again to finish and sign.,,,,,Salvato. Riaprire questo link per completare e firmare.,screens/PublicCheckin.tsx,,needs_translation

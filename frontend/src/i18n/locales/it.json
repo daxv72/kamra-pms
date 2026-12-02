@@ -7018,5 +7018,14 @@
   "Returning guest · {n} stays": "Ospite abituale · {n} soggiorni",
   "Close & number the bill": "Chiudi e numera il conto",
   "This is a computer-generated bill.": "Questo conto è generato dal computer.",
-  "Residence Permit": "Permesso di soggiorno"
+  "Residence Permit": "Permesso di soggiorno",
+  "First name": "Nome",
+  "Last name": "Cognome",
+  "Date of birth": "Data di nascita",
+  "Prefer not to say": "Preferisco non specificare",
+  "Confirmed by the hotel - ask at the desk to change it.": "Confermato dalla struttura - per modificarlo rivolgersi alla reception.",
+  "{n} detail missing - you can complete it at the desk.": "Manca {n} dato - si può completare alla reception.",
+  "{n} details missing - you can complete them at the desk.": "Mancano {n} dati - si possono completare alla reception.",
+  "Saved. Open this link again to finish and sign.": "Salvato. Riaprire questo link per completare e firmare.",
+  "Save and finish later": "Salva e completa più tardi"
 }
