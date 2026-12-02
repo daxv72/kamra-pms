@@ -171,7 +171,8 @@ interface Info {
   /** the others staying, as named at booking (name and age only). A locked
    *  row was confirmed by the desk and cannot be changed here. */
   occupants?: {
-    row: string; full_name: string; age: number | null; has_id: boolean; locked: boolean
+    row: string; full_name: string; age: number | null; gender?: string | null
+    has_id: boolean; locked: boolean
     /** the pack's register fields already given */
     values?: Record<string, unknown>
     labels?: Record<string, string>
@@ -195,6 +196,8 @@ interface Companion {
   locked: boolean
   full_name: string
   age: string
+  /** core Stay Occupant Select — registers (Alloggiati) need it */
+  gender: string
   id_type: string
   id_number: string
   has_id: boolean
@@ -266,6 +269,7 @@ export default function PublicCheckin() {
         setOthers((i.occupants ?? []).map((o) => ({
           key: o.row, row: o.row, locked: o.locked,
           full_name: o.full_name, age: o.age != null ? String(o.age) : "",
+          gender: o.gender ?? "",
           id_type: i.id_types[0] ?? "", id_number: "", has_id: o.has_id,
           needs_id: o.needs_id ?? true, values: textValues(o.values), known: knownValues(o.values, o.labels),
         })))
@@ -297,7 +301,9 @@ export default function PublicCheckin() {
     holderFields.filter(holderMissing).length +
     (empty(form.id_number) && !idUploaded ? 1 : 0) +
     others.filter((o) => o.full_name.trim()).reduce((n, o) =>
-      n + occupantFields.filter((f) => otherMissing(o, f)).length + (otherIdMissing(o) ? 1 : 0), 0)
+      n + occupantFields.filter((f) => otherMissing(o, f)).length
+        + (!o.locked && empty(o.gender) ? 1 : 0)
+        + (otherIdMissing(o) ? 1 : 0), 0)
 
   /** Send the page. draft: save what is there without signing, to finish later. */
   async function submit(draft = false) {
@@ -315,8 +321,11 @@ export default function PublicCheckin() {
         occupants: JSON.stringify(
           others.filter((o) => o.full_name.trim()).map((o) => ({
             row: o.row, full_name: o.full_name.trim(), age: o.age,
-            ...(o.locked ? {} : Object.fromEntries(
-              occupantFields.map((f) => [f.fieldname, o.values[f.fieldname] ?? ""]))),
+            ...(o.locked ? {} : {
+              gender: o.gender,
+              ...Object.fromEntries(
+                occupantFields.map((f) => [f.fieldname, o.values[f.fieldname] ?? ""])),
+            }),
             ...(o.needs_id && o.id_number.trim()
               ? { id_type: o.id_type, id_number: o.id_number.trim() } : {}),
           })),
@@ -547,6 +556,14 @@ export default function PublicCheckin() {
                   <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Age")}
                     aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
                     value={o.age} onChange={(e) => setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+                  <select className={cn(inputCls, "col-span-2", o.locked && "bg-zinc-100! text-zinc-500")}
+                    aria-label={t("Gender")} disabled={o.locked} value={o.gender}
+                    onChange={(e) => setOther(i, { gender: e.target.value })}>
+                    <option value="">{t("Gender")}</option>
+                    {["Male", "Female", "Other"].map((g) => (
+                      <option key={g} value={g}>{t(g)}</option>
+                    ))}
+                  </select>
                   {occupantFields.map((f) => (
                     <div key={f.fieldname} className="col-span-2">
                       <OccupantFieldInput field={f} labelled disabled={o.locked}
@@ -582,7 +599,8 @@ export default function PublicCheckin() {
               ))}
               <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
                 onClick={() => setOthers((os) => [...os, {
-                  locked: false, full_name: "", age: "", id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
+                  locked: false, full_name: "", age: "", gender: "",
+                  id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
                   needs_id: true, values: {}, known: {}, key: newCardKey(),
                 }])}>
                 + {t("Add a person")}
