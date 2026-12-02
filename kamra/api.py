@@ -6343,13 +6343,59 @@ def tape_chart(property: str, start_date: str | None = None, days: int = 14):
 	}
 
 
+def _outgoing_mail_ready() -> bool:
+	"""True when the site can really send mail: an enabled default outgoing
+	Email Account, or an SMTP server set in the site config."""
+	return bool(
+		frappe.db.exists("Email Account", {"enable_outgoing": 1, "default_outgoing": 1})
+		or frappe.conf.get("mail_server"))
+
+
+def _precheckin_language(property: str) -> str:
+	"""Language for the guest's link message: the property's guest-facing
+	language (Guest has no language field), else the current one."""
+	from kamra.languages import public_booking_language
+	code = public_booking_language(frappe.db.get_value("Property", property, "booking_language"))
+	return code or frappe.local.lang or "en"
+
+
+def _send_precheckin_email(res, email: str, link: str, lang: str) -> bool:
+	"""Mail the link. Only name, dates and link go in; never logged."""
+	prop = frappe.db.get_value("Property", res.property, ["property_name", "email"], as_dict=True)
+	dates = frappe.db.get_value("Reservation", res.name, ["check_in_date", "check_out_date"],
+	                            as_dict=True)
+	prop_name = prop.property_name or res.property
+	previous = frappe.local.lang
+	frappe.local.lang = lang  # the template's _() reads the request language
+	try:
+		frappe.sendmail(
+			recipients=[email],
+			subject=_("Check in online for your stay at {0}", lang=lang).format(prop_name),
+			template="precheckin_link",
+			args={"property_name": prop_name, "guest_name": res.guest_name,
+			      "check_in": str(dates.check_in_date), "check_out": str(dates.check_out_date),
+			      "link": link},
+			reply_to=prop.email or None,
+			reference_doctype="Reservation", reference_name=res.name,
+			now=False)
+		return True
+	except Exception:
+		frappe.log_error(title=f"Pre-check-in email failed: {res.name}")
+		return False
+	finally:
+		frappe.local.lang = previous
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("Reservation", "handle_stays")
-def send_precheckin_link(reservation: str, channel: str = "WhatsApp"):
-	"""Send the guest their self check-in link (mints a token if needed). Sends
-	over a connected channel when there is one; otherwise returns the link for
-	the desk to share. Marks when it went out so the arrivals board can show it;
-	a link nobody was sent is not marked."""
+def send_precheckin_link(reservation: str, channel: str | None = None):
+	"""Send the guest their self check-in link (mints a token if needed).
+	channel=None tries Email, then WhatsApp; an explicit "Email" or "WhatsApp"
+	tries only that one. With no working channel the link is returned for the
+	desk to share. Marks when (and how) it went out so the arrivals board can
+	show it; a link nobody was sent is not marked."""
+	if channel not in (None, "Email", "WhatsApp"):
+		frappe.throw("Channel must be Email or WhatsApp.")
 	res = frappe.db.get_value(
 		"Reservation", reservation,
 		["name", "property", "guest", "guest_name", "precheckin_token"],
@@ -6362,30 +6408,36 @@ def send_precheckin_link(reservation: str, channel: str = "WhatsApp"):
 		                    res.precheckin_token)
 
 	link = f"{frappe.utils.get_url()}/kamra/checkin/{res.precheckin_token}"
-	phone = frappe.db.get_value("Guest", res.guest, "phone") if res.guest else None
-	sent = False
-	if phone:
+	guest = (frappe.db.get_value("Guest", res.guest, ["phone", "email"], as_dict=True)
+	         if res.guest else None) or {}
+	lang = _precheckin_language(res.property)
+	used = None
+	if channel in (None, "Email") and guest.get("email") and _outgoing_mail_ready():
+		if _send_precheckin_email(res, guest["email"], link, lang):
+			used = "Email"
+	if not used and channel in (None, "WhatsApp") and guest.get("phone"):
 		try:
 			from kamra.agents_channels import send_outbound
 			# send_outbound reports a dropped message ({"sent": False}) rather
 			# than raising, e.g. when no channel is connected
-			out = send_outbound(res.property, channel, phone,
-			                    f"Hi {res.guest_name}, check in early and skip the "
-			                    f"front-desk queue for your stay: {link}")
-			sent = bool(out and out.get("sent"))
+			out = send_outbound(res.property, "WhatsApp", guest["phone"],
+			                    _("Hi {0}, check in early and skip the front-desk queue "
+			                      "for your stay: {1}", lang=lang).format(res.guest_name, link))
+			if out and out.get("sent"):
+				used = "WhatsApp"
 		except Exception:
-			sent = False  # no live channel; fall back to returning the link
+			pass  # no live channel; fall back to returning the link
 
-	if sent:
-		frappe.db.set_value("Reservation", reservation, "precheckin_link_sent",
-		                    frappe.utils.now_datetime())
+	if used:
+		frappe.db.set_value("Reservation", reservation,
+		                    {"precheckin_link_sent": frappe.utils.now_datetime(),
+		                     "precheckin_link_channel": used})
 	from kamra.savings import log_action
 	log_action("send_precheckin_link", "Reservation", reservation, res.property,
 	           minutes_saved=2,
-	           rationale=f"Self check-in link {'sent via ' + channel if sent else 'generated'}")
+	           rationale=f"Self check-in link {'sent via ' + used if used else 'generated'}")
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- persists the completed operation before returning to an external/public caller; reviewed as intentional
-	return {"ok": True, "link": link, "sent": sent,
-	        "channel": channel if sent else None}
+	return {"ok": True, "link": link, "sent": bool(used), "channel": used}
 
 
 @frappe.whitelist(methods=["POST"])
