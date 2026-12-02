@@ -616,10 +616,9 @@ def precheckin_info(token: str):
 		               "locked": occupant_locked(o),
 		               # the pack's register fields already given, never a document
 		               "values": _form_values(o, occupant_cols),
-		               # whether the page asks this person for an ID: the pack's
-		               # hook, else the minor rule on the age as the guest gave it
-		               "needs_id": occupant_id_needed(
-		                   pack, res, o, age=o.age or o.get("guest_stated_age") or None)}
+		               # whether the page asks this person for an ID - the same
+		               # rule decides what _merge_precheckin_occupants keeps
+		               "needs_id": occupant_id_needed(pack, res, o)}
 		              for o in res.get("occupants") or []],
 		# what the country's register asks on this page, beyond the ID
 		"form": {
@@ -666,8 +665,10 @@ def _merge_precheckin_occupants(res, rows) -> None:
 	An age from this page is only what the guest says: it goes in
 	guest_stated_age, never in `age`, because `age` decides who stays free
 	and the price must not move on an unverified word. The desk confirms it
-	at check-in. A child's ID is not kept unless the register needs it."""
-	from kamra.localization import is_minor, minor_id_kept, pack_for, validate_id_type
+	at check-in. An ID is kept only for a row the page asks one of
+	(localization.occupant_id_needed): a child's is not, unless the register
+	needs it."""
+	from kamra.localization import occupant_id_needed, pack_for, validate_id_type
 	if isinstance(rows, str):
 		rows = frappe.parse_json(rows) if rows.strip() else []
 
@@ -685,14 +686,6 @@ def _merge_precheckin_occupants(res, rows) -> None:
 		age = cint(o.get("age")) or None
 		if age is not None and not 0 < age <= 120:
 			age = None
-		id_type = str(o.get("id_type") or "").strip()[:60]
-		id_number = str(o.get("id_number") or "").strip()[:40]
-		if is_minor(pack, age) and not minor_id_kept(pack, default_nat):
-			id_type = id_number = ""
-		if id_type and id_number:
-			validate_id_type(doc.property, id_type)
-		else:
-			id_type = id_number = ""
 		row = by_row.get(o.get("row")) or by_name.get(name.lower())
 		if row is None:
 			row = doc.append("occupants", {"full_name": name, "nationality": default_nat})
@@ -702,6 +695,15 @@ def _merge_precheckin_occupants(res, rows) -> None:
 		kept.add(id(row))
 		if not row.age and age is not None:
 			row.guest_stated_age = age
+		id_type = str(o.get("id_type") or "").strip()[:60]
+		id_number = str(o.get("id_number") or "").strip()[:40]
+		# the row as it now stands, by the rule the page asked with
+		if not occupant_id_needed(pack, doc, row):
+			id_type = id_number = ""
+		if id_type and id_number:
+			validate_id_type(doc.property, id_type)
+		else:
+			id_type = id_number = ""
 		if id_number and not row.id_number:
 			row.id_type, row.id_number = id_type, id_number
 	for row in list(doc.get("occupants") or []):
