@@ -12591,6 +12591,128 @@ def t_ui_extensions_filtered():
 	frappe.db.set_value("Property", P, "enabled_modules", before)
 
 
+def _guest_form_pack(fields):
+	from types import SimpleNamespace
+
+	from kamra.localization import generic
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.OCCUPANT_FIELDS = fields
+	return pack
+
+
+_GUEST_FORM_SEARCHES = []
+
+
+def _eval_guest_form_search(txt, context, limit):
+	_GUEST_FORM_SEARCHES.append((txt, context, limit))
+	return [{"value": "Italy", "label": "Italy"}] * 30
+
+
+@check("guest form: a field marked guest_form False is not offered to the guest page")
+def t_guest_form_hides_desk_only_fields():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_pack([
+		{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+		 "options": ["Male", "Female"], "required": True, "holder": False},
+		{"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Data",
+		 "required": False, "holder": False, "guest_form": False},
+	])
+	pack.GUEST_FORM_CORE = ("first_name", "date_of_birth", "id_number", "gender")
+	pack.GUEST_FORM_NOTICE = "Eval register notice"
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		assert [f["fieldname"] for f in localization.guest_form_fields(pack, "Stay Occupant")] == ["gender"]
+		res = _res(_guest("Eval GuestForm", "+91 70035 10001"), "2036-11-01", "2036-11-03")
+		token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+		form = pub.precheckin_info(token)["form"]
+		assert [f["fieldname"] for f in form["occupant_fields"]] == ["gender"], form
+		# id_number is not a core field the guest page may ask
+		assert form["core"] == ["first_name", "date_of_birth", "gender"], form["core"]
+		assert form["notice"] == "Eval register notice", form["notice"]
+		assert form["holder_fields"] == [], form["holder_fields"]
+	# a pack with nothing declared asks nothing extra
+	plain = pub.precheckin_info(token)["form"]
+	assert plain == {"core": [], "holder_fields": [], "occupant_fields": [], "notice": None}, plain
+
+
+@check("guest form: info returns entered values but never document numbers")
+def t_guest_form_values_no_documents():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_pack([
+		{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+		 "options": ["Male", "Female"], "required": True, "holder": True},
+	])
+	pack.GUEST_FORM_CORE = ("first_name", "last_name", "date_of_birth")
+	pack.DEFAULT_NATIONALITY = "Indian"  # a home-country minor is exempt by default
+	gname = _guest("Eval GFValues", "+91 70035 10002")
+	frappe.db.set_value("Guest", gname, {"last_name": "Rossi", "date_of_birth": "1980-05-06",
+	                                     "gender": "Female", "id_type": "Passport",
+	                                     "id_number": "GX99887766"})
+	res = _res(gname, "2036-11-05", "2036-11-07")
+	res.append("occupants", {"full_name": "Eval GFValues Kid", "age": 9, "gender": "Male",
+	                         "nationality": "Indian", "id_type": "Passport", "id_number": "X123"})
+	res.save(ignore_permissions=True)
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		info = pub.precheckin_info(token)
+		values = info["guest"]["values"]
+		assert values == {"first_name": "Eval GFValues", "last_name": "Rossi",
+		                  "date_of_birth": "1980-05-06", "gender": "Female"}, values
+		occ = info["occupants"][0]
+		assert occ["values"] == {"gender": "Male"}, occ
+		assert occ["has_id"] is True and occ["locked"] is True, occ
+		# the core rule: a home-country minor is exempt unless the pack keeps
+		# minors' IDs; the pack hook overrides it either way
+		assert occ["needs_id"] is False, occ
+		pack.occupant_needs_id = lambda res, row: True
+		assert pub.precheckin_info(token)["occupants"][0]["needs_id"] is True
+		pack.occupant_needs_id = lambda res, row: False
+		assert pub.precheckin_info(token)["occupants"][0]["needs_id"] is False
+		dumped = json.dumps(info, default=str)
+		assert "X123" not in dumped and "GX99887766" not in dumped, dumped
+	assert pub.occupant_locked(frappe._dict(age=0, id_number="", id_file="")) is False
+	assert pub.occupant_locked(frappe._dict(age=0, id_number="", id_file="/x")) is True
+
+
+@check("guest form: field search needs a live token and caps the query")
+def t_guest_form_field_search():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	link = {"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Link",
+	        "options": "Country", "required": False, "holder": False, "context": ["gender"],
+	        "search": "kamra.scripts.eval_harness._eval_guest_form_search"}
+	hidden = {**link, "fieldname": "gender", "guest_form": False}
+	pack = _guest_form_pack([link, hidden])
+	res = _res(_guest("Eval GFSearch", "+91 70035 10003"), "2036-11-09", "2036-11-11")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	_GUEST_FORM_SEARCHES.clear()
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		out = pub.precheckin_search_field(token, "nationality", "x" * 10_000,
+		                                  json.dumps({"gender": "Male", "other": "drop"}))
+		assert len(out) == 20 and out[0] == {"value": "Italy", "label": "Italy"}, out
+		txt, context, limit = _GUEST_FORM_SEARCHES[-1]
+		assert txt == "x" * 60 and limit == 20, (len(txt), limit)
+		assert context == {"gender": "Male"}, context
+		# the search path is never sent to the page
+		form = pub.precheckin_info(token)["form"]
+		assert all("eval_harness" not in str(f) for f in form["occupant_fields"]), form
+		_refused(pub.precheckin_search_field, token, "nope", "x", exc=frappe.ValidationError)
+		_refused(pub.precheckin_search_field, token, "gender", "x", exc=frappe.ValidationError)
+		_refused(pub.precheckin_search_field, "z" * 24, "nationality", "x", exc=frappe.ValidationError)
+		frappe.db.set_value("Reservation", res.name, "status", "Cancelled")
+		_refused(pub.precheckin_search_field, token, "nationality", "x", exc=frappe.ValidationError)
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -12649,7 +12771,9 @@ def execute():
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
 		           t_non_fiscal_bill, t_occupant_fields_gate,
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
-		           t_ui_extensions_filtered, t_occupant_rows_keep_names):
+		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
+		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
+		           t_guest_form_field_search):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
