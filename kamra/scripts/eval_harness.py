@@ -13626,6 +13626,47 @@ def t_guest_form_field_search():
 		_refused(pub.precheckin_search_field, token, "nationality", "x", exc=frappe.ValidationError)
 
 
+def _eval_guest_form_label_search(txt, context, limit):
+	_GUEST_FORM_SEARCHES.append((txt, context, limit))
+	return [{"value": "IT", "label": "Italia (IT)"}, {"value": "ITX", "label": "Other"}] if txt == "IT" else []
+
+
+@check("guest form: info returns the label of every stored Link value, without context")
+def t_guest_form_link_labels():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	link = {"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Link",
+	        "options": "Country", "required": False, "holder": True, "context": ["gender"],
+	        "search": "kamra.scripts.eval_harness._eval_guest_form_label_search"}
+	pack = _guest_form_pack([link])
+	gname = _guest("Eval GFLabels", "+91 70035 10009")
+	frappe.db.set_value("Guest", gname, {"nationality": "IT", "gender": "Male"})
+	res = _res(gname, "2036-11-21", "2036-11-23")
+	res.append("occupants", {"full_name": "Eval GFLabels Two", "nationality": "IT"})
+	res.append("occupants", {"full_name": "Eval GFLabels Three", "nationality": "ZZ"})
+	res.save(ignore_permissions=True)
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	_GUEST_FORM_SEARCHES.clear()
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		info = pub.precheckin_info(token)
+	assert info["guest"]["values"]["nationality"] == "IT", info["guest"]["values"]
+	assert info["guest"]["labels"] == {"nationality": "Italia (IT)"}, info["guest"]["labels"]
+	by_name = {o["full_name"]: o for o in info["occupants"]}
+	assert by_name["Eval GFLabels Two"]["labels"] == {"nationality": "Italia (IT)"}, by_name
+	# a value the search does not return has no label: the page shows it as is
+	assert by_name["Eval GFLabels Three"]["labels"] == {}, by_name
+	# looked up by the stored value, never filtered by the person's context
+	assert _GUEST_FORM_SEARCHES and all(c == {} for _, c, _ in _GUEST_FORM_SEARCHES), _GUEST_FORM_SEARCHES
+	# a failing pack search costs the label, never the page
+	link["search"] = "kamra.scripts.eval_harness._no_such_search"
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		info = pub.precheckin_info(token)
+	assert info["guest"]["labels"] == {} and info["guest"]["values"]["nationality"] == "IT", info["guest"]
+
+
 @check("guest form: the page asks an occupant for an ID exactly when its save keeps one")
 def t_guest_form_needs_id_matches_save():
 	from unittest import mock
@@ -14006,7 +14047,8 @@ def execute():
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
 		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
 		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
-		           t_guest_form_field_search, t_guest_form_needs_id_matches_save,
+		           t_guest_form_field_search, t_guest_form_link_labels,
+		           t_guest_form_needs_id_matches_save,
 		           t_guest_form_stated_age_online,
 		           t_guest_form_submit_saves, t_guest_form_submit_atomic,
 		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft,

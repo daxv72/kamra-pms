@@ -525,6 +525,29 @@ def _form_values(doc, fields) -> dict:
 	return out
 
 
+def _link_labels(fields, values: dict) -> dict:
+	"""{fieldname: label} for the stored Link values of these fields, so the
+	page shows "ROMA (RM)" for a stored code without searching on load. The
+	label comes from the field's own search (the one the page picks from),
+	looked up by the stored value with no context - a context filter such as
+	a birth date must not hide a value already on file. A value the search
+	does not return, or a search that fails, has no label: the page shows the
+	value as it is."""
+	out = {}
+	for f in fields:
+		value = values.get(f["fieldname"])
+		if f.get("fieldtype") != "Link" or not f.get("search") or value in (None, ""):
+			continue
+		try:
+			found = frappe.get_attr(f["search"])(str(value)[:60], {}, 20) or []
+		except Exception:
+			continue
+		hit = next((r for r in found if str(r.get("value")) == str(value)), None)
+		if hit and hit.get("label"):
+			out[f["fieldname"]] = str(hit["label"])
+	return out
+
+
 def _public_field(f: dict) -> dict:
 	"""A pack field as the public page sees it: whether it has a search, not
 	which server function runs it."""
@@ -567,6 +590,21 @@ def precheckin_info(token: str):
 	guest_values = _form_values(guest, [{"fieldname": f} for f in core])
 	for f in holder_cols:
 		guest_values.update(_form_values(res if f["store"] == "Reservation" else guest, [f]))
+	occupants = []
+	for o in res.get("occupants") or []:
+		values = _form_values(o, occupant_cols)
+		occupants.append({
+			"row": o.name, "full_name": o.full_name,
+			"age": o.age or o.get("guest_stated_age") or None,
+			"has_id": bool(o.id_number or o.get("id_file")),
+			"locked": occupant_locked(o),
+			# the pack's register fields already given, never a document
+			"values": values,
+			"labels": _link_labels(occupant_cols, values),
+			# whether the page asks this person for an ID - the same
+			# rule decides what _merge_precheckin_occupants keeps
+			"needs_id": occupant_id_needed(pack, res, o),
+		})
 	return {
 		"ui_locale": _public_locale(res.property),
 		# which IDs this country accepts, and the likely nationality
@@ -615,20 +653,13 @@ def precheckin_info(token: str):
 			"id_document_on": str(res.get("id_document_on") or ""),
 			# the core and holder register fields already on file
 			"values": guest_values,
+			# what a stored Link value reads as, by fieldname
+			"labels": _link_labels(holder_cols, guest_values),
 		},
 		# the others staying, as named at booking: name and age only - their
 		# ID details are never sent back to the link. A row the desk has
 		# confirmed (an age or an ID) is locked: the guest cannot change it.
-		"occupants": [{"row": o.name, "full_name": o.full_name,
-		               "age": o.age or o.get("guest_stated_age") or None,
-		               "has_id": bool(o.id_number or o.get("id_file")),
-		               "locked": occupant_locked(o),
-		               # the pack's register fields already given, never a document
-		               "values": _form_values(o, occupant_cols),
-		               # whether the page asks this person for an ID - the same
-		               # rule decides what _merge_precheckin_occupants keeps
-		               "needs_id": occupant_id_needed(pack, res, o)}
-		              for o in res.get("occupants") or []],
+		"occupants": occupants,
 		# what the country's register asks on this page, beyond the ID
 		"form": {
 			"core": list(core),
@@ -640,7 +671,10 @@ def precheckin_info(token: str):
 
 
 @frappe.whitelist(allow_guest=True)
-@rate_limit(limit=120, seconds=3600)
+# per link, not per IP: guests behind one hotel Wi-Fi or carrier NAT must not
+# share one allowance. The wider per-IP cap still bounds token guessing.
+@rate_limit(limit=1200, seconds=3600)
+@rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
 def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: str = ""):
 	"""Suggestions for a pack Link field on the pre-check-in page: the same
 	search the desk uses (kamra.api.search_occupant_field), but behind the

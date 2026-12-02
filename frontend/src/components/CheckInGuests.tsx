@@ -6,7 +6,7 @@
     details, typed or read by a scanner (IdScan). A child is kept by name
     and age only, unless the country's register needs their ID. */
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Camera, Check, IdCard, Loader2, ScanLine, UserRound } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
@@ -332,7 +332,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 /** One pack-declared field: Data is text, Date a date picker, Select a list,
  *  Link a text box that suggests values from the pack's search. */
 export function OccupantFieldInput({ field, value, onChange, labelled, context, search, inputClassName,
-  invalid, disabled }: {
+  invalid, disabled, known }: {
   field: OccupantField
   value: string
   onChange: (v: string) => void
@@ -348,6 +348,9 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context, 
   /** marked as needing a value (a required field left empty) */
   invalid?: boolean
   disabled?: boolean
+  /** a Link value's label, already known (the guest's page gets it with the
+   *  stay): shown without a search while the value is this one */
+  known?: Suggestion
 }) {
   const label = translate(field.label) + (field.required ? " *" : "")
   const options = Array.isArray(field.options) ? field.options : []
@@ -355,7 +358,7 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context, 
     disabled && "bg-zinc-100! text-zinc-500")
   const control = field.fieldtype === "Link" ? (
     <LinkInput field={field} value={value} onChange={onChange} label={label} context={context}
-      search={search ?? deskSearch} className={cls} disabled={disabled} invalid={invalid} />
+      search={search ?? deskSearch} className={cls} disabled={disabled} invalid={invalid} known={known} />
   ) : field.fieldtype === "Select" ? (
     <select className={cls} value={value} aria-label={label} aria-invalid={invalid || undefined}
       disabled={disabled} onChange={(e) => onChange(e.target.value)}>
@@ -391,7 +394,8 @@ const deskSearch: FieldSearch = (fieldname, txt, context) =>
 
 /** A Link field: type to search (debounced), pick a suggestion; the stored
  *  value is the suggestion's value, shown by its label. */
-function LinkInput({ field, value, onChange, label, context, search: find, className, disabled, invalid }: {
+function LinkInput({ field, value, onChange, label, context, search: find, className, disabled, invalid,
+  known }: {
   field: OccupantField
   value: string
   onChange: (v: string) => void
@@ -401,6 +405,7 @@ function LinkInput({ field, value, onChange, label, context, search: find, class
   className: string
   disabled?: boolean
   invalid?: boolean
+  known?: Suggestion
 }) {
   const [text, setText] = useState(value)
   // the label of the picked value: what the box shows while the pick stands
@@ -417,16 +422,34 @@ function LinkInput({ field, value, onChange, label, context, search: find, class
     }
   }, [field.fieldname, ctx, find])
 
-  // a stored value shows its label, whenever it changes from outside
+  // the suggestion last picked here: its label is known, no search needed
+  const pick = useRef<Suggestion | null>(null)
+  const knownValue = known?.value
+  const knownLabel = known?.label
+
+  // the box follows the value: empty shows nothing (a value cleared from
+  // outside must not leave an old label behind), a known label shows as is,
+  // any other stored value is looked up once
   useEffect(() => {
-    if (!value) return
+    if (!value) {
+      setText("")
+      setPicked("")
+      return
+    }
+    const own = pick.current?.value === value ? pick.current.label
+      : knownValue === value ? knownLabel ?? value : null
+    if (own != null) {
+      setText(own)
+      setPicked(own)
+      return
+    }
     let live = true
     void search(value).then((r) => {
       const hit = r.find((s) => s.value === value)
       if (live && hit) { setText(hit.label); setPicked(hit.label) }
     })
     return () => { live = false }
-  }, [value, search])
+  }, [value, search, knownValue, knownLabel])
 
   useEffect(() => {
     if (!open) return
@@ -459,6 +482,7 @@ function LinkInput({ field, value, onChange, label, context, search: find, class
               className="cursor-pointer px-2.5 py-1.5 hover:bg-zinc-100"
               onMouseDown={(e) => {
                 e.preventDefault()
+                pick.current = s
                 setText(s.label)
                 setPicked(s.label)
                 onChange(s.value)
