@@ -607,6 +607,7 @@ def precheckin_info(token: str, lang: str | None = None):
 			occupants.append({
 				"row": o.name, "full_name": o.full_name,
 				"age": o.age or o.get("guest_stated_age") or None,
+				"gender": o.get("gender") or "",
 				"has_id": bool(o.id_number or o.get("id_file")),
 				"locked": occupant_locked(o),
 				# the pack's register fields already given, never a document
@@ -777,6 +778,11 @@ def _merge_precheckin_occupants(res, rows, save: bool = True):
 			row.set(field, value)
 		if age is not None:
 			row.guest_stated_age = age
+		# core Stay Occupant field (like age): accepted even if the pack
+		# did not re-declare it in OCCUPANT_FIELDS — Alloggiati needs sex
+		gender = str(o.get("gender") or "").strip()
+		if gender in ("Male", "Female", "Other"):
+			row.gender = gender
 		id_type = str(o.get("id_type") or "").strip()[:60]
 		id_number = str(o.get("id_number") or "").strip()[:40]
 		# the row as it now stands, by the rule the page asked with
