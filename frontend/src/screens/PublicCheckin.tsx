@@ -112,6 +112,14 @@ const CORE_FIELDS: Record<string, OccupantField> = {
 const asText = (v: unknown) => (v == null ? "" : String(v))
 const textValues = (vs?: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(vs ?? {}).map(([k, v]) => [k, asText(v)]))
+/** each stored value with what it reads as (the server's label for a Link
+ *  value, else the value itself): a Link field shows it without searching */
+const knownValues = (vs?: Record<string, unknown>, labels?: Record<string, string>) =>
+  Object.fromEntries(Object.entries(textValues(vs)).filter(([, v]) => v)
+    .map(([k, v]) => [k, { value: v, label: labels?.[k] || v }])) as Record<string, Suggestion>
+/** a stable key for a companion card added on this page (no row yet) */
+let nextCard = 0
+const newCardKey = () => `new-${++nextCard}`
 
 interface Info {
   /** ID documents the property's country accepts (its localization pack). */
@@ -155,6 +163,8 @@ interface Info {
     id_document_on: string
     /** the core and holder register fields already on file */
     values?: Record<string, unknown>
+    /** what a stored Link value reads as, by fieldname */
+    labels?: Record<string, string>
   }
   /** the others staying, as named at booking (name and age only). A locked
    *  row was confirmed by the desk and cannot be changed here. */
@@ -162,6 +172,7 @@ interface Info {
     row: string; full_name: string; age: number | null; has_id: boolean; locked: boolean
     /** the pack's register fields already given */
     values?: Record<string, unknown>
+    labels?: Record<string, string>
     /** whether this page asks this person for an ID */
     needs_id?: boolean
   }[]
@@ -176,6 +187,8 @@ interface Info {
 }
 
 interface Companion {
+  /** the card's identity: its row, or one made here for a person added on the page */
+  key: string
   row?: string
   locked: boolean
   full_name: string
@@ -187,6 +200,8 @@ interface Companion {
   needs_id: boolean
   /** the pack's register fields, by fieldname */
   values: Record<string, string>
+  /** the stored values as loaded, with their labels */
+  known: Record<string, Suggestion>
 }
 
 export default function PublicCheckin() {
@@ -214,6 +229,8 @@ export default function PublicCheckin() {
   const [holder, setHolder] = useState<Record<string, string>>({})
   // a draft saved: the guest may close the page and come back to the link
   const [savedDraft, setSavedDraft] = useState(false)
+  // the "saved" note speaks of the page as sent: an edit after it hides it
+  useEffect(() => setSavedDraft(false), [form, holder, others, signature, addrImage])
   // Link fields search behind this stay's link, never the desk's endpoint
   const searchField = useCallback<FieldSearch>((fieldname, txt, context) =>
     call<Suggestion[]>("kamra.public_api.precheckin_search_field", {
@@ -239,10 +256,10 @@ export default function PublicCheckin() {
         setIdUploaded(i.guest.has_id_document)
         setHolder(textValues(i.guest.values))
         setOthers((i.occupants ?? []).map((o) => ({
-          row: o.row, locked: o.locked,
+          key: o.row, row: o.row, locked: o.locked,
           full_name: o.full_name, age: o.age != null ? String(o.age) : "",
           id_type: i.id_types[0] ?? "", id_number: "", has_id: o.has_id,
-          needs_id: o.needs_id ?? true, values: textValues(o.values),
+          needs_id: o.needs_id ?? true, values: textValues(o.values), known: knownValues(o.values, o.labels),
         })))
         if (i.stay.status === "Submitted") setDone(true)
       })
@@ -258,6 +275,7 @@ export default function PublicCheckin() {
     ...packHolder,
   ]
   const occupantFields = info?.form?.occupant_fields ?? []
+  const holderKnown = knownValues(info?.guest.values, info?.guest.labels)
   const empty = (v: string | undefined) => !(v ?? "").trim()
   const holderMissing = (f: OccupantField) => f.required && empty(holder[f.fieldname])
   const otherMissing = (o: Companion, f: OccupantField) => !o.locked && f.required && empty(o.values[f.fieldname])
@@ -369,14 +387,15 @@ export default function PublicCheckin() {
             </p>
             {holderFields.length > 0 && (
               <div className="space-y-3">
-                <span className="block text-sm font-medium text-zinc-600">{t("Your details")}</span>
+                <h2 className="text-sm font-medium text-zinc-600">{t("Your details")}</h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {holderFields.map((f) => (
                     <OccupantFieldInput key={f.fieldname} field={f} labelled
                       value={holder[f.fieldname] ?? ""}
                       onChange={(v) => setHolder((h) => ({ ...h, [f.fieldname]: v }))}
                       context={Object.fromEntries((f.context ?? []).map((k) =>
-                        [k, holder[k] ?? (form as Record<string, string>)[k] ?? ""]))}
+                        [k, holder[k] || (form as Record<string, string>)[k] || ""]))}
+                      known={holderKnown[f.fieldname]}
                       search={searchField} inputClassName={inputCls} invalid={holderMissing(f)} />
                   ))}
                 </div>
@@ -504,9 +523,10 @@ export default function PublicCheckin() {
                 {t("Add everyone else in your room. Adults need an ID number; for children, name and age are enough.")}
               </p>
               {others.map((o, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-50 p-2">
+                <div key={o.key} className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-50 p-2">
                   <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Full name")}
                     aria-label={t("Full name")} readOnly={o.locked}
+                    aria-describedby={o.locked ? `locked-${o.key}` : undefined}
                     value={o.full_name} onChange={(e) => setOther(i, { full_name: e.target.value })} />
                   <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Age")}
                     aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
@@ -517,6 +537,7 @@ export default function PublicCheckin() {
                         value={o.values[f.fieldname] ?? ""}
                         onChange={(v) => setOther(i, { values: { ...o.values, [f.fieldname]: v } })}
                         context={Object.fromEntries((f.context ?? []).map((k) => [k, o.values[k] ?? ""]))}
+                        known={o.known[f.fieldname]}
                         search={searchField} inputClassName={inputCls}
                         invalid={!!o.full_name.trim() && otherMissing(o, f)} />
                     </div>
@@ -534,7 +555,9 @@ export default function PublicCheckin() {
                     </>
                   )}
                   {o.locked ? (
-                    <p className="col-span-2 text-xs text-zinc-500">{t("Confirmed by the hotel - ask at the desk to change it.")}</p>
+                    <p id={`locked-${o.key}`} className="col-span-2 text-xs text-zinc-500">
+                      {t("Confirmed by the hotel - ask at the desk to change it.")}
+                    </p>
                   ) : (
                     <button type="button" className="col-span-2 text-right text-sm text-zinc-400 hover:text-rose-600"
                       onClick={() => setOthers((os) => os.filter((_, j) => j !== i))}>{t("Remove")}</button>
@@ -544,7 +567,7 @@ export default function PublicCheckin() {
               <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
                 onClick={() => setOthers((os) => [...os, {
                   locked: false, full_name: "", age: "", id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
-                  needs_id: true, values: {},
+                  needs_id: true, values: {}, known: {}, key: newCardKey(),
                 }])}>
                 + {t("Add a person")}
               </button>
@@ -556,7 +579,7 @@ export default function PublicCheckin() {
               </p>
             )}
             {missing > 0 && (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                 {tn(missing, "{n} detail missing - you can complete it at the desk.",
                   "{n} details missing - you can complete them at the desk.")}
               </p>
@@ -594,7 +617,7 @@ export default function PublicCheckin() {
               </div>
             )}
             {savedDraft && (
-              <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+              <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                 {t("Saved. Open this link again to finish and sign.")}
               </p>
             )}
