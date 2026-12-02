@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import PrivacyNotice, { setPrivacyTerms } from "../components/PrivacyNotice"
 import { CalendarDays, Check, Clock } from "lucide-react"
 import { useParams } from "react-router-dom"
@@ -11,7 +11,7 @@ import { normalizeNationality } from "../lib/nationalities"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
 import { OccupantFieldInput, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
 import { adoptUiLocale, type OccupantField } from "../lib/money"
-import { useT, t as translate, tn } from "../lib/i18n"
+import { useT, t as translate, tn, serverLang } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
 import { LanguageSwitcher } from "../components/LanguageSwitcher"
 import { cn } from "../lib/utils"
@@ -208,7 +208,7 @@ interface Companion {
 
 export default function PublicCheckin() {
   const { token } = useParams()
-  const { t, tn } = useT()
+  const { t, tn, lang } = useT()
   // a guest's phone speaks their language: follow it until they choose
   useEffect(() => adoptGuestLanguage(), [])
   const [info, setInfo] = useState<Info | null>(null)
@@ -231,6 +231,9 @@ export default function PublicCheckin() {
   const [holder, setHolder] = useState<Record<string, string>>({})
   // a draft saved: the guest may close the page and come back to the link
   const [savedDraft, setSavedDraft] = useState(false)
+  // hydrate values only on the first answer for this token; a language switch
+  // refetches labels without wiping what the guest has typed
+  const hydratedToken = useRef<string | null>(null)
   // the "saved" note speaks of the page as sent: an edit after it hides it
   useEffect(() => setSavedDraft(false), [form, holder, others, signature, addrImage])
   // Link fields search behind this stay's link, never the desk's endpoint
@@ -241,11 +244,14 @@ export default function PublicCheckin() {
 
   useEffect(() => {
     if (!token) return
-    call<Info>("kamra.public_api.precheckin_info", { token })
+    if (hydratedToken.current !== token) hydratedToken.current = null
+    call<Info>("kamra.public_api.precheckin_info", { token, lang: serverLang(lang) })
       .then((i) => {
         adoptUiLocale((i as unknown as { ui_locale?: { currency_symbol?: string; locale?: string } }).ui_locale)
         setPrivacyTerms((i as unknown as { ui_locale?: { privacy_authority?: string } }).ui_locale)
         setInfo(i)
+        if (hydratedToken.current === token) return
+        hydratedToken.current = token
         setForm((f) => ({
           ...f,
           email: i.guest.email ?? "",
@@ -266,17 +272,21 @@ export default function PublicCheckin() {
         if (i.stay.status === "Submitted") setDone(true)
       })
       .catch(() => setError(t("This check-in link isn't valid. Please contact the hotel.")))
-  }, [token])
+  }, [token, lang])
 
   // the pack's form: the core Guest fields it asks, then its holder fields
-  // (a holder field wins over a core one of the same name, as on the server)
-  const packHolder = info?.form?.holder_fields ?? []
+  // (a holder field wins over a core one of the same name, as on the server).
+  // "with_companions" stay/holder fields only when the party has companions.
+  const hasCompanions = others.length > 0
+  const packHolder = (info?.form?.holder_fields ?? []).filter(
+    (f) => f.guest_form !== "with_companions" || hasCompanions)
   const holderFields: OccupantField[] = [
     ...(info?.form?.core ?? []).filter((n) => !packHolder.some((f) => f.fieldname === n))
       .map((n) => CORE_FIELDS[n]).filter(Boolean),
     ...packHolder,
   ]
-  const occupantFields = info?.form?.occupant_fields ?? []
+  const occupantFields = (info?.form?.occupant_fields ?? []).filter(
+    (f) => f.guest_form !== "with_companions" || hasCompanions)
   const holderKnown = knownValues(info?.guest.values, info?.guest.labels)
   const empty = (v: string | undefined) => !(v ?? "").trim()
   const holderMissing = (f: OccupantField) => f.required && empty(holder[f.fieldname])

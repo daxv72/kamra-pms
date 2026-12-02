@@ -13521,6 +13521,31 @@ def _eval_guest_form_search(txt, context, limit):
 	return [{"value": "Italy", "label": "Italy"}] * 30
 
 
+@check("guest form: info translates labels in the asked language; with_companions stays offered")
+def t_guest_form_lang_and_companions():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_pack([
+		{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+		 "options": ["Male", "Female"], "required": False, "holder": True,
+		 "guest_form": "with_companions"},
+	])
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		res = _res(_guest("Eval GFLang", "+91 70035 10009"), "2036-12-01", "2036-12-03")
+		token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+		# still offered to the page (the SPA hides it alone); values stay English codes
+		form = pub.precheckin_info(token, lang="de")["form"]
+		assert len(form["holder_fields"]) == 1, form
+		field = form["holder_fields"][0]
+		assert field["guest_form"] == "with_companions", field
+		assert field["options"] == ["Male", "Female"], field
+		assert field["option_labels"]["Male"] == frappe._("Male", lang="de"), field
+		assert field["label"] == frappe._("Sex", lang="de"), field
+
+
 @check("guest form: a field marked guest_form False is not offered to the guest page")
 def t_guest_form_hides_desk_only_fields():
 	from unittest import mock
@@ -14046,6 +14071,7 @@ def execute():
 		           t_non_fiscal_bill, t_occupant_fields_gate,
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
 		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
+		           t_guest_form_lang_and_companions,
 		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
 		           t_guest_form_field_search, t_guest_form_link_labels,
 		           t_guest_form_needs_id_matches_save,

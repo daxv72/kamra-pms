@@ -354,6 +354,7 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context, 
 }) {
   const label = translate(field.label) + (field.required ? " *" : "")
   const options = Array.isArray(field.options) ? field.options : []
+  const optionLabel = (o: string) => field.option_labels?.[o] ?? translate(o)
   const cls = cn(inputClassName ?? inputCls, invalid && "border-amber-500! bg-amber-50!",
     disabled && "bg-zinc-100! text-zinc-500")
   const control = field.fieldtype === "Link" ? (
@@ -363,7 +364,7 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context, 
     <select className={cls} value={value} aria-label={label} aria-invalid={invalid || undefined}
       disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">{labelled ? translate("Choose…") : label}</option>
-      {options.map((o) => <option key={o} value={o}>{translate(o)}</option>)}
+      {options.map((o) => <option key={o} value={o}>{optionLabel(o)}</option>)}
     </select>
   ) : (
     <input className={cls} type={field.fieldtype === "Date" ? "date" : "text"} aria-label={label}
