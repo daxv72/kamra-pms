@@ -94,6 +94,7 @@
   "precheckin_verified_by",
   "precheckin_verified_on",
   "precheckin_link_sent",
+  "precheckin_link_channel",
   "eta",
   "late_arrival",
   "sb_arrival",
@@ -649,6 +650,12 @@
    "fieldname": "precheckin_link_sent",
    "fieldtype": "Datetime",
    "label": "Check-in Link Sent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "precheckin_link_channel",
+   "fieldtype": "Data",
+   "label": "Check-in Link Channel",
    "read_only": 1
   },
   {
