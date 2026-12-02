@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import PrivacyNotice, { setPrivacyTerms } from "../components/PrivacyNotice"
 import { CalendarDays, Check, Clock } from "lucide-react"
 import { useParams } from "react-router-dom"
@@ -7,10 +7,12 @@ import { Button } from "../components/ui/button"
 import { SignaturePad } from "../components/SignaturePad"
 import { IdDocumentField } from "../components/IdDocumentField"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
-import { adoptUiLocale } from "../lib/money"
+import { OccupantFieldInput, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
+import { adoptUiLocale, type OccupantField } from "../lib/money"
 import { useT, t as translate, tn } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
 import { LanguageSwitcher } from "../components/LanguageSwitcher"
+import { cn } from "../lib/utils"
 
 
 /** Downscale a picked/captured photo so the upload stays small (max edge
@@ -88,6 +90,28 @@ function DocCapture(props: {
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
+/** a required detail still empty: marked, never blocking (the desk completes it) */
+const missingCls = "border-amber-500! bg-amber-50!"
+
+/** The core Guest fields a country pack may ask on this page (its
+ *  GUEST_FORM_CORE), as the field inputs take them. The pack asks them because
+ *  its register needs them, so each counts as required. Gender: the Guest
+ *  Select's own choices. */
+const CORE_FIELDS: Record<string, OccupantField> = {
+  first_name: { fieldname: "first_name", label: "First name", fieldtype: "Data", options: null,
+    required: true, holder: true },
+  last_name: { fieldname: "last_name", label: "Last name", fieldtype: "Data", options: null,
+    required: true, holder: true },
+  date_of_birth: { fieldname: "date_of_birth", label: "Date of birth", fieldtype: "Date", options: null,
+    required: true, holder: true },
+  gender: { fieldname: "gender", label: "Gender", fieldtype: "Select",
+    options: ["Male", "Female", "Other", "Prefer not to say"], required: true, holder: true },
+}
+
+/** a stored value as the inputs hold it: text, "" for nothing */
+const asText = (v: unknown) => (v == null ? "" : String(v))
+const textValues = (vs?: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(vs ?? {}).map(([k, v]) => [k, asText(v)]))
 
 interface Info {
   /** ID documents the property's country accepts (its localization pack). */
@@ -129,10 +153,26 @@ interface Info {
     nationality: string | null
     has_id_document: boolean
     id_document_on: string
+    /** the core and holder register fields already on file */
+    values?: Record<string, unknown>
   }
   /** the others staying, as named at booking (name and age only). A locked
    *  row was confirmed by the desk and cannot be changed here. */
-  occupants?: { row: string; full_name: string; age: number | null; has_id: boolean; locked: boolean }[]
+  occupants?: {
+    row: string; full_name: string; age: number | null; has_id: boolean; locked: boolean
+    /** the pack's register fields already given */
+    values?: Record<string, unknown>
+    /** whether this page asks this person for an ID */
+    needs_id?: boolean
+  }[]
+  /** what the country's register asks on this page, beyond the ID. Link
+   *  fields' `search` is only a flag here: the search runs behind the link. */
+  form?: {
+    core: string[]
+    holder_fields: OccupantField[]
+    occupant_fields: OccupantField[]
+    notice: string | null
+  }
 }
 
 interface Companion {
@@ -143,6 +183,10 @@ interface Companion {
   id_type: string
   id_number: string
   has_id: boolean
+  /** asked for an ID here; a person added on this page is, until the desk says */
+  needs_id: boolean
+  /** the pack's register fields, by fieldname */
+  values: Record<string, string>
 }
 
 export default function PublicCheckin() {
@@ -166,6 +210,15 @@ export default function PublicCheckin() {
   const [others, setOthers] = useState<Companion[]>([])
   const setOther = (i: number, patch: Partial<Companion>) =>
     setOthers((os) => os.map((o, j) => (j === i ? { ...o, ...patch } : o)))
+  // the main guest's core and holder register fields (the pack's form)
+  const [holder, setHolder] = useState<Record<string, string>>({})
+  // a draft saved: the guest may close the page and come back to the link
+  const [savedDraft, setSavedDraft] = useState(false)
+  // Link fields search behind this stay's link, never the desk's endpoint
+  const searchField = useCallback<FieldSearch>((fieldname, txt, context) =>
+    call<Suggestion[]>("kamra.public_api.precheckin_search_field", {
+      token, fieldname, txt, context: JSON.stringify(context),
+    }), [token])
 
   useEffect(() => {
     if (!token) return
@@ -184,31 +237,62 @@ export default function PublicCheckin() {
         // back (Frappe refuses a Guest session any private file), so after a
         // reload this is all we can honestly say
         setIdUploaded(i.guest.has_id_document)
+        setHolder(textValues(i.guest.values))
         setOthers((i.occupants ?? []).map((o) => ({
           row: o.row, locked: o.locked,
           full_name: o.full_name, age: o.age != null ? String(o.age) : "",
           id_type: i.id_types[0] ?? "", id_number: "", has_id: o.has_id,
+          needs_id: o.needs_id ?? true, values: textValues(o.values),
         })))
         if (i.stay.status === "Submitted") setDone(true)
       })
       .catch(() => setError(t("This check-in link isn't valid. Please contact the hotel.")))
   }, [token])
 
-  async function submit() {
+  // the pack's form: the core Guest fields it asks, then its holder fields
+  // (a holder field wins over a core one of the same name, as on the server)
+  const packHolder = info?.form?.holder_fields ?? []
+  const holderFields: OccupantField[] = [
+    ...(info?.form?.core ?? []).filter((n) => !packHolder.some((f) => f.fieldname === n))
+      .map((n) => CORE_FIELDS[n]).filter(Boolean),
+    ...packHolder,
+  ]
+  const occupantFields = info?.form?.occupant_fields ?? []
+  const empty = (v: string | undefined) => !(v ?? "").trim()
+  const holderMissing = (f: OccupantField) => f.required && empty(holder[f.fieldname])
+  const otherMissing = (o: Companion, f: OccupantField) => !o.locked && f.required && empty(o.values[f.fieldname])
+  const otherIdMissing = (o: Companion) => !o.locked && o.needs_id && !o.has_id && empty(o.id_number)
+  // what the register still lacks: told before signing, never a blocker
+  const missing =
+    holderFields.filter(holderMissing).length +
+    (empty(form.id_number) && !idUploaded ? 1 : 0) +
+    others.filter((o) => o.full_name.trim()).reduce((n, o) =>
+      n + occupantFields.filter((f) => otherMissing(o, f)).length + (otherIdMissing(o) ? 1 : 0), 0)
+
+  /** Send the page. draft: save what is there without signing, to finish later. */
+  async function submit(draft = false) {
     setBusy(true)
     setError(null)
+    setSavedDraft(false)
     try {
       await call("kamra.public_api.precheckin_submit", {
-        token, ...form, signature, consent: consent ? 1 : 0,
-        address_image: addrImage || "",
+        token, ...form, address_image: addrImage || "",
+        ...(draft ? { draft: 1 } : { signature, consent: consent ? 1 : 0 }),
+        // only the fields this page asks, as they stand (prefilled from file)
+        holder_extra: JSON.stringify(Object.fromEntries(
+          holderFields.map((f) => [f.fieldname, holder[f.fieldname] ?? ""]))),
         occupants: JSON.stringify(
           others.filter((o) => o.full_name.trim()).map((o) => ({
             row: o.row, full_name: o.full_name.trim(), age: o.age,
-            id_type: o.id_number.trim() ? o.id_type : "", id_number: o.id_number.trim(),
+            ...(o.locked ? {} : Object.fromEntries(
+              occupantFields.map((f) => [f.fieldname, o.values[f.fieldname] ?? ""]))),
+            ...(o.needs_id && o.id_number.trim()
+              ? { id_type: o.id_type, id_number: o.id_number.trim() } : {}),
           })),
         ),
       })
-      setDone(true)
+      if (draft) setSavedDraft(true)
+      else setDone(true)
     } catch {
       setError(t("Couldn't save - please check the details and try again."))
     } finally {
@@ -283,6 +367,21 @@ export default function PublicCheckin() {
             <p className="text-sm text-zinc-500">
               {t("Save time at the desk - fill your details now, show the ID once on arrival.")}
             </p>
+            {holderFields.length > 0 && (
+              <div className="space-y-3">
+                <span className="block text-sm font-medium text-zinc-600">{t("Your details")}</span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {holderFields.map((f) => (
+                    <OccupantFieldInput key={f.fieldname} field={f} labelled
+                      value={holder[f.fieldname] ?? ""}
+                      onChange={(v) => setHolder((h) => ({ ...h, [f.fieldname]: v }))}
+                      context={Object.fromEntries((f.context ?? []).map((k) =>
+                        [k, holder[k] ?? (form as Record<string, string>)[k] ?? ""]))}
+                      search={searchField} inputClassName={inputCls} invalid={holderMissing(f)} />
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID type")}</span>
@@ -293,7 +392,8 @@ export default function PublicCheckin() {
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID number")}</span>
-                <input className={inputCls} value={form.id_number}
+                <input className={cn(inputCls, empty(form.id_number) && !idUploaded && missingCls)}
+                  value={form.id_number} aria-invalid={(empty(form.id_number) && !idUploaded) || undefined}
                   onChange={(e) => setForm({ ...form, id_number: e.target.value })} />
               </label>
             </div>
@@ -405,18 +505,37 @@ export default function PublicCheckin() {
               </p>
               {others.map((o, i) => (
                 <div key={i} className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-50 p-2">
-                  <input className={inputCls} placeholder={t("Full name")} aria-label={t("Full name")} readOnly={o.locked}
+                  <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Full name")}
+                    aria-label={t("Full name")} readOnly={o.locked}
                     value={o.full_name} onChange={(e) => setOther(i, { full_name: e.target.value })} />
-                  <input className={inputCls} placeholder={t("Age")} aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
+                  <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Age")}
+                    aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
                     value={o.age} onChange={(e) => setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
-                  <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
-                    onChange={(e) => setOther(i, { id_type: e.target.value })}>
-                    {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
-                  </select>
-                  <input className={inputCls} aria-label={t("ID number")}
-                    placeholder={o.has_id ? t("ID already given") : t("ID number")}
-                    value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
-                  {!o.locked && (
+                  {occupantFields.map((f) => (
+                    <div key={f.fieldname} className="col-span-2">
+                      <OccupantFieldInput field={f} labelled disabled={o.locked}
+                        value={o.values[f.fieldname] ?? ""}
+                        onChange={(v) => setOther(i, { values: { ...o.values, [f.fieldname]: v } })}
+                        context={Object.fromEntries((f.context ?? []).map((k) => [k, o.values[k] ?? ""]))}
+                        search={searchField} inputClassName={inputCls}
+                        invalid={!!o.full_name.trim() && otherMissing(o, f)} />
+                    </div>
+                  ))}
+                  {o.needs_id && !o.locked && (
+                    <>
+                      <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
+                        onChange={(e) => setOther(i, { id_type: e.target.value })}>
+                        {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                      </select>
+                      <input className={cn(inputCls, !!o.full_name.trim() && otherIdMissing(o) && missingCls)}
+                        aria-label={t("ID number")} autoComplete="off"
+                        placeholder={o.has_id ? t("ID already given") : t("ID number")}
+                        value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
+                    </>
+                  )}
+                  {o.locked ? (
+                    <p className="col-span-2 text-xs text-zinc-500">{t("Confirmed by the hotel - ask at the desk to change it.")}</p>
+                  ) : (
                     <button type="button" className="col-span-2 text-right text-sm text-zinc-400 hover:text-rose-600"
                       onClick={() => setOthers((os) => os.filter((_, j) => j !== i))}>{t("Remove")}</button>
                   )}
@@ -425,10 +544,23 @@ export default function PublicCheckin() {
               <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
                 onClick={() => setOthers((os) => [...os, {
                   locked: false, full_name: "", age: "", id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
+                  needs_id: true, values: {},
                 }])}>
                 + {t("Add a person")}
               </button>
             </div>
+
+            {info.form?.notice && (
+              <p className="whitespace-pre-line rounded-lg border border-zinc-200 bg-zinc-50/50 p-3 text-xs leading-relaxed text-zinc-600">
+                {info.form.notice}
+              </p>
+            )}
+            {missing > 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {tn(missing, "{n} detail missing - you can complete it at the desk.",
+                  "{n} details missing - you can complete them at the desk.")}
+              </p>
+            )}
 
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
               <span className="mb-1.5 block text-sm font-medium text-zinc-600">
@@ -461,13 +593,25 @@ export default function PublicCheckin() {
                 {translate(error)}
               </div>
             )}
+            {savedDraft && (
+              <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                {t("Saved. Open this link again to finish and sign.")}
+              </p>
+            )}
             <Button
               className="w-full justify-center py-2.5 text-base"
-              disabled={busy || !form.id_number || !signature || !consent}
-              onClick={submit}
+              disabled={busy || !signature || !consent}
+              onClick={() => void submit()}
             >
               {busy ? t("Saving…") : t("Sign & complete check-in")}
             </Button>
+            {/* a signed card is not saved over as a draft (the server refuses it) */}
+            {stay.status !== "Submitted" && (
+              <Button variant="outline" className="w-full justify-center py-2.5 text-base"
+                disabled={busy} onClick={() => void submit(true)}>
+                {t("Save and finish later")}
+              </Button>
+            )}
             <p className="text-center text-xs text-zinc-400">
               {t("Your details and signature form the guest register required by law.")}
             </p>

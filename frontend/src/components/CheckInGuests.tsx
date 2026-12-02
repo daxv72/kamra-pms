@@ -302,7 +302,8 @@ export default function CheckInGuests({ reservation, guest, guestName, guestHasP
 
 /** One pack-declared field: Data is text, Date a date picker, Select a list,
  *  Link a text box that suggests values from the pack's search. */
-export function OccupantFieldInput({ field, value, onChange, labelled, context }: {
+export function OccupantFieldInput({ field, value, onChange, labelled, context, search, inputClassName,
+  invalid, disabled }: {
   field: OccupantField
   value: string
   onChange: (v: string) => void
@@ -310,18 +311,31 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context }
   labelled?: boolean
   /** current values of the fields a Link's search asks to see */
   context?: Record<string, string>
+  /** where a Link field's suggestions come from; default: the desk's search
+   *  for the current property (the guest's page searches through its link) */
+  search?: FieldSearch
+  /** the input's look, when the form around it is not the desk's */
+  inputClassName?: string
+  /** marked as needing a value (a required field left empty) */
+  invalid?: boolean
+  disabled?: boolean
 }) {
   const label = translate(field.label) + (field.required ? " *" : "")
   const options = Array.isArray(field.options) ? field.options : []
+  const cls = cn(inputClassName ?? inputCls, invalid && "border-amber-500! bg-amber-50!",
+    disabled && "bg-zinc-100! text-zinc-500")
   const control = field.fieldtype === "Link" ? (
-    <LinkInput field={field} value={value} onChange={onChange} label={label} context={context} />
+    <LinkInput field={field} value={value} onChange={onChange} label={label} context={context}
+      search={search ?? deskSearch} className={cls} disabled={disabled} invalid={invalid} />
   ) : field.fieldtype === "Select" ? (
-    <select className={inputCls} value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+    <select className={cls} value={value} aria-label={label} aria-invalid={invalid || undefined}
+      disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">{labelled ? translate("Choose…") : label}</option>
       {options.map((o) => <option key={o} value={o}>{translate(o)}</option>)}
     </select>
   ) : (
-    <input className={inputCls} type={field.fieldtype === "Date" ? "date" : "text"} aria-label={label}
+    <input className={cls} type={field.fieldtype === "Date" ? "date" : "text"} aria-label={label}
+      aria-invalid={invalid || undefined} disabled={disabled}
       placeholder={field.fieldtype === "Date" ? undefined : label} value={value}
       onChange={(e) => onChange(e.target.value)} />
   )
@@ -334,16 +348,30 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context }
   )
 }
 
-interface Suggestion { value: string; label: string }
+export interface Suggestion { value: string; label: string }
+
+/** A Link field's suggestions: the typed text, with the context values the
+ *  field asks for. Pass a stable function (useCallback): a new one searches again. */
+export type FieldSearch = (fieldname: string, txt: string, context: Record<string, string>) => Promise<Suggestion[]>
+
+/** The desk's search, for the property the desk is working on. */
+const deskSearch: FieldSearch = (fieldname, txt, context) =>
+  call<Suggestion[]>("kamra.api.search_occupant_field", {
+    property: getCurrentProperty(), fieldname, txt, context,
+  })
 
 /** A Link field: type to search (debounced), pick a suggestion; the stored
  *  value is the suggestion's value, shown by its label. */
-function LinkInput({ field, value, onChange, label, context }: {
+function LinkInput({ field, value, onChange, label, context, search: find, className, disabled, invalid }: {
   field: OccupantField
   value: string
   onChange: (v: string) => void
   label: string
   context?: Record<string, string>
+  search: FieldSearch
+  className: string
+  disabled?: boolean
+  invalid?: boolean
 }) {
   const [text, setText] = useState(value)
   // the label of the picked value: what the box shows while the pick stands
@@ -354,13 +382,11 @@ function LinkInput({ field, value, onChange, label, context }: {
 
   const search = useCallback(async (txt: string) => {
     try {
-      return await call<Suggestion[]>("kamra.api.search_occupant_field", {
-        property: getCurrentProperty(), fieldname: field.fieldname, txt, context: JSON.parse(ctx),
-      })
+      return await find(field.fieldname, txt, JSON.parse(ctx))
     } catch {
       return []
     }
-  }, [field.fieldname, ctx])
+  }, [field.fieldname, ctx, find])
 
   // a stored value shows its label, whenever it changes from outside
   useEffect(() => {
@@ -384,8 +410,8 @@ function LinkInput({ field, value, onChange, label, context }: {
 
   return (
     <div className="relative">
-      <input className={inputCls} type="text" aria-label={label} placeholder={label} value={text}
-        autoComplete="off"
+      <input className={className} type="text" aria-label={label} placeholder={label} value={text}
+        autoComplete="off" disabled={disabled} aria-invalid={invalid || undefined}
         onFocus={() => setOpen(true)}
         onBlur={() => {
           window.setTimeout(() => setOpen(false), 150)

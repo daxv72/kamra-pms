@@ -273,6 +273,8 @@
 {n} days {pct}%,{n} days {pct}%,{n} أيام {pct}%,{n} días {pct}%,{n} dias {pct}%,{n} 天 {pct}%,{n} giorni {pct}%,screens/Today.tsx,n pct,translated
 {n} days before arrival.,{n} days before arrival.,{n} أيام قبل الوصول.,{n} días antes de la llegada.,{n} dias antes da chegada.,抵达前 {n} 天。,{n} giorni prima dell'arrivo.,components/CancelPanel.tsx,n,translated
 {n} days late,{n} days late,متأخرة {n} يومًا,{n} días de retraso,{n} dias de atraso,,{n} giorni di ritardo,screens/Receivables.tsx,n,needs_translation
+{n} detail missing - you can complete it at the desk.,{n} detail missing - you can complete it at the desk.,,,,,Manca {n} dato - si può completare alla reception.,screens/PublicCheckin.tsx,n,needs_translation
+{n} details missing - you can complete them at the desk.,{n} details missing - you can complete them at the desk.,,,,,Mancano {n} dati - si possono completare alla reception.,screens/PublicCheckin.tsx,n,needs_translation
 {n} dish,{n} dish,{n} طبق,{n} plato,{n} prato,{n} 道菜,{n} piatto,screens/BanquetCatalogue.tsx,n,translated
 {n} dish re-costed.,{n} dish re-costed.,أُعيد حساب تكلفة {n} طبق.,Se recalculó el costo de {n} plato.,{n} prato reavaliado.,{n} 道菜已重算成本。,{n} piatto ricalcolato.,screens/BanquetCatalogue.tsx,n,translated
 {n} dishes,{n} dishes,{n} أطباق,{n} platos,{n} pratos,{n} 道菜,{n} piatti,screens/BanquetCatalogue.tsx,n,translated
@@ -1909,6 +1911,7 @@ confirmed,confirmed,مؤكد,confirmado,confirmado,已确认,confermata,screens/
 Confirmed,Confirmed,مؤكد,Confirmado,Confirmado,已确认,Confermata,screens/TapeChart.tsx,,translated
 Confirmed + tentative units booked each day. Amber: tentative holds would need more than you own.,Confirmed + tentative units booked each day. Amber: tentative holds would need more than you own.,,,,,Unità confermate + provvisorie prenotate ogni giorno. Ambra: le opzioni provvisorie richiederebbero più unità di quelle disponibili.,screens/Banquet.tsx,,needs_translation
 Confirmed but unpaid,Confirmed but unpaid,مؤكد لكن غير مدفوع,Confirmado pero no pagado,"Confirmado, mas não pago",已确认但未付款,Confermata ma non pagata,screens/Banquet.tsx,,translated
+Confirmed by the hotel - ask at the desk to change it.,Confirmed by the hotel - ask at the desk to change it.,,,,,Confermato dalla struttura - per modificarlo rivolgersi alla reception.,screens/PublicCheckin.tsx,,needs_translation
 Confirmed rate / night,Confirmed rate / night,السعر المؤكد / ليلة,Tarifa confirmada / noche,Tarifa / noite confirmada,确认房价 / 晚,Tariffa confermata / notte,screens/ReservationDetail.tsx,,translated
 "Confirmed, 6 months","Confirmed, 6 months",مؤكد، 6 أشهر,"Confirmado, 6 meses","Confirmado, 6 meses",已确认，6 个月,"Confermate, 6 mesi",screens/Banquet.tsx,,translated
 Connect,Connect,اتصال,Conectar,Conectar,连接,Collega,components/ConnectApp.tsx; screens/Marketplace.tsx,,translated
@@ -2085,6 +2088,7 @@ Dataset,Dataset,مجموعة البيانات,Conjunto de datos,Conjunto de dado
 Date,Date,التاريخ,Fecha,Data,日期,Data,screens/Banquet.tsx; screens/BanquetDiary.tsx; screens/BanquetFunction.tsx; screens/BanquetRegisters.tsx; screens/FolioView.tsx; screens/PettyCash.tsx; screens/Receivables.tsx; screens/Recreation.tsx; screens/Reports.tsx; screens/pos/OrderHistory.tsx,,translated
 Date (posting_date),Date (posting_date),التاريخ (posting_date),Fecha (posting_date),Data (data_postagem),日期（posting_date）,Data (posting_date),,,translated
 Date changes re-price automatically (unless the booking holds a manual amount) and the double-booking guard re-checks the room.,Date changes re-price automatically (unless the booking holds a manual amount) and the double-booking guard re-checks the room.,تغييرات التاريخ تعيد التسعير تلقائياً (ما لم يكن للحجز مبلغ يدوي) ويعيد حارس الحجز المزدوج فحص الغرفة.,"Al cambiar las fechas, la tarifa se recalcula automáticamente, salvo que la reserva tenga un importe manual. El sistema vuelve a comprobar que la habitación no tenga otra reserva para esas fechas.",As alterações de data alteram o preço automaticamente (a menos que a reserva tenha um valor manual) e o guarda da reserva dupla verifica novamente o quarto.,改日期会自动重新计价（除非预订为手工金额），并重新执行重复预订校验。,Le modifiche di data ricalcolano automaticamente il prezzo (salvo importo manuale sulla prenotazione) e il controllo anti-overbooking ricontrolla la camera.,screens/TapeChart.tsx,,translated
+Date of birth,Date of birth,,,,,Data di nascita,,,needs_translation
 Date of expiry,Date of expiry,تاريخ الانتهاء,Fecha de vencimiento,Data de validade,到期日,Data di scadenza,components/GuestDocuments.tsx,,translated
 Date of issue,Date of issue,تاريخ الإصدار,Fecha de emisión,Data de emissão,签发日期,Data di rilascio,components/GuestDocuments.tsx,,translated
 date range,date range,نطاق التواريخ,rango de fechas,intervalo de datas,日期范围,intervallo di date,,,translated
@@ -2667,6 +2671,7 @@ Fire KOT,Fire KOT,إرسال أمر المطبخ,Enviar comanda a preparación,F
 Fired,Fired,أُرسل للطبخ,Enviado a preparación,Enviado à cozinha,已起菜,Lanciato,screens/Kitchen.tsx,,translated
 Fired {time},Fired {time},أُرسل {time},Enviado {time},Enviado {time},{time} 已发送,Lanciato {time},screens/Kitchen.tsx,time,translated
 First ,First ,أول ,Primeras ,Primeiro ,第一 ,Primo ,screens/MenuImport.tsx,,translated
+First name,First name,,,,,Nome,,,needs_translation
 First Night,First Night,الليلة الأولى,Primera noche,Primeira Noite,首晚,Prima notte,,,translated
 First response,First response,أول رد,Primera respuesta,Primeira resposta,首次响应时长,Prima risposta,screens/Tickets.tsx,,translated
 First stay,First stay,الإقامة الأولى,Primera estancia,Primeira estadia,首次入住,Primo soggiorno,,,translated
@@ -3423,6 +3428,7 @@ Last full sync,Last full sync,,Última sincronización completa,Última sincroni
 "Last known cost, used to value wastage. Indicative only - not FIFO and not on the books.","Last known cost, used to value wastage. Indicative only - not FIFO and not on the books.",آخر تكلفة معروفة، تُستخدم لتقييم الهدر. إرشادية فقط، ليست FIFO ولا تُسجل في الحسابات.,"Último costo conocido, utilizado para valorar las mermas. Es orientativo; no aplica FIFO ni se registra en la contabilidad.","Último custo conhecido, utilizado para valorizar o desperdício. Apenas indicativo - não FIFO e não nos livros.",最近已知成本，用于损耗计价。仅供参考 - 非先进先出，也不入账册。,"Ultimo costo noto, usato per valorizzare gli sprechi. Solo indicativo - non FIFO e non a bilancio.",,,translated
 Last MCP action: ,Last MCP action: ,آخر إجراء MCP: ,Última acción MCP: ,Última ação do MCP: ,最近 MCP 操作：,Ultima azione MCP: ,screens/Agents.tsx,,translated
 Last month,Last month,الشهر الماضي,Mes pasado,Mês passado,上月,Mese scorso,screens/ManagementBooks.tsx,,translated
+Last name,Last name,,,,,Cognome,,,needs_translation
 Last paid,Last paid,آخر دفعة,Último pago,Último pagamento,,Ultimo pagamento,screens/Receivables.tsx,,needs_translation
 Last payment,Last payment,آخر دفعة,Último pago,Último pagamento,最近付款,Ultimo pagamento,,,translated
 Last printed {at},Last printed {at},آخر طباعة {at},Última impresión {at},Última impressão {at},最近打印 {at},Ultima stampa {at},screens/KitchenPrinters.tsx,at,translated
@@ -4865,6 +4871,7 @@ Posts tonight's room charges for every in-house guest and flags no-shows. Runs a
 Pre-check-in,Pre-check-in,تسجيل الوصول المسبق,Registro previo de llegada,Pré-check-in,预登记,Pre-check-in,screens/ReservationDetail.tsx,,translated
 Pre-checked-in,Pre-checked-in,تم التسجيل المسبق,Registro previo completado,Pré-check-in,已预登记,Pre-check-in completato,screens/Today.tsx,,translated
 Pre-checks and exceptions,Pre-checks and exceptions,الفحوص المسبقة والاستثناءات,Comprobaciones previas e incidencias,Pré-verificações e exceções,预检与例外,Controlli preliminari ed eccezioni,,,translated
+Prefer not to say,Prefer not to say,,,,,Preferisco non specificare,,,needs_translation
 Prefix (optional),Prefix (optional),بادئة (اختياري),Prefijo (opcional),Prefixo (opcional),前缀（可选）,Prefisso (facoltativo),screens/AdminRooms.tsx,,translated
 Premium,Premium,رسوم إضافية,Recargo,Prêmio,加价,Premium,screens/settings/cards.tsx,,translated
 Premium +,Premium +,رسوم إضافية +,Recargo +,Prêmio +,加价 +,Premium +,screens/settings/cards.tsx,,translated
@@ -5549,6 +5556,7 @@ Save,Save,حفظ,Guardar,Salvar,保存,Salva,components/EditableNationality.tsx;
 Save & reprice,Save & reprice,حفظ وإعادة التسعير,Guardar y recalcular precio,Economize e reavalie,保存并重新计价,Salva e ricalcola,screens/BanquetFunction.tsx,,translated
 Save addresses,Save addresses,حفظ العناوين,Guardar direcciones,Salvar endereços,保存地址,Salva indirizzi,screens/settings/McpAccessPage.tsx,,translated
 Save and attach,Save and attach,حفظ وربط,Guardar y adjuntar,Salve e anexe,保存并附上,Salva e allega,screens/pos/PosSidePanel.tsx,,translated
+Save and finish later,Save and finish later,,,,,Salva e completa più tardi,screens/PublicCheckin.tsx,,needs_translation
 Save as quotation,Save as quotation,,Guardar como cotización,Salvar como orçamento,保存为报价单,Salva come preventivo,components/GroupBookingDialog.tsx,,needs_translation
 Save block,Save block,حفظ الكتلة,Guardar bloqueo,Salvar bloqueio,保存预留,Salva blocco,,,translated
 Save changes,Save changes,حفظ التغييرات,Guardar cambios,Salvar alterações,保存更改,Salva modifiche,components/GroupControl.tsx; screens/settings/ModulePage.tsx,,translated
@@ -5583,6 +5591,7 @@ Saved access for {name}.,Saved access for {name}.,تم حفظ صلاحيات {na
 Saved as the hotel default.,Saved as the hotel default.,تم الحفظ كإعداد افتراضي للفندق.,Guardado como valor predeterminado del hotel.,Salvo como padrão do hotel.,已保存为酒店默认。,Salvato come predefinito della struttura.,components/CustomizeToday.tsx,,translated
 "Saved here, but kamrapms.com could not be reached. Try again later.","Saved here, but kamrapms.com could not be reached. Try again later.",,,,,"Salvato qui, ma kamrapms.com non è raggiungibile. Riprova più tardi.",screens/settings/UsageReportingPage.tsx,,needs_translation
 Saved.,Saved.,تم الحفظ.,Guardado.,Salvo.,已保存。,Salvato.,components/CustomizeToday.tsx; components/GroupControl.tsx; screens/settings/McpAccessPage.tsx,,translated
+Saved. Open this link again to finish and sign.,Saved. Open this link again to finish and sign.,,,,,Salvato. Riaprire questo link per completare e firmare.,screens/PublicCheckin.tsx,,needs_translation
 Saving...,Saving...,جارٍ الحفظ...,Guardando…,Salvando...,保存中…,Salvataggio...,screens/RevenueReports.tsx,,translated
 Saving…,Saving…,جارٍ الحفظ…,Guardando…,Salvando…,保存中…,Salvataggio…,components/BillingRulesEditor.tsx; components/BookingDialog.tsx; components/ChangeCompany.tsx; components/CheckInDialog.tsx; components/CreditTermsEditor.tsx; components/DepositPanel.tsx; components/GuestDocuments.tsx; components/ResourceScreen.tsx; components/RoomTypeMedia.tsx; components/SecurityDepositPanel.tsx; screens/BookingEngine.tsx; screens/EndOfDay.tsx; screens/EndOfDayWizard.tsx; screens/GuestJourney.tsx; screens/KitchenPrinters.tsx; screens/Payables.tsx; screens/PublicCheckin.tsx; screens/Receivables.tsx; screens/RegistrationCard.tsx; screens/UpdatePassword.tsx; screens/settings/AccessPages.tsx; screens/settings/ModulePage.tsx; screens/settings/WebhooksPage.tsx; screens/settings/cards.tsx,,translated
 Scan a pass,Scan a pass,,,,,Scansiona un pass,screens/Recreation.tsx,,needs_translation
@@ -7028,7 +7037,7 @@ Your apps,Your apps,تطبيقاتك,Tus aplicaciones,Seus aplicativos,你的应
 Your cashier PIN,Your cashier PIN,رمز PIN الخاص بك للصندوق,Su PIN de cajero,Seu PIN de caixa,你的收银 PIN,Il PIN di cassa,screens/CityLedgerPayment.tsx; screens/Receivables.tsx,,translated
 Your chats will show up here.,Your chats will show up here.,ستظهر محادثاتك هنا.,Sus conversaciones aparecerán aquí.,Seus bate-papos aparecerão aqui.,你的对话将显示在此。,Le chat appariranno qui.,screens/Assistant.tsx,,translated
 Your configured endpoint processes chat messages and tool results under that provider's terms and region.,Your configured endpoint processes chat messages and tool results under that provider's terms and region.,تعالج نقطة النهاية التي ضبطتها رسائل المحادثة ونتائج الأدوات وفق شروط ذلك المزوّد ومنطقته.,El servicio configurado procesa los mensajes y resultados de herramientas según las condiciones y región de ese proveedor.,Seu endpoint configurado processa mensagens de chat e resultados de ferramentas de acordo com os termos e a região desse provedor.,你配置的端点按该提供商的服务条款与区域处理对话消息与工具结果。,L'endpoint configurato elabora i messaggi della chat e i risultati degli strumenti secondo i termini e la regione di quel fornitore.,,,translated
-Your details,Your details,بياناتك,Sus datos,Os seus dados,你的档案,I dati,screens/PublicBooking.tsx,,translated
+Your details,Your details,بياناتك,Sus datos,Os seus dados,你的档案,I dati,screens/PublicBooking.tsx; screens/PublicCheckin.tsx,,translated
 Your details and signature form the guest register required by law.,Your details and signature form the guest register required by law.,تشكّل بياناتك وتوقيعك سجل النزلاء المطلوب نظامًا.,Tus datos y tu firma formarán parte del registro de huéspedes exigido por ley.,Seus dados e assinatura formam o registro de hóspedes exigido por lei.,你的信息与签名构成法律要求的宾客登记。,I dati e la firma costituiscono il registro ospiti richiesto dalla legge.,screens/PublicCheckin.tsx,,translated
 your hotel,your hotel,فندقك,su hotel,seu hotel,你的酒店,l'hotel,screens/Assistant.tsx,,translated
 Your ID,Your ID,هويتك,Su documento de identidad,Seu ID,你的证件,Il documento,components/IdDocumentField.tsx,,translated
