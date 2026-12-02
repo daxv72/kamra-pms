@@ -294,6 +294,48 @@ def holder_fields(pack) -> list[dict]:
 	return out
 
 
+def guest_form_fields(pack, doctype: str) -> list[dict]:
+	"""The installed occupant fields the guest's own pre-check-in page may
+	ask: a field declared with "guest_form": False stays desk-only."""
+	return [f for f in installed_occupant_fields(pack, doctype) if f.get("guest_form", True) is not False]
+
+
+def guest_form_holder_fields(pack) -> list[dict]:
+	"""holder_fields the guest's pre-check-in page may ask (not guest_form False)."""
+	return [f for f in holder_fields(pack) if f.get("guest_form", True) is not False]
+
+
+GUEST_FORM_CORE_FIELDS = ("first_name", "last_name", "date_of_birth", "gender")
+
+
+def guest_form_core(pack) -> tuple[str, ...]:
+	"""Core Guest fields the pack wants on the pre-check-in page, from its
+	optional GUEST_FORM_CORE. Only plain personal details qualify: never an
+	ID number or a document, which the page handles on its own."""
+	asked = getattr(pack, "GUEST_FORM_CORE", None) or ()
+	return tuple(f for f in dict.fromkeys(asked) if f in GUEST_FORM_CORE_FIELDS)
+
+
+def guest_form_notice(pack) -> str | None:
+	"""A line the pack shows on the pre-check-in page (e.g. why the register
+	asks these details), from its optional GUEST_FORM_NOTICE, translated."""
+	from frappe import _
+	text = getattr(pack, "GUEST_FORM_NOTICE", None)
+	return _(text) if text else None
+
+
+def occupant_id_needed(pack, res, row, age=None) -> bool:
+	"""Whether this occupant must show an ID document: the pack's
+	occupant_needs_id hook when it answers, else the core rule - a minor is
+	exempt unless the register keeps a minor's ID of their nationality.
+	`age` defaults to the row's confirmed age."""
+	hook = occupant_needs_id(pack, res, row)
+	if hook is not None:
+		return bool(hook)
+	age = (row.age or None) if age is None else age
+	return not (is_minor(pack, age) and not minor_id_kept(pack, row.nationality))
+
+
 def validate_occupant_value(field: dict, value) -> str | None:
 	"""A pack occupant field's value, checked against its type and normalised
 	to what is stored; empty is None. Throws when it is not acceptable."""

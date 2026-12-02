@@ -503,16 +503,70 @@ def _res_by_token(token: str):
 	return frappe.get_doc("Reservation", name)
 
 
-@frappe.whitelist(allow_guest=True)
-def precheckin_info(token: str):
-	"""Stay summary for the pre-arrival check-in page."""
+# Never sent back to the pre-check-in link, whatever a pack declares: an ID
+# number or a stored document is only ever written by the page, not read.
+_DOCUMENT_FIELDS = frozenset({"id_type", "id_number", "id_file", "address_proof_file", "photo"})
+
+
+def _form_values(doc, fields) -> dict:
+	"""The current values of these register fields on doc, documents left out."""
+	meta = frappe.get_meta(doc.doctype)
+	out = {}
+	for f in fields:
+		name = f["fieldname"]
+		df = meta.get_field(name)
+		if name in _DOCUMENT_FIELDS or not df or df.fieldtype in ("Attach", "Attach Image"):
+			continue
+		value = doc.get(name)
+		if value is None:
+			value = ""
+		# dates go out as ISO text, numbers as numbers
+		out[name] = value if isinstance(value, int | float | str) else str(value)
+	return out
+
+
+def _public_field(f: dict) -> dict:
+	"""A pack field as the public page sees it: whether it has a search, not
+	which server function runs it."""
+	return {**{k: v for k, v in f.items() if k != "search"}, "search": bool(f.get("search"))}
+
+
+def occupant_locked(row) -> bool:
+	"""A register row the desk has confirmed (an age, an ID number or a scan):
+	the guest's page can no longer change it."""
+	return bool(row.age or row.id_number or row.get("id_file"))
+
+
+def _live_res_by_token(token: str):
 	res = _res_by_token(token)
 	if res.status not in ("Confirmed", "Checked In"):
 		frappe.throw("This booking is no longer active.")
+	return res
+
+
+@frappe.whitelist(allow_guest=True)
+def precheckin_info(token: str):
+	"""Stay summary for the pre-arrival check-in page."""
+	res = _live_res_by_token(token)
 	prop = frappe.get_doc("Property", res.property)
 	guest = frappe.get_doc("Guest", res.guest)
-	from kamra.localization import front_desk_vocabulary, pack_for
-	vocab = front_desk_vocabulary(pack_for(res.property))
+	from kamra.localization import (
+		front_desk_vocabulary,
+		guest_form_core,
+		guest_form_fields,
+		guest_form_holder_fields,
+		guest_form_notice,
+		occupant_id_needed,
+		pack_for,
+	)
+	pack = pack_for(res.property)
+	vocab = front_desk_vocabulary(pack)
+	core = guest_form_core(pack)
+	holder_cols = guest_form_holder_fields(pack)
+	occupant_cols = guest_form_fields(pack, "Stay Occupant")
+	guest_values = _form_values(guest, [{"fieldname": f} for f in core])
+	for f in holder_cols:
+		guest_values.update(_form_values(res if f["store"] == "Reservation" else guest, [f]))
 	return {
 		"ui_locale": _public_locale(res.property),
 		# which IDs this country accepts, and the likely nationality
@@ -559,6 +613,8 @@ def precheckin_info(token: str):
 			# token. "We have it" is all the page needs to say.
 			"has_id_document": bool(res.get("id_document")),
 			"id_document_on": str(res.get("id_document_on") or ""),
+			# the core and holder register fields already on file
+			"values": guest_values,
 		},
 		# the others staying, as named at booking: name and age only - their
 		# ID details are never sent back to the link. A row the desk has
@@ -566,9 +622,49 @@ def precheckin_info(token: str):
 		"occupants": [{"row": o.name, "full_name": o.full_name,
 		               "age": o.age or o.get("guest_stated_age") or None,
 		               "has_id": bool(o.id_number or o.get("id_file")),
-		               "locked": bool(o.age or o.id_number or o.get("id_file"))}
+		               "locked": occupant_locked(o),
+		               # the pack's register fields already given, never a document
+		               "values": _form_values(o, occupant_cols),
+		               # whether the page asks this person for an ID: the pack's
+		               # hook, else the minor rule on the age as the guest gave it
+		               "needs_id": occupant_id_needed(
+		                   pack, res, o, age=o.age or o.get("guest_stated_age") or None)}
 		              for o in res.get("occupants") or []],
+		# what the country's register asks on this page, beyond the ID
+		"form": {
+			"core": list(core),
+			"holder_fields": [_public_field(f) for f in holder_cols],
+			"occupant_fields": [_public_field(f) for f in occupant_cols],
+			"notice": guest_form_notice(pack),
+		},
 	}
+
+
+@frappe.whitelist(allow_guest=True)
+@rate_limit(limit=120, seconds=3600)
+def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: str = ""):
+	"""Suggestions for a pack Link field on the pre-check-in page: the same
+	search the desk uses (kamra.api.search_occupant_field), but behind the
+	stay's link, only for a field the page shows, with a short query and only
+	the context values the pack asked for. [{value, label}], at most 20."""
+	from frappe import _
+
+	from kamra.localization import guest_form_fields, guest_form_holder_fields, pack_for
+	res = _live_res_by_token(token)
+	pack = pack_for(res.property)
+	field = next((f for f in [*guest_form_fields(pack, "Stay Occupant"), *guest_form_holder_fields(pack)]
+	              if f["fieldname"] == fieldname), None)
+	if not field or field.get("fieldtype") != "Link" or not field.get("search"):
+		frappe.throw(_("This field has no search."))
+	try:
+		ctx = frappe.parse_json(context[:4000]) if (context or "").strip() else {}
+	except Exception:
+		ctx = {}
+	if not isinstance(ctx, dict):
+		ctx = {}
+	ctx = {k: str(ctx[k])[:140] for k in field.get("context") or [] if ctx.get(k) not in (None, "")}
+	found = frappe.get_attr(field["search"])(str(txt or "").strip()[:60], ctx, 20) or []
+	return [{"value": r.get("value"), "label": r.get("label")} for r in found[:20]]
 
 
 def _merge_precheckin_occupants(res, rows) -> None:
@@ -583,9 +679,6 @@ def _merge_precheckin_occupants(res, rows) -> None:
 	from kamra.localization import is_minor, minor_id_kept, pack_for, validate_id_type
 	if isinstance(rows, str):
 		rows = frappe.parse_json(rows) if rows.strip() else []
-
-	def locked(row) -> bool:
-		return bool(row.age or row.id_number or row.get("id_file"))
 
 	doc = frappe.get_doc("Reservation", res.name)
 	pack = pack_for(doc.property)
@@ -614,7 +707,7 @@ def _merge_precheckin_occupants(res, rows) -> None:
 			row = doc.append("occupants", {"full_name": name, "nationality": default_nat,
 			                               "from_precheckin": 1})
 			by_name[name.lower()] = row
-		elif not locked(row):
+		elif not occupant_locked(row):
 			row.full_name = name
 		kept.add(id(row))
 		if not row.age and age is not None:
@@ -622,7 +715,7 @@ def _merge_precheckin_occupants(res, rows) -> None:
 		if id_number and not row.id_number:
 			row.id_type, row.id_number = id_type, id_number
 	for row in list(doc.get("occupants") or []):
-		if id(row) not in kept and not locked(row):
+		if id(row) not in kept and not occupant_locked(row):
 			doc.remove(row)
 	doc.save(ignore_permissions=True)
 
