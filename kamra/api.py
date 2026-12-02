@@ -6056,7 +6056,11 @@ def tape_chart(property: str, start_date: str | None = None, days: int = 14):
 
 def _outgoing_mail_ready() -> bool:
 	"""True when the site can really send mail: an enabled default outgoing
-	Email Account, or an SMTP server set in the site config."""
+	Email Account, or an SMTP server set in the site config, and mail is not
+	muted. A queued email counts as sent (Frappe's email queue retries
+	delivery); a muted site never delivers, so it falls through to WhatsApp."""
+	if frappe.are_emails_muted():
+		return False
 	return bool(
 		frappe.db.exists("Email Account", {"enable_outgoing": 1, "default_outgoing": 1})
 		or frappe.conf.get("mail_server"))
@@ -6091,7 +6095,8 @@ def _send_precheckin_email(res, email: str, link: str, lang: str) -> bool:
 			now=False)
 		return True
 	except Exception:
-		frappe.log_error(title=f"Pre-check-in email failed: {res.name}")
+		frappe.log_error(title=f"Pre-check-in email failed: {res.name}",
+		                 message=f"Reservation {res.name}, channel Email")
 		return False
 	finally:
 		frappe.local.lang = previous
