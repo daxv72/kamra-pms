@@ -20935,6 +20935,39 @@
      }
     },
     {
+     "name": "precheckin_mrz_fields",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.public_api.precheckin_mrz_fields",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.public_api.precheckin_mrz_fields"
+       ]
+      },
+      "description": "The guest's phone read a document's MRZ and sends only its text lines.\nThe server parses them again, checks every check digit and returns the\nvalues to prefill: {core, document, pack}. The guest reviews and edits\nthem on the page. A pure function of the text (and the pack's mapping):\nnothing stored about the stay comes back and nothing is written.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"mrz_text\": \"<mrz_text>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
      "name": "precheckin_submit",
      "request": {
       "method": "POST",

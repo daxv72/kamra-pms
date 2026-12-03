@@ -104,6 +104,23 @@ def read_id_scan(pack, text: str) -> dict | None:
 	return fn(text) if fn else None
 
 
+def mrz_to_fields(pack, parts: dict, res) -> dict:
+	"""Values for the pack's guest-form fields from a document's MRZ fields
+	(id_scan.parse_mrz_parts), from the optional pack.mrz_to_fields(parts, res).
+	{fieldname: value}; the caller keeps only fields the page shows and values
+	they accept. A pack that fails gives {}: reading a document never breaks."""
+	fn = getattr(pack, "mrz_to_fields", None)
+	if not fn:
+		return {}
+	shown = len(frappe.local.message_log or [])
+	try:
+		out = fn(parts, res)
+	except Exception:
+		del frappe.local.message_log[shown:]
+		return {}
+	return out if isinstance(out, dict) else {}
+
+
 def home_country_iso3(pack) -> str | None:
 	"""The 3-letter code a passport MRZ uses for the pack's own country."""
 	return getattr(pack, "HOME_COUNTRY_ISO3", None)

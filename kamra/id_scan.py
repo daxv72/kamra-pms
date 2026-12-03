@@ -56,12 +56,6 @@ def _date(yymmdd: str, future: bool) -> str | None:
 		return None
 
 
-def _names(field: str) -> str:
-	surname, _sep, given = field.partition("<<")
-	clean = lambda s: " ".join(p for p in s.split("<") if p)  # noqa: E731
-	return " ".join(p for p in (clean(given), clean(surname)) if p).title()
-
-
 _SEX = {"M": "Male", "F": "Female", "X": "Other"}
 
 
@@ -82,35 +76,65 @@ def _mrz_lines(text: str) -> list[str] | None:
 	return None
 
 
-def parse_mrz(text: str) -> dict | None:
-	"""The fields of a passport (TD3), ID card (TD1) or TD2 document, with
-	every check digit verified. None when the text is not an MRZ; throws
-	when it is one but did not read cleanly."""
+def _name_parts(field: str) -> tuple[str, str]:
+	surname, _sep, given = field.partition("<<")
+	clean = lambda s: " ".join(p for p in s.split("<") if p).title()  # noqa: E731
+	return clean(surname), clean(given)
+
+
+def parse_mrz_parts(text: str) -> dict | None:
+	"""The fields of a passport (TD3), ID card (TD1) or TD2 document as the
+	document writes them, with every check digit verified. None when the text
+	is not an MRZ; throws when it is one but did not read cleanly."""
 	lines = _mrz_lines(text)
 	if not lines:
 		return None
 	if len(lines) == 3:  # TD1: number on line 1, dates on line 2, names on line 3
+		fmt = "TD1"
 		l1, l2, l3 = lines
-		code, number, n_cd = l1[0:2], l1[5:14], l1[14]
+		number, n_cd = l1[5:14], l1[14]
 		dob, dob_cd, sex = l2[0:6], l2[6], l2[7]
 		exp, exp_cd, nat = l2[8:14], l2[14], l2[15:18]
 		name = l3
 	else:  # TD3 passport (44) and TD2 (36) share line 2's layout
 		l1, l2 = lines
-		code, name = l1[0:2], l1[5:]
+		fmt = "TD3" if len(l1) == 44 else "TD2"
+		name = l1[5:]
 		number, n_cd, nat = l2[0:9], l2[9], l2[10:13]
 		dob, dob_cd, sex = l2[13:19], l2[19], l2[20]
 		exp, exp_cd = l2[21:27], l2[27]
 	if not (_ok(number, n_cd) and _ok(dob, dob_cd) and _ok(exp, exp_cd)):
 		frappe.throw(_("The ID didn't read cleanly. Scan it again."))
+	surname, given = _name_parts(name)
 	return {
-		"id_type": "Passport" if code.startswith("P") else "Other",
-		"id_number": number.replace("<", ""),
-		"full_name": _names(name),
-		"date_of_birth": _date(dob, future=False),
-		"gender": _SEX.get(sex),
-		"nationality_code": nat.replace("<", ""),
-		"id_expiry_date": _date(exp, future=True),
+		"format": fmt,
+		"document_code": l1[0:2].replace("<", ""),
+		"issuing_state": l1[2:5].replace("<", ""),
+		"nationality": nat.replace("<", ""),
+		"document_number": number.replace("<", ""),
+		"surname": surname,
+		"given_names": given,
+		"sex": sex if sex in _SEX else "",
+		"birth_date": _date(dob, future=False),
+		"expiry_date": _date(exp, future=True),
+	}
+
+
+def parse_mrz(text: str) -> dict | None:
+	"""The fields of a passport (TD3), ID card (TD1) or TD2 document, with
+	every check digit verified. None when the text is not an MRZ; throws
+	when it is one but did not read cleanly."""
+	parts = parse_mrz_parts(text)
+	if not parts:
+		return None
+	return {
+		"id_type": "Passport" if parts["document_code"].startswith("P") else "Other",
+		"id_number": parts["document_number"],
+		"full_name": " ".join(p for p in (parts["given_names"], parts["surname"]) if p),
+		"date_of_birth": parts["birth_date"],
+		"gender": _SEX.get(parts["sex"]),
+		"nationality_code": parts["nationality"],
+		"id_expiry_date": parts["expiry_date"],
 		"source": "mrz",
 	}
 

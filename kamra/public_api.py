@@ -910,6 +910,58 @@ def _holder_extra_changes(pack, holder_extra) -> tuple[dict, dict]:
 	return guest, stay
 
 
+MRZ_TEXT_MAX = 200  # three TD1 lines are 92 characters; room for stray spaces
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=60, seconds=3600)
+@rate_limit(key="token", limit=30, seconds=3600, ip_based=False)
+@scrub_on_unexpected
+def precheckin_mrz_fields(token: str, mrz_text: str) -> dict:
+	"""The guest's phone read a document's MRZ and sends only its text lines.
+	The server parses them again, checks every check digit and returns the
+	values to prefill: {core, document, pack}. The guest reviews and edits
+	them on the page. A pure function of the text (and the pack's mapping):
+	nothing stored about the stay comes back and nothing is written."""
+	from frappe import _
+
+	from kamra import id_scan
+	from kamra.localization import (guest_form_fields, guest_form_holder_fields, mrz_to_fields,
+	                                pack_for, validate_occupant_value)
+
+	res = _confirmed_res_by_token(token)
+	if not isinstance(mrz_text, str) or len(mrz_text) > MRZ_TEXT_MAX:
+		frappe.throw(_("This does not look like the machine-readable lines of an ID."))
+	parts = id_scan.parse_mrz_parts(mrz_text)  # throws a generic message on a bad check digit
+	if not parts:
+		frappe.throw(_("This does not look like the machine-readable lines of an ID."))
+	pack = pack_for(res.property)
+	shown = {f["fieldname"]: f for f in [*guest_form_fields(pack, "Stay Occupant"),
+	                                     *guest_form_holder_fields(pack)]}
+	extra = {}
+	for name, value in (mrz_to_fields(pack, parts, res) or {}).items():
+		field = shown.get(name)
+		if not field:
+			continue
+		logged = len(frappe.local.message_log or [])
+		try:
+			value = validate_occupant_value(field, value)
+		except Exception:
+			del frappe.local.message_log[logged:]
+			continue
+		if value:
+			extra[name] = value
+	return {
+		"core": {"first_name": parts["given_names"], "last_name": parts["surname"],
+		         "date_of_birth": parts["birth_date"] or "",
+		         "gender": id_scan._SEX.get(parts["sex"], "")},
+		"document": {"id_type": "Passport" if parts["document_code"].startswith("P") else "Other",
+		             "id_number": parts["document_number"], "expiry_date": parts["expiry_date"] or "",
+		             "issuing_state": parts["issuing_state"], "nationality": parts["nationality"]},
+		"pack": extra,
+	}
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=20, seconds=3600)
 @scrub_on_unexpected

@@ -10,6 +10,7 @@ Run via bench console:
 """
 
 import json
+from contextlib import contextmanager
 
 import frappe
 from frappe.utils import add_days, get_datetime, getdate, nowdate
@@ -14233,6 +14234,240 @@ def t_guest_id_upload_survives_unexpected():
 		pub.precheckin_upload_id, lambda: pub.precheckin_upload_id(token, _TINY_PNG), "10.254.0.21")
 
 
+# ICAO 9303 specimen (ERIKSSON ANNA MARIA): never a real person
+_MRZ_TD3 = ("P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\n"
+            "L898902C36UTO7408122F1204159ZE184226B<<<<<10")
+_MRZ_TD1 = ("I<UTOD231458907<<<<<<<<<<<<<<<\n"
+            "7408122F1204159UTO<<<<<<<<<<<6\n"
+            "ERIKSSON<<ANNA<MARIA<<<<<<<<<<")
+
+
+def _mrz_pack(hook=None):
+	pack = _guest_form_pack([
+		{"fieldname": "gender", "label": "Sex", "fieldtype": "Select",
+		 "options": ["Male", "Female"], "required": False, "holder": True},
+		{"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Data",
+		 "required": False, "holder": False},
+		{"fieldname": "date_of_birth", "label": "Born", "fieldtype": "Date",
+		 "required": False, "holder": False, "guest_form": False},
+	])
+	if hook:
+		pack.mrz_to_fields = hook
+	return pack
+
+
+def _mrz_stay(name, phone, ci, co, **guest_fields):
+	gname = _guest(name, phone)
+	if guest_fields:
+		frappe.db.set_value("Guest", gname, guest_fields)
+	res = _res(gname, ci, co)
+	return gname, res, frappe.db.get_value("Reservation", res.name, "precheckin_token")
+
+
+@check("guest form MRZ: the answer is the submitted text parsed, and nothing is written")
+def t_guest_form_mrz_fields():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	pack = _mrz_pack(lambda parts, res: {"gender": "Female", "nationality": parts["nationality"]})
+	gname, res, token = _mrz_stay("Eval MrzOk", "+91 70035 10031", "2037-01-05", "2037-01-07",
+	                              id_type="Passport", id_number="STORED7788", last_name="Stored")
+	snap = lambda: (  # noqa: E731
+		frappe.db.get_value("Reservation", res.name, "modified"), frappe.db.count("Guest"),
+		frappe.db.count("File"), frappe.db.count("Error Log"),
+		frappe.db.get_value("Guest", gname, ["modified", "id_number", "last_name"]))
+	before = snap()
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		out = pub.precheckin_mrz_fields(token, _MRZ_TD3)
+		assert out == {
+			"core": {"first_name": "Anna Maria", "last_name": "Eriksson",
+			         "date_of_birth": "1974-08-12", "gender": "Female"},
+			"document": {"id_type": "Passport", "id_number": "L898902C3", "expiry_date": "2012-04-15",
+			             "issuing_state": "UTO", "nationality": "UTO"},
+			"pack": {"gender": "Female", "nationality": "UTO"}}, out
+		# the run-together form some readers send, and an ID card
+		assert pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("\n", ""))["document"] == out["document"]
+		card = pub.precheckin_mrz_fields(token, _MRZ_TD1)
+		assert card["document"]["id_type"] == "Other" and card["document"]["id_number"] == "D23145890", card
+	assert snap() == before, (snap(), before)
+	# R18: a stored value of the booking never comes back
+	blob = json.dumps(out) + json.dumps(card)
+	assert "STORED7788" not in blob and "Stored" not in blob, blob
+
+
+@check("guest form MRZ: not an MRZ, a bad check digit, a long or odd value, or a closed link is refused")
+def t_guest_form_mrz_refusals():
+	from kamra import public_api as pub
+
+	_gname, res, token = _mrz_stay("Eval MrzNo", "+91 70035 10032", "2037-01-09", "2037-01-11")
+	bad = (_MRZ_TD3.replace("L898902C3", "L898902C4"),  # document number check digit
+	       _MRZ_TD3.replace("7408122", "7408123"),  # birth date check digit
+	       _MRZ_TD3.replace("1204159", "1204158"),  # expiry check digit
+	       "", "   ", "hello", _MRZ_TD3.split("\n")[0],
+	       _MRZ_TD3 + "\n" + _MRZ_TD3, _MRZ_TD3[:-1],
+	       _MRZ_TD1.replace("D23145890", "D23145891"),
+	       "A" * 201, _MRZ_TD3 + " " * 160)
+	for text in bad:
+		msg = _refused(pub.precheckin_mrz_fields, token, text, exc=frappe.ValidationError)
+		assert "L898902C" not in msg and "ERIKSSON" not in msg.upper() and "7408122" not in msg, msg
+	for odd in (None, 123, ["x"], {"a": 1}, b"P<UTO"):
+		msg = _refused(pub.precheckin_mrz_fields, token, odd, exc=frappe.ValidationError)
+		assert "P<UTO" not in msg, msg
+	_refused(pub.precheckin_mrz_fields, "z" * 24, _MRZ_TD3, exc=frappe.ValidationError)
+	_refused(pub.precheckin_mrz_fields, "short", _MRZ_TD3, exc=frappe.ValidationError)
+	for status in ("Checked In", "Cancelled", "No Show", "Checked Out"):
+		frappe.db.set_value("Reservation", res.name, "status", status)
+		_refused(pub.precheckin_mrz_fields, token, _MRZ_TD3, exc=frappe.ValidationError)
+	frappe.db.set_value("Reservation", res.name, "status", "Confirmed")
+	assert pub.precheckin_mrz_fields(token, _MRZ_TD3)["document"]["id_number"] == "L898902C3"
+
+
+@check("guest form MRZ: a pack value that fails its field, an off-form field or a raising hook never breaks it")
+def t_guest_form_mrz_pack_hook():
+	from unittest import mock
+
+	from kamra import localization
+	from kamra import public_api as pub
+
+	_gname, _res_doc, token = _mrz_stay("Eval MrzPack", "+91 70035 10033", "2037-01-13", "2037-01-15")
+
+	def run(hook):
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: _mrz_pack(hook)):
+			return pub.precheckin_mrz_fields(token, _MRZ_TD3)
+
+	# "Other" is not an option of the Select; "bogus" is not on the form;
+	# date_of_birth is a desk-only field; blank values are dropped
+	out = run(lambda parts, res: {"gender": "Other", "bogus": "x", "nationality": "Italian",
+	                              "date_of_birth": "1974-08-12"})
+	assert out["pack"] == {"nationality": "Italian"}, out
+	assert run(lambda parts, res: {"gender": "Male", "nationality": ""})["pack"] == {"gender": "Male"}
+	assert run(lambda parts, res: None)["pack"] == {}
+
+	def boom(parts, res):
+		raise RuntimeError("eval hook " + parts["document_number"])
+	out = run(boom)
+	assert out["pack"] == {} and out["document"]["id_number"] == "L898902C3", out
+	# no pack hook at all: core answer only
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: _mrz_pack()):
+		assert pub.precheckin_mrz_fields(token, _MRZ_TD3)["pack"] == {}
+	assert localization.mrz_to_fields(_mrz_pack(), {}, None) == {}
+	assert not frappe.local.message_log or all("eval hook" not in str(m) for m in frappe.local.message_log)
+
+
+@contextmanager
+def _guest_request(cmd, form, ip):
+	"""A guest POST as the web server would present it (request, ip, form_dict)."""
+	from types import SimpleNamespace
+
+	prev_form = getattr(frappe.local, "form_dict", None)
+	had_request = hasattr(frappe.local, "request")
+	prev_req = getattr(frappe.local, "request", None) if had_request else None
+	prev_ip = getattr(frappe.local, "request_ip", None)
+	frappe.local.request = SimpleNamespace(method="POST", path=f"/api/method/{cmd}", remote_addr=ip,
+	                                       host=frappe.local.site, headers={})
+	frappe.local.request_ip = ip
+	frappe.local.form_dict = frappe._dict({"cmd": cmd, **form})
+	try:
+		yield
+	finally:
+		if prev_form is not None:
+			frappe.local.form_dict = prev_form
+		elif hasattr(frappe.local, "form_dict"):
+			frappe.local.form_dict = frappe._dict()
+		if had_request:
+			frappe.local.request = prev_req
+		elif hasattr(frappe.local, "request"):
+			delattr(frappe.local, "request")
+		if prev_ip is not None:
+			frappe.local.request_ip = prev_ip
+		elif hasattr(frappe.local, "request_ip"):
+			delattr(frappe.local, "request_ip")
+
+
+@check("guest form MRZ: rate limited per IP (60/h) and per link (30/h)")
+def t_guest_form_mrz_rate_limits():
+	from kamra import public_api as pub
+
+	_gname, _res_doc, token = _mrz_stay("Eval MrzRate", "+91 70035 10034", "2037-01-17", "2037-01-19")
+	cmd, ip = "kamra.public_api.precheckin_mrz_fields", "10.254.0.31"
+	ip_key = frappe.cache.make_key(f"rl:{cmd}:{ip}") + b":3600"
+	tok_key = frappe.cache.make_key(f"rl:{cmd}:{token}") + b":3600"
+	call = lambda: pub.precheckin_mrz_fields(token, _MRZ_TD3)  # noqa: E731
+	with _guest_request(cmd, {"token": token, "mrz_text": _MRZ_TD3}, ip):
+		try:
+			frappe.cache.delete(ip_key, tok_key)
+			assert call()["document"]["id_number"] == "L898902C3"
+			assert int(frappe.cache.get(ip_key)) == 1 and int(frappe.cache.get(tok_key)) == 1
+			frappe.cache.setex(tok_key, 3600, 30)  # the 31st call on one link
+			_refused(call, exc=frappe.RateLimitExceededError)
+			frappe.cache.setex(tok_key, 3600, 1)
+			frappe.cache.setex(ip_key, 3600, 60)  # the 61st call from one address
+			_refused(call, exc=frappe.RateLimitExceededError)
+			frappe.cache.setex(ip_key, 3600, 1)
+			assert call()["document"]["id_number"] == "L898902C3"
+		finally:
+			frappe.cache.delete(ip_key, tok_key)
+
+
+@check("guest form MRZ: an unexpected error leaves no MRZ text in the Error Log or form_dict")
+def t_guest_form_mrz_unexpected_scrubs():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import public_api as pub
+
+	_gname, _res_doc, token = _mrz_stay("Eval MrzBoom", "+91 70035 10035", "2037-01-21", "2037-01-23")
+	secrets = ("L898902C3", "ERIKSSON", "7408122F1204159")
+	cmd = "kamra.public_api.precheckin_mrz_fields"
+	t_guest_form_mrz_unexpected_scrubs._expect = secrets
+	try:
+		with _guest_request(cmd, {"token": token, "mrz_text": _MRZ_TD3}, "10.254.0.32"):
+			frappe.cache.delete(frappe.cache.make_key(f"rl:{cmd}:10.254.0.32") + b":3600")
+			try:
+				with mock.patch("kamra.id_scan.parse_mrz_parts", side_effect=RuntimeError("eval unexpected")):
+					pub.precheckin_mrz_fields(token, _MRZ_TD3)
+			except RuntimeError as exc:
+				blob_form = json.dumps(dict(frappe.local.form_dict or {}))
+				for secret in t_guest_form_mrz_unexpected_scrubs._expect:
+					assert secret not in blob_form, (secret, blob_form)
+				assert frappe.local.form_dict.get("cmd") == cmd, dict(frappe.local.form_dict or {})
+				from frappe.app import handle_exception
+				from frappe.deferred_insert import save_to_db
+				prev_req = frappe.local.request
+				frappe.local.request = SimpleNamespace(path=f"/api/method/{cmd}", headers={}, method="POST")
+				try:
+					save_to_db()
+					before = frappe.db.count("Error Log")
+					import sys
+					here = sys._getframe()
+					for key in list(here.f_locals):
+						if key in ("exc", "prev_req", "before", "handle_exception", "save_to_db",
+						           "here", "key", "sys", "cmd", "frappe", "SimpleNamespace"):
+							continue
+						try:
+							here.f_locals[key] = ""
+						except Exception:
+							pass
+					handle_exception(exc)
+					save_to_db()
+				finally:
+					frappe.local.request = prev_req
+				assert frappe.db.count("Error Log") >= before + 1
+				log = frappe.get_all("Error Log", fields=["name", "error", "metadata"],
+				                     order_by="creation desc", limit=1)[0]
+				frappe.db.delete("Error Log", {"name": log.name})  # MyISAM: no rollback
+				logged = f"{log.error or ''}\n{log.metadata or ''}"
+				for secret in t_guest_form_mrz_unexpected_scrubs._expect:
+					assert secret not in logged, (secret, logged[:500])
+			else:
+				raise AssertionError("the endpoint swallowed an unexpected error")
+			frappe.cache.delete(frappe.cache.make_key(f"rl:{cmd}:10.254.0.32") + b":3600")
+	finally:
+		del t_guest_form_mrz_unexpected_scrubs._expect
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -14313,7 +14548,9 @@ def execute():
 		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft,
 		           t_guest_form_submit_hook_fails, t_guest_form_submit_draft_rules,
 		           t_guest_form_submit_confirmed_only, t_guest_form_submit_unexpected_scrubs_form,
-		           t_guest_form_submit_survives_unexpected, t_guest_id_upload_survives_unexpected):
+		           t_guest_form_submit_survives_unexpected, t_guest_id_upload_survives_unexpected,
+		           t_guest_form_mrz_fields, t_guest_form_mrz_refusals, t_guest_form_mrz_pack_hook,
+		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
