@@ -276,3 +276,17 @@ def update_marketing_consent(guest: str, consent) -> dict:
 	set_marketing_consent(guest, consent, "Desk")
 	return frappe.db.get_value("Guest", guest, ["marketing_consent", "marketing_consent_date",
 	                                            "marketing_consent_source"], as_dict=True)
+
+
+def log_error_scrubbed(*args, **kwargs):
+	"""frappe.log_error with form_dict blanked (cmd kept) so a guest request body
+	never reaches Error Log metadata. Restores form_dict afterwards."""
+	prev = getattr(frappe.local, "form_dict", None)
+	try:
+		if prev is not None:
+			cmd = prev.get("cmd")
+			frappe.local.form_dict = frappe._dict({"cmd": cmd} if cmd else {})
+		return frappe.log_error(*args, **kwargs)
+	finally:
+		if prev is not None:
+			frappe.local.form_dict = prev

@@ -984,7 +984,8 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 			# the save also refreshes guest_name from the profile
 			party.save(ignore_permissions=True)
 		stay_changes = {
-			**({"eta": eta.strip()} if eta and eta.strip() else {}),
+			# Data field max 140; an uncapped value raises DataError → 500 with form_dict in Error Log
+			**({"eta": eta.strip()[:140]} if eta and eta.strip() else {}),
 			"special_requests": special_requests or res.special_requests,
 			**stay_extra,
 		}
@@ -1008,9 +1009,10 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 			# (Frappe's carries the locals) and no exception text, either of
 			# which can hold what the guest typed
 			where = getattr(getattr(pack, "on_register_change", None), "__qualname__", "on_register_change")
-			frappe.log_error(title="Pre-check-in: country pack register hook failed",
-			                 message=f"{type(e).__name__} in {where} for {res.name}",
-			                 reference_doctype="Reservation", reference_name=res.name)
+			from kamra.privacy import log_error_scrubbed
+			log_error_scrubbed(title="Pre-check-in: country pack register hook failed",
+			                   message=f"{type(e).__name__} in {where} for {res.name}",
+			                   reference_doctype="Reservation", reference_name=res.name)
 	finally:
 		frappe.flags.kamra_guest_form = False
 
