@@ -13033,6 +13033,8 @@ def t_guest_form_submit_partial_and_draft():
 
 @check("guest form submit: a pack hook that fails never loses the guest's save")
 def t_guest_form_submit_hook_fails():
+	"""R14: read the inserted Error Log; no submitted value in error/metadata."""
+	from types import SimpleNamespace
 	from unittest import mock
 
 	from kamra import localization
@@ -13049,21 +13051,52 @@ def t_guest_form_submit_hook_fails():
 	gname = _guest("Eval GFHook", "+91 70035 10016")
 	res = _res(gname, "2036-12-05", "2036-12-07")
 	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
-	# an Error Log outlives the harness rollback: the call is captured instead
-	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack), \
-			mock.patch.object(frappe, "log_error") as log:
-		out = pub.precheckin_submit(token, holder_extra=json.dumps({"date_of_birth": "1984-03-02"}),
-		                            occupants=json.dumps([{"full_name": "Eval GFHook Friend"}]))
+	dob, doc_no = "1984-03-02", "SECRETDOC99"
+	sig = "data:image/png;base64,AAAASECRET"
+	scan = "data:image/png;base64,IDSCANSECRET"
+	prev_form = getattr(frappe.local, "form_dict", None)
+	had_request = hasattr(frappe.local, "request")
+	prev_req = getattr(frappe.local, "request", None) if had_request else None
+	frappe.local.request = SimpleNamespace(
+		method="POST", path="/api/method/kamra.public_api.precheckin_submit", remote_addr="127.0.0.1")
+	frappe.local.form_dict = frappe._dict({
+		"cmd": "kamra.public_api.precheckin_submit",
+		"token": token,
+		"id_number": doc_no,
+		"holder_extra": json.dumps({"date_of_birth": dob}),
+		"occupants": json.dumps([{"full_name": "Eval GFHook Friend", "id_number": "COMPDOC1"}]),
+		"signature": sig,
+		"id_image": scan,
+	})
+	before = frappe.db.count("Error Log")
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			out = pub.precheckin_submit(
+				token, id_number=doc_no, signature=sig, consent=1, id_image=scan,
+				holder_extra=json.dumps({"date_of_birth": dob}),
+				occupants=json.dumps([{"full_name": "Eval GFHook Friend"}]))
+	finally:
+		if prev_form is not None:
+			frappe.local.form_dict = prev_form
+		elif hasattr(frappe.local, "form_dict"):
+			frappe.local.form_dict = frappe._dict()
+		if had_request:
+			frappe.local.request = prev_req
+		elif hasattr(frappe.local, "request"):
+			delattr(frappe.local, "request")
 	assert out["ok"] and calls == [res.name], (out, calls)
-	assert str(frappe.db.get_value("Guest", gname, "date_of_birth")) == "1984-03-02"
+	assert str(frappe.db.get_value("Guest", gname, "date_of_birth")) == dob
 	assert frappe.db.get_value("Reservation", res.name, "precheckin_status") == "Submitted"
 	assert [o.full_name for o in frappe.get_doc("Reservation", res.name).occupants] == ["Eval GFHook Friend"]
-	assert log.call_count == 1, log.call_args_list
-	kw = log.call_args.kwargs
-	assert kw.get("reference_doctype") == "Reservation" and kw.get("reference_name") == res.name, kw
-	# the log names the stay and the failing hook, never what the guest typed
-	assert kw.get("message") and "RuntimeError" in kw["message"], kw
-	assert "1984-03-02" not in json.dumps(kw) and "Traceback" not in json.dumps(kw), kw
+	assert frappe.db.count("Error Log") == before + 1
+	log = frappe.get_all(
+		"Error Log", fields=["error", "metadata", "reference_doctype", "reference_name"],
+		order_by="creation desc", limit=1)[0]
+	assert log.reference_doctype == "Reservation" and log.reference_name == res.name, log
+	blob = f"{log.error or ''}\n{log.metadata or ''}"
+	assert "RuntimeError" in blob and res.name in blob, blob
+	for secret in (dob, doc_no, "COMPDOC1", "AAAASECRET", "IDSCANSECRET", "Eval GFHook Friend"):
+		assert secret not in blob, (secret, blob)
 	assert not frappe.flags.kamra_guest_form
 
 
