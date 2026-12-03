@@ -14148,8 +14148,10 @@ def t_guest_form_submit_unexpected_scrubs_form():
 			elif hasattr(frappe.local, "request"):
 				delattr(frappe.local, "request")
 		assert frappe.db.count("Error Log") >= before + 1, (before, frappe.db.count("Error Log"))
-		log = frappe.get_all("Error Log", fields=["error", "metadata"],
+		log = frappe.get_all("Error Log", fields=["name", "error", "metadata"],
 		                     order_by="creation desc", limit=1)[0]
+		# Error Log is MyISAM: the savepoint rollback does not remove it
+		frappe.db.delete("Error Log", {"name": log.name})
 		logged = f"{log.error or ''}\n{log.metadata or ''}"
 		for secret in t_guest_form_submit_unexpected_scrubs_form._expect:
 			assert secret not in logged, (secret, logged[:500])
@@ -14160,6 +14162,75 @@ def t_guest_form_submit_unexpected_scrubs_form():
 			frappe.local.form_dict = prev_form
 		if hasattr(t_guest_form_submit_unexpected_scrubs_form, "_expect"):
 			del t_guest_form_submit_unexpected_scrubs_form._expect
+
+
+_TINY_PNG = ("data:image/png;base64,"
+             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+def _guest_endpoint_survives_unexpected(endpoint, ok_call, ip):
+	"""Fail endpoint once with an unexpected error, then call it again in this process.
+
+	Runs as a guest POST so rate_limit takes its real path; its counter for this
+	IP is cleared first so repeated harness runs stay under the hourly limit."""
+	from types import SimpleNamespace
+	from unittest import mock
+
+	cmd = f"kamra.public_api.{endpoint.__name__}"
+	prev_form = getattr(frappe.local, "form_dict", None)
+	had_request = hasattr(frappe.local, "request")
+	prev_req = getattr(frappe.local, "request", None) if had_request else None
+	prev_ip = getattr(frappe.local, "request_ip", None)
+	frappe.local.request = SimpleNamespace(method="POST", path=f"/api/method/{cmd}", remote_addr=ip,
+	                                       host=frappe.local.site, headers={})
+	frappe.local.request_ip = ip
+	try:
+		frappe.local.form_dict = frappe._dict({"cmd": cmd})
+		frappe.cache.delete_keys(f"rl:{cmd}:{ip}")
+		with mock.patch.object(frappe.db, "set_value", side_effect=RuntimeError("eval unexpected")):
+			_refused(ok_call, exc=RuntimeError)
+		# a second request in the same process must still reach the endpoint
+		frappe.local.form_dict = frappe._dict({"cmd": cmd})
+		out = ok_call()
+		assert out and out.get("ok"), out
+	finally:
+		frappe.cache.delete_keys(f"rl:{cmd}:{ip}")
+		if prev_form is not None:
+			frappe.local.form_dict = prev_form
+		elif hasattr(frappe.local, "form_dict"):
+			frappe.local.form_dict = frappe._dict()
+		if had_request:
+			frappe.local.request = prev_req
+		elif hasattr(frappe.local, "request"):
+			delattr(frappe.local, "request")
+		if prev_ip is not None:
+			frappe.local.request_ip = prev_ip
+		elif hasattr(frappe.local, "request_ip"):
+			delattr(frappe.local, "request_ip")
+
+
+@check("guest form submit: still answers after an unexpected error in the same process")
+def t_guest_form_submit_survives_unexpected():
+	from kamra import public_api as pub
+
+	gname = _guest("Eval GFAgain", "+91 70035 10020")
+	res = _res(gname, "2036-12-21", "2036-12-23")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	_guest_endpoint_survives_unexpected(
+		pub.precheckin_submit, lambda: pub.precheckin_submit(token, draft=1), "10.254.0.20")
+	_guest_endpoint_survives_unexpected(
+		pub.precheckin_submit, lambda: pub.precheckin_submit(token, draft=1), "10.254.0.20")
+
+
+@check("guest ID upload: still answers after an unexpected error in the same process")
+def t_guest_id_upload_survives_unexpected():
+	from kamra import public_api as pub
+
+	gname = _guest("Eval GFAgainId", "+91 70035 10021")
+	res = _res(gname, "2036-12-25", "2036-12-27")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	_guest_endpoint_survives_unexpected(
+		pub.precheckin_upload_id, lambda: pub.precheckin_upload_id(token, _TINY_PNG), "10.254.0.21")
 
 
 def execute():
@@ -14241,7 +14312,8 @@ def execute():
 		           t_guest_form_submit_saves, t_guest_form_submit_atomic,
 		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft,
 		           t_guest_form_submit_hook_fails, t_guest_form_submit_draft_rules,
-		           t_guest_form_submit_confirmed_only, t_guest_form_submit_unexpected_scrubs_form):
+		           t_guest_form_submit_confirmed_only, t_guest_form_submit_unexpected_scrubs_form,
+		           t_guest_form_submit_survives_unexpected, t_guest_id_upload_survives_unexpected):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
