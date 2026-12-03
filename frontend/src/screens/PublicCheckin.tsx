@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import PrivacyNotice, { setPrivacyTerms } from "../components/PrivacyNotice"
-import { CalendarDays, Check, Clock } from "lucide-react"
+import { CalendarDays, Check, Clock, ScanLine } from "lucide-react"
 import { useParams } from "react-router-dom"
 import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
@@ -15,6 +15,10 @@ import { useT, t as translate, tn, serverLang } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
 import { LanguageSwitcher } from "../components/LanguageSwitcher"
 import { cn } from "../lib/utils"
+import type { MrzReviewed } from "../lib/mrz/types"
+
+// the document reader (camera, OCR engine) loads only when the guest taps "Read the document"
+const MrzScan = lazy(() => import("../components/MrzScan"))
 
 
 /** Downscale a picked/captured photo so the upload stays small (max edge
@@ -235,6 +239,8 @@ export default function PublicCheckin() {
     setOthers((os) => os.map((o, j) => (j === i ? { ...o, ...patch } : o)))
   // the main guest's core and holder register fields (the pack's form)
   const [holder, setHolder] = useState<Record<string, string>>({})
+  // whose document is being read: "holder" or a companion card's key
+  const [scanFor, setScanFor] = useState<string | null>(null)
   // a draft saved: the guest may close the page and come back to the link
   const [savedDraft, setSavedDraft] = useState(false)
   // hydrate values only on the first answer for this token; a language switch
@@ -307,6 +313,49 @@ export default function PublicCheckin() {
       n + occupantFields.filter((f) => otherMissing(o, f)).length
         + (!o.locked && empty(o.gender) ? 1 : 0)
         + (otherIdMissing(o) ? 1 : 0), 0)
+
+  /** The details the guest reviewed after reading a document: copied into that
+   *  person's fields on this page, only those the page shows. Nothing is saved
+   *  here: the page's own submit/draft stays the only writer. Core and document
+   *  values go only into plain fields (a Link takes only the pack's mapped
+   *  value, which the server already checked); an empty value copies nothing. */
+  function applyRead(who: string, v: MrzReviewed) {
+    const plain: Record<string, string> = {
+      first_name: v.first_name, last_name: v.last_name, date_of_birth: v.date_of_birth,
+      gender: v.gender, nationality: v.nationality, id_expiry_date: v.expiry_date,
+    }
+    const valueFor = (f: OccupantField) => {
+      if (v.pack[f.fieldname]) return v.pack[f.fieldname]
+      if (f.fieldtype === "Link") return ""
+      const x = (plain[f.fieldname] ?? "").trim()
+      if (x && f.fieldtype === "Select" && Array.isArray(f.options) && !f.options.includes(x)) return ""
+      return x
+    }
+    const fill = (fields: OccupantField[], current: Record<string, string>) => {
+      const out = { ...current }
+      for (const f of fields) {
+        const x = valueFor(f)
+        if (x) out[f.fieldname] = x
+      }
+      return out
+    }
+    const doc = {
+      ...(v.id_type ? { id_type: v.id_type } : {}),
+      ...(v.id_number.trim() ? { id_number: v.id_number.trim() } : {}),
+    }
+    if (who === "holder") {
+      setHolder((h) => fill(holderFields, h))
+      setForm((f) => ({ ...f, ...doc, ...(v.nationality.trim() ? { nationality: v.nationality.trim() } : {}) }))
+      return
+    }
+    const name = [v.first_name, v.last_name].map((x) => x.trim()).filter(Boolean).join(" ")
+    setOthers((os) => os.map((o) => (o.key !== who || o.locked ? o : {
+      ...o, ...doc,
+      full_name: name || o.full_name,
+      gender: ["Male", "Female", "Other"].includes(v.gender) ? v.gender : o.gender,
+      values: fill(occupantFields, o.values),
+    })))
+  }
 
   /** Send the page. draft: save what is there without signing, to finish later. */
   async function submit(draft = false) {
@@ -440,6 +489,10 @@ export default function PublicCheckin() {
                 </div>
               </div>
             )}
+            <Button type="button" variant="outline" className="w-full justify-center py-2"
+              onClick={() => setScanFor("holder")}>
+              <ScanLine className="size-4" aria-hidden />{t("Read the document")}
+            </Button>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID type")}</span>
@@ -594,6 +647,10 @@ export default function PublicCheckin() {
                   ))}
                   {o.needs_id && !o.locked && (
                     <>
+                      <Button type="button" variant="outline" className="col-span-2 justify-center py-2"
+                        onClick={() => setScanFor(o.key)}>
+                        <ScanLine className="size-4" aria-hidden />{t("Read the document")}
+                      </Button>
                       <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
                         onChange={(e) => setOther(i, { id_type: e.target.value })}>
                         {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
@@ -696,6 +753,14 @@ export default function PublicCheckin() {
           </fieldset>
         )}
       </div>
+      {scanFor && token && (
+        <Suspense fallback={null}>
+          <MrzScan token={token} idTypes={info.id_types}
+            packLabels={Object.fromEntries((scanFor === "holder" ? holderFields : occupantFields)
+              .map((f) => [f.fieldname, translate(f.label)]))}
+            onUse={(v) => applyRead(scanFor, v)} onClose={() => setScanFor(null)} />
+        </Suspense>
+      )}
     </div>
   )
 }

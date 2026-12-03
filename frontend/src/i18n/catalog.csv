@@ -7379,3 +7379,33 @@ Last name,Last name,,,,,Cognome,,,needs_translation
 Prefer not to say,Prefer not to say,,,,,Preferisco non specificare,,,needs_translation
 Save and finish later,Save and finish later,,,,,Salva e completa più tardi,screens/PublicCheckin.tsx,,needs_translation
 Saved. Open this link again to finish and sign.,Saved. Open this link again to finish and sign.,,,,,Salvato. Riaprire questo link per completare e firmare.,screens/PublicCheckin.tsx,,needs_translation
+Also filled in from the document,Also filled in from the document,,,,,Compilati anche dal documento,components/MrzScan.tsx,,needs_translation
+Check-in already done; changes at the desk.,Check-in already done; changes at the desk.,,,,,"Check-in già fatto, modifiche in reception",screens/PublicCheckin.tsx,,needs_translation
+Checking the lines read…,Checking the lines read…,,,,,Controllo le righe lette…,components/MrzScan.tsx,,needs_translation
+"Couldn't find readable machine-readable lines in this photo. Take it closer and flat, without glare, and try again.","Couldn't find readable machine-readable lines in this photo. Take it closer and flat, without glare, and try again.",,,,,"In questa foto non trovo righe a lettura ottica leggibili. Scattala più da vicino, col documento in piano e senza riflessi, e riprova.",components/MrzScan.tsx,,needs_translation
+"Couldn't read it. Move closer, avoid glare, or upload a photo of the document.","Couldn't read it. Move closer, avoid glare, or upload a photo of the document.",,,,,"Non riesco a leggerlo. Avvicinati, evita i riflessi oppure carica una foto del documento.",components/MrzScan.tsx,,needs_translation
+"Couldn't read this photo. Try another one, or type the details from the document.","Couldn't read this photo. Try another one, or type the details from the document.",,,,,Non riesco a leggere questa foto. Provane un'altra oppure scrivi i dati guardando il documento.,components/MrzScan.tsx,,needs_translation
+Details read: check and correct them,Details read: check and correct them,,,,,Dati letti: controllali e correggili,components/MrzScan.tsx,,needs_translation
+Document,Document,,,,,Documento,components/MrzScan.tsx,,needs_translation
+Expiry date,Expiry date,,,,,Data di scadenza,components/MrzScan.tsx,,needs_translation
+"Hold the document so its machine-readable lines (the rows with <<<) sit inside the frame, and keep it still.","Hold the document so its machine-readable lines (the rows with <<<) sit inside the frame, and keep it still.",,,,,"Inquadra il documento in modo che le righe a lettura ottica (quelle con <<<) stiano nel riquadro, e tienilo fermo.",components/MrzScan.tsx,,needs_translation
+I checked name and surname on the document,I checked name and surname on the document,,,,,Ho controllato nome e cognome sul documento,components/MrzScan.tsx,,needs_translation
+ID card (back),ID card (back),,,,,Carta d'identità (retro),components/MrzScan.tsx,,needs_translation
+Loading the document reader…,Loading the document reader…,,,,,Carico il lettore del documento…,components/MrzScan.tsx,,needs_translation
+Looking for the machine-readable lines… (frame {n}),Looking for the machine-readable lines… (frame {n}),,,,,Cerco le righe a lettura ottica… (fotogramma {n}),components/MrzScan.tsx,n,needs_translation
+Name and surname could not be read reliably: type them from the document.,Name and surname could not be read reliably: type them from the document.,,,,,Nome e cognome non sono stati letti in modo affidabile: scrivili guardando il documento.,components/MrzScan.tsx,,needs_translation
+Passport (photo page),Passport (photo page),,,,,Passaporto (pagina con la foto),components/MrzScan.tsx,,needs_translation
+Read again,Read again,,,,,Leggi di nuovo,components/MrzScan.tsx,,needs_translation
+Read the document,Read the document,,,,,Leggi il documento,components/MrzScan.tsx; screens/PublicCheckin.tsx,,needs_translation
+Read. Check every detail against the document before using it.,Read. Check every detail against the document before using it.,,,,,"Letto. Prima di usarli, controlla ogni dato sul documento.",components/MrzScan.tsx,,needs_translation
+Reading the photo…,Reading the photo…,,,,,Leggo la foto…,components/MrzScan.tsx,,needs_translation
+Reading the photo… (try {n} of {total}),Reading the photo… (try {n} of {total}),,,,,Leggo la foto… (tentativo {n} di {total}),components/MrzScan.tsx,n total,needs_translation
+Stop the camera,Stop the camera,,,,,Ferma la fotocamera,components/MrzScan.tsx,,needs_translation
+The camera could not be opened (permission refused or no camera). Upload a photo of the document instead.,The camera could not be opened (permission refused or no camera). Upload a photo of the document instead.,,,,,Non riesco ad aprire la fotocamera (permesso negato o fotocamera assente). Carica invece una foto del documento.,components/MrzScan.tsx,,needs_translation
+The camera is not available on this page. Upload a photo of the document instead.,The camera is not available on this page. Upload a photo of the document instead.,,,,,La fotocamera non è disponibile in questa pagina. Carica invece una foto del documento.,components/MrzScan.tsx,,needs_translation
+The document reader could not start on this phone. Type the details from the document.,The document reader could not start on this phone. Type the details from the document.,,,,,Il lettore del documento non riesce ad avviarsi su questo telefono. Scrivi i dati guardando il documento.,components/MrzScan.tsx,,needs_translation
+The image is blurry: hold the phone still and let it focus.,The image is blurry: hold the phone still and let it focus.,,,,,L'immagine è sfocata: tieni fermo il telefono e lascialo mettere a fuoco.,components/MrzScan.tsx,,needs_translation
+Upload a photo,Upload a photo,,,,,Carica una foto,components/MrzScan.tsx,,needs_translation
+Use the camera,Use the camera,,,,,Usa la fotocamera,components/MrzScan.tsx,,needs_translation
+Use these details,Use these details,,,,,Usa questi dati,components/MrzScan.tsx,,needs_translation
+Your phone reads the machine-readable lines of your passport or ID card. The picture stays on your phone: only the text of those lines is sent to the hotel.,Your phone reads the machine-readable lines of your passport or ID card. The picture stays on your phone: only the text of those lines is sent to the hotel.,,,,,Il telefono legge le righe a lettura ottica del passaporto o della carta d'identità. L'immagine resta sul telefono: alla struttura viene inviato solo il testo di quelle righe.,components/MrzScan.tsx,,needs_translation
