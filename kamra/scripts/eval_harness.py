@@ -14082,6 +14082,68 @@ def t_guest_form_submit_confirmed_only():
 	assert pub.precheckin_submit(token, draft=1)["ok"]
 
 
+@check("guest form submit: an unexpected error blanks form_dict before it escapes")
+def t_guest_form_submit_unexpected_scrubs_form():
+	"""Residual C1: RuntimeError after validation leaves no typed value in form_dict
+	or in the Error Log handle_exception would insert."""
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import public_api as pub
+
+	gname = _guest("Eval GFBoom", "+91 70035 10019")
+	res = _res(gname, "2036-12-17", "2036-12-19")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	doc_no, dob = "CASECRET77", "1977-08-19"
+	# valid 1×1 PNG so the failure is the mocked RuntimeError, not a decode error
+	scan = ("data:image/png;base64,"
+	        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+	prev_form = getattr(frappe.local, "form_dict", None)
+	frappe.local.form_dict = frappe._dict({
+		"cmd": "kamra.public_api.precheckin_submit",
+		"id_number": doc_no,
+		"holder_extra": json.dumps({"date_of_birth": dob}),
+		"id_image": scan,
+	})
+	before = frappe.db.count("Error Log")
+	try:
+		with mock.patch.object(frappe.db, "set_value", side_effect=RuntimeError("eval unexpected")):
+			try:
+				pub.precheckin_submit(
+					token, id_type="Passport", id_number=doc_no,
+					holder_extra=json.dumps({"date_of_birth": dob}), id_image=scan)
+			except RuntimeError as exc:
+				caught = exc
+			else:
+				raise AssertionError("submit was not refused")
+		blob_form = json.dumps(dict(frappe.local.form_dict or {}))
+		for secret in (doc_no, dob, "iVBORw0KGgo"):
+			assert secret not in blob_form, (secret, blob_form)
+		assert frappe.local.form_dict.get("cmd") == "kamra.public_api.precheckin_submit"
+		# what handle_exception logs on a 500
+		from frappe.app import handle_exception
+		prev_req = getattr(frappe.local, "request", None)
+		frappe.local.request = SimpleNamespace(
+			path="/api/method/kamra.public_api.precheckin_submit",
+			headers={}, method="POST")
+		try:
+			handle_exception(caught)
+		finally:
+			if prev_req is not None:
+				frappe.local.request = prev_req
+			elif hasattr(frappe.local, "request"):
+				delattr(frappe.local, "request")
+		assert frappe.db.count("Error Log") >= before + 1
+		log = frappe.get_all("Error Log", fields=["error", "metadata"],
+		                     order_by="creation desc", limit=1)[0]
+		logged = f"{log.error or ''}\n{log.metadata or ''}"
+		for secret in (doc_no, dob, "iVBORw0KGgo"):
+			assert secret not in logged, (secret, logged[:500])
+	finally:
+		if prev_form is not None:
+			frappe.local.form_dict = prev_form
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -14161,7 +14223,7 @@ def execute():
 		           t_guest_form_submit_saves, t_guest_form_submit_atomic,
 		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft,
 		           t_guest_form_submit_hook_fails, t_guest_form_submit_draft_rules,
-		           t_guest_form_submit_confirmed_only):
+		           t_guest_form_submit_confirmed_only, t_guest_form_submit_unexpected_scrubs_form):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
