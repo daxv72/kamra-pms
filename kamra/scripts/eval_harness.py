@@ -13140,6 +13140,28 @@ def t_guest_form_submit_draft_rules():
 		assert frappe.db.get_value("Guest", gname, "email") == "late@x.it"
 
 
+@check("guest form submit: Confirmed only; Checked In and closed stays refused (R12)")
+def t_guest_form_submit_confirmed_only():
+	from kamra import public_api as pub
+
+	gname = _guest("Eval GFConf", "+91 70035 10018")
+	res = _res(gname, "2036-12-13", "2036-12-15")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	tiny = ("data:image/png;base64,"
+	        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+	for status, contains in (
+		("Checked In", "Check-in already done"),
+		("Cancelled", "no longer active"),
+		("No Show", "no longer active"),
+		("Checked Out", "no longer active"),
+	):
+		frappe.db.set_value("Reservation", res.name, "status", status)
+		_refused(pub.precheckin_submit, token, draft=1, exc=frappe.ValidationError, contains=contains)
+		_refused(pub.precheckin_upload_id, token, tiny, exc=frappe.ValidationError, contains=contains)
+	frappe.db.set_value("Reservation", res.name, "status", "Confirmed")
+	assert pub.precheckin_submit(token, draft=1)["ok"]
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -13206,7 +13228,8 @@ def execute():
 		           t_guest_form_stated_age_online,
 		           t_guest_form_submit_saves, t_guest_form_submit_atomic,
 		           t_guest_form_submit_locked_row, t_guest_form_submit_partial_and_draft,
-		           t_guest_form_submit_hook_fails, t_guest_form_submit_draft_rules):
+		           t_guest_form_submit_hook_fails, t_guest_form_submit_draft_rules,
+		           t_guest_form_submit_confirmed_only):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

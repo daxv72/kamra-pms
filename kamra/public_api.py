@@ -569,6 +569,14 @@ def _live_res_by_token(token: str):
 	return res
 
 
+def _confirmed_res_by_token(token: str):
+	"""Guest writes (submit / ID upload): only while the stay is still Confirmed (R12)."""
+	res = _live_res_by_token(token)
+	if res.status != "Confirmed":
+		frappe.throw("Check-in already done; changes at the desk.")
+	return res
+
+
 @frappe.whitelist(allow_guest=True)
 def precheckin_info(token: str, lang: str | None = None):
 	"""Stay summary for the pre-arrival check-in page.
@@ -909,7 +917,7 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 	frappe.flags.kamra_guest_form up while it runs."""
 	from kamra.localization import on_register_change, pack_for, validate_id_type
 
-	res = _res_by_token(token)
+	res = _confirmed_res_by_token(token)
 	if res.precheckin_status == "Verified":
 		frappe.throw("Check-in details were already verified by the desk.")
 	pack = pack_for(res.property)
@@ -1034,7 +1042,7 @@ def precheckin_upload_id(token: str, data: str):
 	"""
 	from kamra.id_documents import store_id_document
 
-	res = _res_by_token(token)
+	res = _confirmed_res_by_token(token)
 	if res.precheckin_status == "Verified":
 		frappe.throw("The desk has already verified your check-in details.")
 
