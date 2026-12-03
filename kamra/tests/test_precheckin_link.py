@@ -128,6 +128,15 @@ class TestPrecheckinLinkByEmail(AuditTestCase):
 		self.assertIn("https://x.test/kamra/checkin/abc", html)
 		self.assertIn("Hotel X", html)
 
+	def test_guest_and_property_names_are_escaped(self):
+		html = frappe.render_template(
+			"templates/emails/precheckin_link.html",
+			{"guest_name": "<b>x</b>", "property_name": "<i>y</i>", "check_in": "2026-12-03",
+			 "check_out": "2026-12-04", "link": "https://x.test/kamra/checkin/abc"})
+		self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
+		self.assertNotIn("<b>x</b>", html)
+		self.assertIn("&lt;i&gt;y&lt;/i&gt;", html)
+
 	def test_no_outgoing_mail_falls_back_to_whatsapp(self):
 		with patch("kamra.api._outgoing_mail_ready", return_value=False), \
 		     patch("frappe.sendmail") as mail, \

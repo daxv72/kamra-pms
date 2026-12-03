@@ -262,14 +262,57 @@ def update_marketing_consent(guest: str, consent) -> dict:
 	                                            "marketing_consent_source"], as_dict=True)
 
 
+def scrub_form_dict() -> None:
+	"""Drop the request body from frappe.local.form_dict, keeping cmd.
+	Does not restore: an unexpected failure leaves it blank for handle_exception."""
+	prev = getattr(frappe.local, "form_dict", None)
+	if prev is None:
+		return
+	cmd = prev.get("cmd")
+	frappe.local.form_dict = frappe._dict({"cmd": cmd} if cmd else {})
+
+
+def _blank_guest_frame_locals() -> None:
+	"""Clear locals on the guest endpoint frames so a later traceback snapshot
+	(handle_exception → get_traceback) cannot keep the typed values."""
+	import sys
+
+	tb = sys.exc_info()[2]
+	while tb is not None:
+		if tb.tb_frame.f_code.co_name in ("precheckin_submit", "precheckin_upload_id"):
+			locs = tb.tb_frame.f_locals
+			for key in list(locs):
+				try:
+					locs[key] = ""
+				except Exception:
+					pass
+		tb = tb.tb_next
+
+
+def scrub_on_unexpected(fn):
+	"""Blank form_dict (keep cmd) when fn raises anything but a ValidationError, then re-raise."""
+	from functools import wraps
+
+	@wraps(fn)
+	def wrapper(*args, **kwargs):
+		try:
+			return fn(*args, **kwargs)
+		except frappe.ValidationError:
+			raise
+		except Exception:
+			scrub_form_dict()
+			_blank_guest_frame_locals()
+			raise
+
+	return wrapper
+
+
 def log_error_scrubbed(*args, **kwargs):
 	"""frappe.log_error with form_dict blanked (cmd kept) so a guest request body
 	never reaches Error Log metadata. Restores form_dict afterwards."""
 	prev = getattr(frappe.local, "form_dict", None)
 	try:
-		if prev is not None:
-			cmd = prev.get("cmd")
-			frappe.local.form_dict = frappe._dict({"cmd": cmd} if cmd else {})
+		scrub_form_dict()
 		return frappe.log_error(*args, **kwargs)
 	finally:
 		if prev is not None:

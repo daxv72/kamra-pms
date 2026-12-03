@@ -15,6 +15,7 @@ from kamra.authz import act_as, require_roles
 from kamra.booking_slugs import resolve_public_slug, slugify
 from kamra.branding import product_name
 from kamra.install import AGENT_EMAIL
+from kamra.privacy import scrub_on_unexpected
 
 
 def _room_type_filters(property: str, listing_slug: str | None = None,
@@ -657,7 +658,10 @@ def precheckin_info(token: str, lang: str | None = None):
 				"nights": res.nights,
 				"adults": res.adults,
 				"children": res.children,
+				# pre-check-in card (Not Started / Submitted / Verified)
 				"status": res.precheckin_status,
+				# reservation status: Checked In freezes the page (R12)
+				"booking_status": res.status,
 			},
 			"guest": {
 				"full_name": guest.full_name,
@@ -898,6 +902,7 @@ def _holder_extra_changes(pack, holder_extra) -> tuple[dict, dict]:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=20, seconds=3600)
+@scrub_on_unexpected
 def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
                       email: str = "", nationality: str = "",
                       address_line: str = "", city: str = "",
@@ -1033,6 +1038,7 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=3600)
+@scrub_on_unexpected
 def precheckin_upload_id(token: str, data: str):
 	"""The guest photographs their ID during pre-arrival check-in.
 

@@ -149,7 +149,10 @@ interface Info {
     nights: number
     adults: number
     children: number
+    /** pre-check-in card: Not Started / Submitted / Verified */
     status: string
+    /** reservation status; Checked In freezes the form */
+    booking_status?: string
   }
   guest: {
     full_name: string
@@ -305,6 +308,7 @@ export default function PublicCheckin() {
 
   /** Send the page. draft: save what is there without signing, to finish later. */
   async function submit(draft = false) {
+    if (info?.stay.booking_status === "Checked In") return
     setBusy(true)
     setError(null)
     setSavedDraft(false)
@@ -347,6 +351,7 @@ export default function PublicCheckin() {
     return <p className="py-20 text-center text-zinc-400">{t("Loading…")}</p>
 
   const { property: p, stay, guest } = info
+  const arrived = stay.booking_status === "Checked In"
 
   return (
     <div className="min-h-screen bg-zinc-50 px-4 py-8">
@@ -389,7 +394,13 @@ export default function PublicCheckin() {
             stay.status here is the pre-check-in status, not the stay status */}
         {token && <GuestLaundryCard token={token} />}
 
-        {done ? (
+        {arrived && (
+          <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            {t("Check-in already done; changes at the desk.")}
+          </div>
+        )}
+
+        {done && !arrived ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-800">
             <p className="flex items-center gap-2 text-lg font-semibold">
               <Check className="size-5" aria-hidden />
@@ -400,7 +411,13 @@ export default function PublicCheckin() {
             </p>
           </div>
         ) : (
-          <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+          <fieldset
+            disabled={arrived}
+            className={cn(
+              "min-w-0 space-y-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm",
+              arrived && "opacity-80",
+            )}
+          >
             <p className="text-sm text-zinc-500">
               {t("Save time at the desk - fill your details now, show the ID once on arrival.")}
             </p>
@@ -649,24 +666,28 @@ export default function PublicCheckin() {
                 {t("Saved. Open this link again to finish and sign.")}
               </p>
             )}
-            <Button
-              className="w-full justify-center py-2.5 text-base"
-              disabled={busy || !signature || !consent}
-              onClick={() => void submit()}
-            >
-              {busy ? t("Saving…") : t("Sign & complete check-in")}
-            </Button>
-            {/* a signed card is not saved over as a draft (the server refuses it) */}
-            {stay.status !== "Submitted" && (
-              <Button variant="outline" className="w-full justify-center py-2.5 text-base"
-                disabled={busy} onClick={() => void submit(true)}>
-                {t("Save and finish later")}
-              </Button>
+            {!arrived && (
+              <>
+                <Button
+                  className="w-full justify-center py-2.5 text-base"
+                  disabled={busy || !signature || !consent}
+                  onClick={() => void submit()}
+                >
+                  {busy ? t("Saving…") : t("Sign & complete check-in")}
+                </Button>
+                {/* a signed card is not saved over as a draft (the server refuses it) */}
+                {stay.status !== "Submitted" && (
+                  <Button variant="outline" className="w-full justify-center py-2.5 text-base"
+                    disabled={busy} onClick={() => void submit(true)}>
+                    {t("Save and finish later")}
+                  </Button>
+                )}
+              </>
             )}
             <p className="text-center text-xs text-zinc-400">
               {t("Your details and signature form the guest register required by law.")}
             </p>
-          </div>
+          </fieldset>
         )}
       </div>
     </div>
