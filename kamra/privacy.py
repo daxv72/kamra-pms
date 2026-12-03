@@ -272,39 +272,57 @@ def scrub_form_dict() -> None:
 	frappe.local.form_dict = frappe._dict({"cmd": cmd} if cmd else {})
 
 
-def _blank_frame(frame) -> None:
-	locs = frame.f_locals
-	for key in list(locs):
-		try:
-			locs[key] = ""
-		except Exception:
-			pass
+class GuestRequestError(RuntimeError):
+	"""Stands in for an unexpected error on a guest endpoint. Its message names
+	the original exception class and code locations, never a value."""
 
 
-def _blank_guest_frame_locals() -> None:
-	"""Clear locals a later traceback snapshot would print.
+# names that hold a guest request's arguments in the call frames above a guest
+# endpoint: decorator wrappers (*args, **kwargs) and frappe.call (kwargs, newargs)
+_ARG_NAMES = ("args", "kwargs", "newargs")
 
-	get_traceback(with_context=True) dumps every frame of the exception, including
-	decorator wrappers that still hold the typed arguments. Wrappers above this
-	except (rate limit, argument checks) are not on the traceback until the
-	exception propagates, so blank those too. Stop at the first frame that is
-	not one of those wrappers: that caller is still running.
-	"""
-	import sys
 
-	tb = sys.exc_info()[2]
-	while tb is not None:
-		_blank_frame(tb.tb_frame)
-		tb = tb.tb_next
-	frame = sys._getframe(1)
-	while frame is not None and frame.f_code.co_name in (
-		"wrapper", "precheckin_submit", "precheckin_upload_id"):
-		_blank_frame(frame)
+def _drop_caller_args(frame) -> None:
+	"""Rebind the argument names of the still-running wrapper/frappe.call frames
+	above a guest endpoint, so the traceback snapshot handle_exception takes on
+	the way out prints no typed value. Only plain locals are touched: since
+	PEP 667 a write through f_locals also reaches closure cells, which would
+	break the decorator for every later request in this process."""
+	while frame is not None and (frame.f_code.co_name == "wrapper" or (
+			frame.f_code.co_name == "call" and frame.f_globals.get("__name__") == "frappe")):
+		code = frame.f_code
+		cells = set(code.co_cellvars) | set(code.co_freevars)
+		locs = frame.f_locals
+		for name in _ARG_NAMES:
+			if name in cells or name not in locs:
+				continue
+			try:
+				locs[name] = None
+			except Exception:
+				pass
 		frame = frame.f_back
 
 
+def _failure_summary(fn, exc: BaseException) -> str:
+	import traceback
+
+	where = " <- ".join(
+		f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno} {f.name}"
+		for f in reversed(traceback.extract_tb(exc.__traceback__)))
+	return (f"Unexpected {type(exc).__module__}.{type(exc).__qualname__} in {fn.__qualname__}"
+	        f" (guest request, values withheld) at {where}")
+
+
 def scrub_on_unexpected(fn):
-	"""Blank form_dict (keep cmd) when fn raises anything but a ValidationError, then re-raise."""
+	"""Keep a guest's typed values out of the Error Log of an unexpected failure.
+
+	A ValidationError passes through untouched. Anything else becomes a
+	GuestRequestError raised outside the except block, so neither the original
+	frames (whose locals hold the typed values) nor the original message reach
+	the traceback snapshot; form_dict is blanked (cmd kept) and the argument
+	names of the wrappers above are dropped. The HTTP status is kept.
+	"""
+	import sys
 	from functools import wraps
 
 	@wraps(fn)
@@ -313,10 +331,15 @@ def scrub_on_unexpected(fn):
 			return fn(*args, **kwargs)
 		except frappe.ValidationError:
 			raise
-		except Exception:
-			scrub_form_dict()
-			_blank_guest_frame_locals()
-			raise
+		except Exception as exc:
+			summary = _failure_summary(fn, exc)
+			status = getattr(exc, "http_status_code", 500)
+		args = kwargs = None
+		scrub_form_dict()
+		_drop_caller_args(sys._getframe(1))
+		err = GuestRequestError(summary)
+		err.http_status_code = status
+		raise err
 
 	return wrapper
 
