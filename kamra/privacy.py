@@ -272,21 +272,35 @@ def scrub_form_dict() -> None:
 	frappe.local.form_dict = frappe._dict({"cmd": cmd} if cmd else {})
 
 
+def _blank_frame(frame) -> None:
+	locs = frame.f_locals
+	for key in list(locs):
+		try:
+			locs[key] = ""
+		except Exception:
+			pass
+
+
 def _blank_guest_frame_locals() -> None:
-	"""Clear locals on the guest endpoint frames so a later traceback snapshot
-	(handle_exception → get_traceback) cannot keep the typed values."""
+	"""Clear locals a later traceback snapshot would print.
+
+	get_traceback(with_context=True) dumps every frame of the exception, including
+	decorator wrappers that still hold the typed arguments. Wrappers above this
+	except (rate limit, argument checks) are not on the traceback until the
+	exception propagates, so blank those too. Stop at the first frame that is
+	not one of those wrappers: that caller is still running.
+	"""
 	import sys
 
 	tb = sys.exc_info()[2]
 	while tb is not None:
-		if tb.tb_frame.f_code.co_name in ("precheckin_submit", "precheckin_upload_id"):
-			locs = tb.tb_frame.f_locals
-			for key in list(locs):
-				try:
-					locs[key] = ""
-				except Exception:
-					pass
+		_blank_frame(tb.tb_frame)
 		tb = tb.tb_next
+	frame = sys._getframe(1)
+	while frame is not None and frame.f_code.co_name in (
+		"wrapper", "precheckin_submit", "precheckin_upload_id"):
+		_blank_frame(frame)
+		frame = frame.f_back
 
 
 def scrub_on_unexpected(fn):
