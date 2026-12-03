@@ -13057,8 +13057,11 @@ def t_guest_form_submit_hook_fails():
 	prev_form = getattr(frappe.local, "form_dict", None)
 	had_request = hasattr(frappe.local, "request")
 	prev_req = getattr(frappe.local, "request", None) if had_request else None
+	prev_ip = getattr(frappe.local, "request_ip", None)
+	# a real HTTP request so Error Log metadata includes form_dict; request_ip feeds rate_limit
 	frappe.local.request = SimpleNamespace(
 		method="POST", path="/api/method/kamra.public_api.precheckin_submit", remote_addr="127.0.0.1")
+	frappe.local.request_ip = "127.0.0.1"
 	frappe.local.form_dict = frappe._dict({
 		"cmd": "kamra.public_api.precheckin_submit",
 		"token": token,
@@ -13071,9 +13074,9 @@ def t_guest_form_submit_hook_fails():
 	before = frappe.db.count("Error Log")
 	try:
 		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			# secrets live in form_dict (as a real guest POST); the call itself needs none of them
 			out = pub.precheckin_submit(
-				token, id_number=doc_no, signature=sig, consent=1, id_image=scan,
-				holder_extra=json.dumps({"date_of_birth": dob}),
+				token, holder_extra=json.dumps({"date_of_birth": dob}),
 				occupants=json.dumps([{"full_name": "Eval GFHook Friend"}]))
 	finally:
 		if prev_form is not None:
@@ -13084,6 +13087,10 @@ def t_guest_form_submit_hook_fails():
 			frappe.local.request = prev_req
 		elif hasattr(frappe.local, "request"):
 			delattr(frappe.local, "request")
+		if prev_ip is not None:
+			frappe.local.request_ip = prev_ip
+		elif hasattr(frappe.local, "request_ip"):
+			delattr(frappe.local, "request_ip")
 	assert out["ok"] and calls == [res.name], (out, calls)
 	assert str(frappe.db.get_value("Guest", gname, "date_of_birth")) == dob
 	assert frappe.db.get_value("Reservation", res.name, "precheckin_status") == "Submitted"
