@@ -733,7 +733,7 @@ def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: 
 	return [{"value": r.get("value"), "label": r.get("label")} for r in found[:20]]
 
 
-def _merge_precheckin_occupants(res, rows, save: bool = True):
+def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict | None = None):
 	"""The people staying with the guest, from the pre-check-in page. The
 	list is the guest's own: a row left out is removed, and a row sent back
 	is edited in place. Only rows the desk has not confirmed can change: a
@@ -746,6 +746,10 @@ def _merge_precheckin_occupants(res, rows, save: bool = True):
 	(a key left out keeps the stored value). An ID is kept only for a row
 	the page asks one of (localization.occupant_id_needed): a child's is
 	not, unless the register needs it.
+
+	stay_extra (R15) is applied in memory before the ID need is decided, so
+	it_nucleo from the same submit is visible when asking whether a familiare
+	needs a document.
 
 	Everything is checked on the in-memory booking before it is saved, so a
 	bad value throws with nothing written. save=False returns that booking
@@ -763,6 +767,8 @@ def _merge_precheckin_occupants(res, rows, save: bool = True):
 		rows = []
 
 	doc = frappe.get_doc("Reservation", res.name)
+	for k, v in (stay_extra or {}).items():
+		doc.set(k, v)
 	pack = pack_for(doc.property)
 	default_nat = getattr(pack, "DEFAULT_NATIONALITY", "")
 	extra_fields = guest_form_fields(pack, "Stay Occupant")
@@ -956,8 +962,10 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 		frappe.throw("Please accept the registration declaration to sign.")
 
 	guest_extra, stay_extra = _holder_extra_changes(pack, holder_extra)
-	# the party, merged on the booking in memory: validated, not yet saved
-	party = _merge_precheckin_occupants(res, occupants, save=False) if occupants else None
+	# the party, merged on the booking in memory: validated, not yet saved.
+	# stay_extra (it_nucleo) applied first so companion ID need sees Famiglia/Gruppo (R15)
+	party = (_merge_precheckin_occupants(res, occupants, save=False, stay_extra=stay_extra)
+	         if occupants else None)
 
 	# -- then write --
 	frappe.flags.kamra_guest_form = True
