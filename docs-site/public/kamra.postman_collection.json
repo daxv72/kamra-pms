@@ -20955,10 +20955,10 @@
         "kamra.public_api.precheckin_mrz_fields"
        ]
       },
-      "description": "The guest's phone read a document's MRZ and sends only its text lines.\nThe server parses them again, checks every check digit and returns the\nvalues to prefill: {core, document, pack}. The guest reviews and edits\nthem on the page. A pure function of the text (and the pack's mapping):\nnothing stored about the stay comes back and nothing is written.",
+      "description": "The guest's phone read a document's MRZ and sends only its text lines.\nThe server parses them again, checks every check digit and returns the\nvalues to prefill: {core, document, pack}. The guest reviews and edits\nthem on the page. A pure function of the text (and the pack's mapping):\nnothing stored about the stay comes back and nothing is written: a pack\nhook must map ONLY from the parsed document (it also gets the stay for\ncontext such as the property, never to copy stored values). A birth or\nexpiry date the document does not give comes back as \"\" (not None, unlike\nid_scan.parse_mrz_parts); the page fills a field only when it is non-empty.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"token\": \"<token>\",\n  \"mrz_text\": \"<mrz_text>\"\n}",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"mrz_text\": \"\"\n}",
        "options": {
         "raw": {
          "language": "json"

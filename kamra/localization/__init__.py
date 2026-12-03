@@ -108,15 +108,18 @@ def mrz_to_fields(pack, parts: dict, res) -> dict:
 	"""Values for the pack's guest-form fields from a document's MRZ fields
 	(id_scan.parse_mrz_parts), from the optional pack.mrz_to_fields(parts, res).
 	{fieldname: value}; the caller keeps only fields the page shows and values
-	they accept. A pack that fails gives {}: reading a document never breaks."""
+	they accept. A pack that fails gives {}: reading a document never breaks.
+	The hook gets a copy of `parts` and must map ONLY from it: `res` is for
+	context (the property), never a source of stored booking or guest values."""
 	fn = getattr(pack, "mrz_to_fields", None)
 	if not fn:
 		return {}
 	shown = len(frappe.local.message_log or [])
 	try:
-		out = fn(parts, res)
+		out = fn(dict(parts), res)
 	except Exception:
-		del frappe.local.message_log[shown:]
+		if frappe.local.message_log:
+			del frappe.local.message_log[shown:]
 		return {}
 	return out if isinstance(out, dict) else {}
 

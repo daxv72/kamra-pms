@@ -113,3 +113,9 @@ class TestMrzParts(IntegrationTestCase):
 			id_scan.parse_mrz_parts(TD3.replace("L898902C3", "L898902C4"))
 		with self.assertRaises(frappe.ValidationError):
 			id_scan.parse_mrz_parts(TD3.replace("7408122", "7408123"))
+
+	def test_a_line_starting_with_a_filler_before_p_is_not_a_passport(self):
+		# the document code as written is "<P": parse_mrz keeps "Other"
+		text = TD3.replace("P<UTOERIKSSON", "<PUTOERIKSSON", 1)
+		self.assertEqual(id_scan.parse_mrz(text)["id_type"], "Other")
+		self.assertEqual(id_scan.parse_mrz_parts(text)["document_code"], "P")

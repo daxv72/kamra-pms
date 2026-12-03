@@ -14317,6 +14317,7 @@ def t_guest_form_mrz_refusals():
 		assert "P<UTO" not in msg, msg
 	_refused(pub.precheckin_mrz_fields, "z" * 24, _MRZ_TD3, exc=frappe.ValidationError)
 	_refused(pub.precheckin_mrz_fields, "short", _MRZ_TD3, exc=frappe.ValidationError)
+	_refused(pub.precheckin_mrz_fields, token, exc=frappe.ValidationError)  # parameter missing
 	for status in ("Checked In", "Cancelled", "No Show", "Checked Out"):
 		frappe.db.set_value("Reservation", res.name, "status", status)
 		_refused(pub.precheckin_mrz_fields, token, _MRZ_TD3, exc=frappe.ValidationError)
@@ -14349,6 +14350,23 @@ def t_guest_form_mrz_pack_hook():
 		raise RuntimeError("eval hook " + parts["document_number"])
 	out = run(boom)
 	assert out["pack"] == {} and out["document"]["id_number"] == "L898902C3", out
+	# a hook that edits `parts` (then returns or raises) cannot change core/document
+	def meddle(parts, res):
+		parts["nationality"] = "XXX"
+		parts["surname"] = "Changed"
+		parts.pop("document_number")
+		return {"nationality": "Kept"}
+
+	def meddle_then_boom(parts, res):
+		parts["nationality"] = "XXX"
+		parts.pop("document_number")
+		parts.pop("birth_date")
+		raise RuntimeError("eval hook halfway")
+	clean = run(None)
+	for hook, pack_out in ((meddle, {"nationality": "Kept"}), (meddle_then_boom, {})):
+		out = run(hook)
+		assert out["core"] == clean["core"] and out["document"] == clean["document"], out
+		assert out["document"]["id_number"] == "L898902C3" and out["pack"] == pack_out, out
 	# no pack hook at all: core answer only
 	with mock.patch.object(localization, "pack_for", lambda *a, **k: _mrz_pack()):
 		assert pub.precheckin_mrz_fields(token, _MRZ_TD3)["pack"] == {}

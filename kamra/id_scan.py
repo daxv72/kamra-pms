@@ -127,8 +127,9 @@ def parse_mrz(text: str) -> dict | None:
 	parts = parse_mrz_parts(text)
 	if not parts:
 		return None
+	raw_code = _mrz_lines(text)[0][0:2]  # as written: a "<P" start is not a passport
 	return {
-		"id_type": "Passport" if parts["document_code"].startswith("P") else "Other",
+		"id_type": "Passport" if raw_code.startswith("P") else "Other",
 		"id_number": parts["document_number"],
 		"full_name": " ".join(p for p in (parts["given_names"], parts["surname"]) if p),
 		"date_of_birth": parts["birth_date"],

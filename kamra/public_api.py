@@ -917,12 +917,16 @@ MRZ_TEXT_MAX = 200  # three TD1 lines are 92 characters; room for stray spaces
 @rate_limit(limit=60, seconds=3600)
 @rate_limit(key="token", limit=30, seconds=3600, ip_based=False)
 @scrub_on_unexpected
-def precheckin_mrz_fields(token: str, mrz_text: str) -> dict:
+def precheckin_mrz_fields(token: str, mrz_text: str = "") -> dict:
 	"""The guest's phone read a document's MRZ and sends only its text lines.
 	The server parses them again, checks every check digit and returns the
 	values to prefill: {core, document, pack}. The guest reviews and edits
 	them on the page. A pure function of the text (and the pack's mapping):
-	nothing stored about the stay comes back and nothing is written."""
+	nothing stored about the stay comes back and nothing is written: a pack
+	hook must map ONLY from the parsed document (it also gets the stay for
+	context such as the property, never to copy stored values). A birth or
+	expiry date the document does not give comes back as "" (not None, unlike
+	id_scan.parse_mrz_parts); the page fills a field only when it is non-empty."""
 	from frappe import _
 
 	from kamra import id_scan
@@ -947,7 +951,8 @@ def precheckin_mrz_fields(token: str, mrz_text: str) -> dict:
 		try:
 			value = validate_occupant_value(field, value)
 		except Exception:
-			del frappe.local.message_log[logged:]
+			if frappe.local.message_log:
+				del frappe.local.message_log[logged:]
 			continue
 		if value:
 			extra[name] = value
