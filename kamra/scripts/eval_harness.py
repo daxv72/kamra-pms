@@ -14098,6 +14098,8 @@ def t_guest_form_submit_unexpected_scrubs_form():
 	# valid 1×1 PNG so the failure is the mocked RuntimeError, not a decode error
 	scan = ("data:image/png;base64,"
 	        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+	# off this frame: the catching frame is part of the traceback snapshot
+	t_guest_form_submit_unexpected_scrubs_form._expect = (doc_no, dob, "iVBORw0KGgo")
 	prev_form = getattr(frappe.local, "form_dict", None)
 	frappe.local.form_dict = frappe._dict({
 		"cmd": "kamra.public_api.precheckin_submit",
@@ -14105,43 +14107,59 @@ def t_guest_form_submit_unexpected_scrubs_form():
 		"holder_extra": json.dumps({"date_of_birth": dob}),
 		"id_image": scan,
 	})
-	before = frappe.db.count("Error Log")
 	try:
 		with mock.patch.object(frappe.db, "set_value", side_effect=RuntimeError("eval unexpected")):
-			try:
-				pub.precheckin_submit(
-					token, id_type="Passport", id_number=doc_no,
-					holder_extra=json.dumps({"date_of_birth": dob}), id_image=scan)
-			except RuntimeError as exc:
-				caught = exc
-			else:
-				raise AssertionError("submit was not refused")
+			pub.precheckin_submit(
+				token, id_type="Passport", id_number=doc_no,
+				holder_extra=json.dumps({"date_of_birth": dob}), id_image=scan)
+	except RuntimeError as exc:
+		# still inside the except: report_error reads sys.exc_info()
 		blob_form = json.dumps(dict(frappe.local.form_dict or {}))
-		for secret in (doc_no, dob, "iVBORw0KGgo"):
+		for secret in t_guest_form_submit_unexpected_scrubs_form._expect:
 			assert secret not in blob_form, (secret, blob_form)
-		assert frappe.local.form_dict.get("cmd") == "kamra.public_api.precheckin_submit"
-		# what handle_exception logs on a 500
+		assert frappe.local.form_dict.get("cmd") == "kamra.public_api.precheckin_submit", dict(
+			frappe.local.form_dict or {})
 		from frappe.app import handle_exception
+		from frappe.deferred_insert import save_to_db
 		prev_req = getattr(frappe.local, "request", None)
 		frappe.local.request = SimpleNamespace(
 			path="/api/method/kamra.public_api.precheckin_submit",
 			headers={}, method="POST")
 		try:
-			handle_exception(caught)
+			# log_error_snapshot defers the insert; flush so the row is readable here
+			save_to_db()
+			before = frappe.db.count("Error Log")
+			# this frame is where the exception is caught, so its locals are in the snapshot
+			import sys
+			here = sys._getframe()
+			for key in list(here.f_locals):
+				if key in ("exc", "prev_form", "prev_req", "before", "handle_exception",
+				           "save_to_db", "here", "key", "sys"):
+					continue
+				try:
+					here.f_locals[key] = ""
+				except Exception:
+					pass
+			handle_exception(exc)
+			save_to_db()
 		finally:
 			if prev_req is not None:
 				frappe.local.request = prev_req
 			elif hasattr(frappe.local, "request"):
 				delattr(frappe.local, "request")
-		assert frappe.db.count("Error Log") >= before + 1
+		assert frappe.db.count("Error Log") >= before + 1, (before, frappe.db.count("Error Log"))
 		log = frappe.get_all("Error Log", fields=["error", "metadata"],
 		                     order_by="creation desc", limit=1)[0]
 		logged = f"{log.error or ''}\n{log.metadata or ''}"
-		for secret in (doc_no, dob, "iVBORw0KGgo"):
+		for secret in t_guest_form_submit_unexpected_scrubs_form._expect:
 			assert secret not in logged, (secret, logged[:500])
+	else:
+		raise AssertionError("submit was not refused")
 	finally:
 		if prev_form is not None:
 			frappe.local.form_dict = prev_form
+		if hasattr(t_guest_form_submit_unexpected_scrubs_form, "_expect"):
+			del t_guest_form_submit_unexpected_scrubs_form._expect
 
 
 def execute():
