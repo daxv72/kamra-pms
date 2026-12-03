@@ -6364,11 +6364,20 @@ def _precheckin_language(property: str) -> str:
 
 
 def _send_precheckin_email(res, email: str, link: str, lang: str) -> bool:
-	"""Mail the link. Only name, dates and link go in; never logged."""
+	"""Mail the link. Only name, dates and link go in; never logged.
+	Sender display name is the property (R16); never the site default "Frappe"."""
+	from email.utils import formataddr
+
 	prop = frappe.db.get_value("Property", res.property, ["property_name", "email"], as_dict=True)
 	dates = frappe.db.get_value("Reservation", res.name, ["check_in_date", "check_out_date"],
 	                            as_dict=True)
 	prop_name = prop.property_name or res.property
+	from_addr = (
+		frappe.db.get_value("Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "email_id")
+		or frappe.conf.get("auto_email_id")
+		or frappe.conf.get("mail_login")
+	)
+	sender = formataddr((prop_name, from_addr)) if from_addr else None
 	previous = frappe.local.lang
 	frappe.local.lang = lang  # the template's _() reads the request language
 	try:
@@ -6379,6 +6388,7 @@ def _send_precheckin_email(res, email: str, link: str, lang: str) -> bool:
 			args={"property_name": prop_name, "guest_name": res.guest_name,
 			      "check_in": str(dates.check_in_date), "check_out": str(dates.check_out_date),
 			      "link": link},
+			sender=sender,
 			reply_to=prop.email or None,
 			reference_doctype="Reservation", reference_name=res.name,
 			now=False)
