@@ -1,5 +1,5 @@
-<p>{{ _("Hello {0},").format(guest_name) }}</p>
-<p>{{ _("Your stay at {0} is coming up ({1} to {2}).").format(property_name, check_in, check_out) }}</p>
+<p>{{ _("Hello {0},").format(guest_name|e) }}</p>
+<p>{{ _("Your stay at {0} is coming up ({1} to {2}).").format(property_name|e, check_in, check_out) }}</p>
 <p>{{ _("Check in online beforehand and skip the front-desk queue:") }}</p>
 <p><a href="{{ link }}">{{ _("Check in online") }}</a></p>
 <p>{{ _("This link is personal. Please do not share it.") }}</p>
