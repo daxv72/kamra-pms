@@ -57,13 +57,15 @@ function browserNoticeLang(offered: string[]): string {
  *  follows the property's real settings and country, so it never promises
  *  what the hotel does not do. */
 export default function PrivacyNotice({
-  propertyName, contact, retentionMonths, idRetention, collectsId = false,
+  propertyName, contact, retentionMonths, idRetention, collectsId = false, keepsIdCopy = true,
 }: {
   propertyName: string
   contact?: string | null
   retentionMonths?: number | null
   idRetention?: string | null
   collectsId?: boolean
+  /** false: the page reads the document but does not store the picture */
+  keepsIdCopy?: boolean
 }) {
   const { t: pageT, lang: pageLang } = useT()
   const offered = (terms.notice_languages ?? []).filter((c) => NOTICE[c])
@@ -118,9 +120,11 @@ export default function PrivacyNotice({
         <p>
           <b>{t("How long:")}</b>{" "}
           {collectsId &&
-            (idRetention === "Verify & Discard"
-              ? t("ID photos are deleted and ID numbers cut to the last 4 digits at checkout.")
-              : t("The hotel keeps a copy of your ID with its registration records.")) + " "}
+            (keepsIdCopy
+              ? (idRetention === "Verify & Discard"
+                ? t("ID photos are deleted and ID numbers cut to the last 4 digits at checkout.")
+                : t("The hotel keeps a copy of your ID with its registration records."))
+              : t("The ID photo is not stored. Only the details the police register requires are kept.")) + " "}
           {months > 0
             ? t("Your profile is erased {months} months after your last stay. Bills are kept as tax law requires.", { months })
             : t("Your profile is kept for future stays until you ask for it to be erased. Bills are kept as tax law requires.")}

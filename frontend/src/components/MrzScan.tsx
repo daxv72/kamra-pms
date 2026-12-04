@@ -17,8 +17,9 @@ import { call, serverError } from "../lib/api"
 import { useT } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import { Button } from "./ui/button"
-import { MrzReader, type MrzResult, type Roi } from "../lib/mrz/engine"
-import type { MrzReviewed, MrzServerFields } from "../lib/mrz/types"
+import { readCodiceFiscale, readFrontText, readResidence } from "../lib/mrz/cie"
+import { MrzReader, sharpness, toGray, type MrzResult, type Roi } from "../lib/mrz/engine"
+import { guestIdType, type MrzReviewed, type MrzServerFields } from "../lib/mrz/types"
 
 /** the live camera gives up after this, with advice */
 const CAMERA_LIMIT_MS = 45000
@@ -26,11 +27,22 @@ const CAMERA_LIMIT_MS = 45000
 const PHOTO_LIMIT_MS = 90000
 /** photo attempts: 4 rotations x 3 widths (engine.readPhoto defaults) */
 const PHOTO_STEPS = 12
-/** guide rectangle ratios: ID card back (ID-1) and passport data page (ID-3) */
+/** guide rectangle ratios: ID card (ID-1) and passport data page (ID-3) */
 const CARD = 1.586
 const PASSPORT = 1.42
+/** same bar as the live camera: a still below this is "photo unreadable" */
+const MIN_SHARP = 40
+/** Alloggiati document codes whose card has a back (MRZ, tax code) and a front */
+const TWO_SIDES = new Set(["IDELE", "IDENT", "CIDIP", "CERID"])
+const PASSPORTS = new Set(["PASOR", "PASDI", "PASSE"])
 
 type Phase = "start" | "camera" | "photo" | "sending" | "review"
+type Shot = "back" | "front" | "page"
+type MrzHit = Extract<MrzResult, { status: "valid" }>
+
+function shotsFor(documentCode: string): Shot[] {
+  return TWO_SIDES.has(documentCode) ? ["back", "front"] : ["page"]
+}
 type Tone = "" | "ok" | "warn" | "bad"
 
 const fieldCls =
@@ -38,10 +50,12 @@ const fieldCls =
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: {
+export default function MrzScan({ token, idTypes, documentCode, packLabels, onUse, onClose }: {
   token: string
   /** the ID types the page offers (its country pack's) */
   idTypes: string[]
+  /** Alloggiati document code chosen on the form: IDELE/IDENT are two photos, a passport one */
+  documentCode: string
   /** labels (translated) of the pack fields the page shows, by fieldname */
   packLabels?: Record<string, string>
   onUse: (values: MrzReviewed) => void
@@ -49,7 +63,11 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
 }) {
   const { t } = useT()
   const [phase, setPhase] = useState<Phase>("start")
-  const [ratio, setRatio] = useState(CARD)
+  const [shotIndex, setShotIndex] = useState(0)
+  const [frontSeen, setFrontSeen] = useState(false)
+  const [birthMismatch, setBirthMismatch] = useState(false)
+  const [frontNote, setFrontNote] = useState<"" | "engine" | "nolabel" | "nomatch">("")
+  const [packDisplay, setPackDisplay] = useState<Record<string, string>>({})
   const [status, setStatusState] = useState<{ text: string; tone: Tone }>({ text: "", tone: "" })
   const [guide, setGuide] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
   const [values, setValues] = useState<MrzReviewed | null>(null)
@@ -65,8 +83,17 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
   // read for an older session never sends or keeps the worker busy
   const cameraRun = useRef(0)
   const alive = useRef(true)
+  const shots = shotsFor(documentCode)
+  const shot = shots[shotIndex] ?? "page"
+  const ratio = PASSPORTS.has(documentCode) ? PASSPORT : CARD
   const ratioRef = useRef(ratio)
   ratioRef.current = ratio
+  const shotRef = useRef(shot)
+  shotRef.current = shot
+  const pendingRef = useRef<MrzHit | null>(null)
+  const cfRef = useRef("")
+  const frontRef = useRef("")
+  const addressRef = useRef("")
 
   const say = (text: string, tone: Tone = "") => { if (alive.current) setStatusState({ text, tone }) }
 
@@ -134,23 +161,38 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
     try {
       const f = await call<MrzServerFields>("kamra.public_api.precheckin_mrz_fields", {
         token, mrz_text: res.lines.join("\n"),
+        cf: cfRef.current, front_text: frontRef.current, address_text: addressRef.current,
       })
       if (!alive.current) return
-      // names have no check digit: prefilled only when read the same way twice
-      // (or voted over several frames); otherwise the guest types them
-      const sure = res.names === "confirmed" || res.names === "voted"
+      // a second read that disagrees blanks the name. One clean read is still shown:
+      // the guest checks it before sending. Trailing fillers are not a disagreement.
+      const conflict = res.names === "conflict"
+      const mismatch = (f.warnings ?? []).includes("birth_mismatch")
+      setBirthMismatch(mismatch)
+      if (f.pack?.it_luogo_rilascio) {
+        setFrontSeen(false)
+        setFrontNote("")
+      } else if (frontRef.current && /COMUNE\s*DI|MUNICIPALITY|AUTORIT/i.test(frontRef.current)) {
+        setFrontNote("nomatch")
+      }
+      const fromDoc = guestIdType(f.pack?.it_tipo_documento || documentCode)
       setValues({
-        first_name: sure ? f.core.first_name ?? "" : "",
-        last_name: sure ? f.core.last_name ?? "" : "",
+        first_name: conflict ? "" : f.core.first_name ?? "",
+        last_name: conflict ? "" : f.core.last_name ?? "",
         date_of_birth: f.core.date_of_birth || "",
         gender: f.core.gender || "",
         nationality: f.core.nationality || "",
-        id_type: idTypes.includes(f.document.id_type) ? f.document.id_type : "",
+        id_type: f.document.id_type === "Passport" && idTypes.includes("Passport")
+          ? "Passport" : (idTypes.includes(fromDoc) ? fromDoc : ""),
         id_number: f.document.id_number || "",
         expiry_date: f.document.expiry_date || "",
         pack: f.pack ?? {},
+        pack_labels: f.pack_labels ?? {},
+        address_line: f.address?.line || "",
+        city: f.address?.city || "",
       })
-      setNamesSure(sure)
+      setPackDisplay(f.pack_labels ?? {})
+      setNamesSure(!conflict && !!(f.core.first_name || f.core.last_name))
       setChecked(false)
       setPhase("review")
       say(t("Read. Check every detail against the document before using it."), "ok")
@@ -159,6 +201,53 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
       setPhase("start")
       say(serverError(e), "bad")
     }
+  }
+
+  /** barcode on an ID-card back; printed lines on the front or on a passport page */
+  async function harvest(source: HTMLImageElement | HTMLVideoElement) {
+    try {
+      if (shotRef.current === "back") {
+        say(t("Reading the tax code…"))
+        cfRef.current = await readCodiceFiscale(source)
+        const busy = readerRef.current
+        readerRef.current = null
+        await busy?.terminate().catch(() => {})
+        say(t("Reading the address…"))
+        addressRef.current = await readResidence(source)
+      } else if (shotRef.current === "front" || PASSPORTS.has(documentCode)) {
+        // one WASM at a time: a second reader dies on the phone and the error was discarded
+        const busy = readerRef.current
+        readerRef.current = null
+        await busy?.terminate().catch(() => {})
+        const haveCf = !!cfRef.current
+        say(t(haveCf ? "Reading the issuing place…" : "Reading the place of birth…"))
+        const text = await readFrontText(source, !haveCf)
+        frontRef.current = text
+        // a passport page has no "COMUNE DI": that warning is only for the card front
+        if (shotRef.current === "front")
+          setFrontNote(/COMUNE\s*DI|MUNICIPALITY|AUTORIT/i.test(text) ? "" : "nolabel")
+        else setFrontNote("")
+      }
+    } catch {
+      setFrontNote("engine")
+    }
+  }
+
+  const unreadable = () => {
+    setPhase("start")
+    say(t("Photo unreadable, try again."), "bad")
+  }
+
+  /** a valid MRZ: an ID card still needs its front, unless the lines were a passport page */
+  async function acceptMrz(res: MrzHit) {
+    if (shotRef.current === "back" && shots.length > 1 && res.format !== "TD3") {
+      pendingRef.current = res
+      setShotIndex(1)
+      setPhase("start")
+      say(t("Back read. Now the front of the card."), "ok")
+      return
+    }
+    await send(res)
   }
 
   async function startCamera() {
@@ -185,6 +274,14 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
     video.srcObject = stream
     try {
       await video.play()
+      if (shotRef.current === "front") {
+        say(t("Hold the front of the card inside the frame, and keep it still."))
+        while (current()) {
+          guideRect(video)
+          await sleep(200)
+        }
+        return
+      }
       const reader = await getReader()
       if (!current()) return
       if (!reader) { stopCamera(); setPhase("start"); return }
@@ -202,8 +299,10 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
         frames++
         if (!current()) return
         if (res.status === "valid") {
+          await harvest(video)
+          if (!current()) return
           stopCamera()
-          await send(res)
+          await acceptMrz(res)
           return
         }
         if (res.status === "blurry") say(t("The image is blurry: hold the phone still and let it focus."), "warn")
@@ -212,14 +311,12 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
       }
       if (current()) {
         stopCamera()
-        setPhase("start")
-        say(t("Couldn't read it. Move closer, avoid glare, or upload a photo of the document."), "bad")
+        unreadable()
       }
     } catch {
       if (!current()) return
       stopCamera()
-      setPhase("start")
-      say(t("Couldn't read it. Move closer, avoid glare, or upload a photo of the document."), "bad")
+      unreadable()
     }
   }
 
@@ -229,15 +326,49 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
     say("")
   }
 
+  /** the front has no MRZ: refuse a blurry frame, read its lines, then drop the picture */
+  async function acceptFront(source: HTMLImageElement | HTMLVideoElement, roi: Roi | null = null) {
+    if (sharpness(toGray(source, 1280, 0, roi)) < MIN_SHARP) {
+      unreadable()
+      return
+    }
+    const pending = pendingRef.current
+    if (!pending) { setPhase("start"); return }
+    await harvest(source)
+    if (!alive.current) return
+    setFrontSeen(true)
+    await send(pending)
+  }
+
+  async function takeFront() {
+    const video = videoRef.current
+    if (!video?.videoWidth) return
+    // measure and read before stopCamera clears the frame
+    const roi = guideRect(video)
+    const sharpEnough = sharpness(toGray(video, 1280, 0, roi)) >= MIN_SHARP
+    if (!sharpEnough) { stopCamera(); unreadable(); return }
+    await harvest(video)
+    stopCamera()
+    const pending = pendingRef.current
+    if (!pending || !alive.current) { setPhase("start"); return }
+    setFrontSeen(true)
+    await send(pending)
+  }
+
   async function readFile(file: File) {
     setPhase("photo")
     const url = URL.createObjectURL(file)
     try {
-      const reader = await getReader()
-      if (!reader) { setPhase("start"); return }
       const img = new Image()
       img.src = url
       await img.decode()
+      if (!alive.current) return
+      if (shotRef.current === "front") {
+        await acceptFront(img)
+        return
+      }
+      const reader = await getReader()
+      if (!reader) { setPhase("start"); return }
       let step = 0
       say(t("Reading the photo…"))
       const res = await reader.readPhoto(img, {
@@ -245,15 +376,15 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
         onStep: () => say(t("Reading the photo… (try {n} of {total})", { n: ++step, total: PHOTO_STEPS })),
       })
       if (!alive.current) return
-      if (res.status === "valid") await send(res)
-      else {
-        setPhase("start")
-        say(t("Couldn't find readable machine-readable lines in this photo. Take it closer and flat, without glare, and try again."), "bad")
+      if (res.status === "valid") {
+        await harvest(img)
+        if (!alive.current) return
+        await acceptMrz(res)
       }
+      else unreadable()
     } catch {
       if (!alive.current) return
-      setPhase("start")
-      say(t("Couldn't read this photo. Try another one, or type the details from the document."), "bad")
+      unreadable()
     } finally {
       URL.revokeObjectURL(url)
     }
@@ -262,6 +393,18 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
   const set = (patch: Partial<MrzReviewed>) => setValues((v) => (v ? { ...v, ...patch } : v))
   const busy = phase === "camera" || phase === "photo" || phase === "sending"
   const packEntries = Object.entries(values?.pack ?? {})
+  const shotPrompt = shot === "back"
+    ? t("Photo {n} of {total}: the back of the ID card. Frame the lines with <<< and the tax code.",
+      { n: shotIndex + 1, total: shots.length })
+    : shot === "front"
+      ? (cfRef.current
+        ? t("Photo {n} of {total}: the front of the ID card. Frame the issuing place.",
+          { n: shotIndex + 1, total: shots.length })
+        : t("Photo {n} of {total}: the front of the ID card. Frame the issuing place and the place of birth.",
+          { n: shotIndex + 1, total: shots.length }))
+      : PASSPORTS.has(documentCode)
+        ? t("One photo: the passport page with the photo and the lines of <<<.")
+        : t("One photo of the document. Frame the lines with <<< if it has them.")
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
@@ -278,19 +421,12 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
         </div>
 
         {phase !== "review" && (
-          <>
-            <p className="mb-3 text-sm text-zinc-500">
+          <div className="mb-3 space-y-2 text-sm text-zinc-500">
+            <p>
               {t("Your phone reads the machine-readable lines of your passport or ID card. The picture stays on your phone: only the text of those lines is sent to the hotel.")}
             </p>
-            <label className="mb-3 block">
-              <span className="mb-1 block text-sm font-medium text-zinc-600">{t("Document")}</span>
-              <select className={fieldCls} value={ratio} disabled={busy && phase !== "camera"}
-                onChange={(e) => setRatio(Number(e.target.value))}>
-                <option value={CARD}>{t("ID card (back)")}</option>
-                <option value={PASSPORT}>{t("Passport (photo page)")}</option>
-              </select>
-            </label>
-          </>
+            <p className="font-medium text-zinc-700">{shotPrompt}</p>
+          </div>
         )}
 
         <div className={cn("relative mb-3 overflow-hidden rounded-xl bg-black", phase !== "camera" && "hidden")}>
@@ -328,9 +464,16 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
           </div>
         )}
         {phase === "camera" && (
-          <Button type="button" variant="outline" className="px-3 py-2" onClick={cancelCamera}>
-            {t("Stop the camera")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {shot === "front" && (
+              <Button type="button" className="px-3 py-2" onClick={() => void takeFront()}>
+                <Camera className="size-4" aria-hidden />{t("Take the photo")}
+              </Button>
+            )}
+            <Button type="button" variant="outline" className="px-3 py-2" onClick={cancelCamera}>
+              {t("Stop the camera")}
+            </Button>
+          </div>
         )}
 
         {phase === "review" && values && (
@@ -341,6 +484,31 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
             onClose()
           }}>
             <h3 className="text-sm font-medium text-zinc-700">{t("Details read: check and correct them")}</h3>
+            {birthMismatch && (
+              <p className="text-sm text-amber-800" data-testid="mrz-birth-mismatch">
+                {t("The place of birth does not match the tax code. Check both.")}
+              </p>
+            )}
+            {frontNote === "engine" && (
+              <p className="text-sm text-amber-800" data-testid="mrz-front-engine">
+                {t("The front reader did not start. Fill in the issuing place on the form.")}
+              </p>
+            )}
+            {frontNote === "nolabel" && (
+              <p className="text-sm text-amber-800" data-testid="mrz-front-nolabel">
+                {t("The front has no readable issuing-place label. Fill it in on the form.")}
+              </p>
+            )}
+            {frontNote === "nomatch" && (
+              <p className="text-sm text-amber-800" data-testid="mrz-front-nomatch">
+                {t("The issuing place was read but matches no comune. Fill it in on the form.")}
+              </p>
+            )}
+            {frontSeen && !birthMismatch && !frontNote && (
+              <p className="text-sm text-amber-800" data-testid="mrz-front-unread">
+                {t("The issuing place was not read. Fill it in on the form.")}
+              </p>
+            )}
             <div className={cn("space-y-3", !namesSure && "rounded-lg border-s-4 border-amber-500 ps-3")}>
               {!namesSure && (
                 <p className="text-sm text-amber-800" data-testid="mrz-names-warning">
@@ -380,14 +548,6 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
                   onChange={(e) => set({ nationality: e.target.value })} />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-zinc-500">{t("ID type")}</span>
-                <select className={fieldCls} name="id_type" value={values.id_type}
-                  onChange={(e) => set({ id_type: e.target.value })}>
-                  <option value="">{t("Choose…")}</option>
-                  {idTypes.map((x) => <option key={x} value={x}>{t(x)}</option>)}
-                </select>
-              </label>
-              <label className="block">
                 <span className="mb-1 block text-xs font-medium text-zinc-500">{t("ID number")}</span>
                 <input className={fieldCls} name="id_number" autoComplete="off" value={values.id_number}
                   onChange={(e) => set({ id_number: e.target.value })} />
@@ -405,7 +565,7 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
                   {packEntries.map(([k, v]) => (
                     <div key={k} className="flex gap-2">
                       <dt className="text-zinc-500">{packLabels?.[k] ?? k}:</dt>
-                      <dd className="font-medium text-zinc-800">{v}</dd>
+                      <dd className="font-medium text-zinc-800">{packDisplay[k] || v}</dd>
                     </div>
                   ))}
                 </dl>
@@ -419,7 +579,20 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
             <div className="flex flex-wrap gap-2">
               <Button type="submit" className="px-3 py-2" disabled={!checked}>{t("Use these details")}</Button>
               <Button type="button" variant="outline" className="px-3 py-2"
-                onClick={() => { setValues(null); setPhase("start"); say("") }}>
+                onClick={() => {
+                  pendingRef.current = null
+                  cfRef.current = ""
+                  frontRef.current = ""
+                  addressRef.current = ""
+                  setShotIndex(0)
+                  setFrontSeen(false)
+                  setBirthMismatch(false)
+                  setFrontNote("")
+                  setPackDisplay({})
+                  setValues(null)
+                  setPhase("start")
+                  say("")
+                }}>
                 {t("Read again")}
               </Button>
             </div>

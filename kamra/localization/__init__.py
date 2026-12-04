@@ -124,6 +124,61 @@ def mrz_to_fields(pack, parts: dict, res) -> dict:
 	return out if isinstance(out, dict) else {}
 
 
+def document_text_to_fields(pack, parts: dict, cf: str, front_text: str) -> tuple:
+	"""Extra guest-form fields from text the phone read beside the MRZ (a fiscal
+	code, the lines on the front). Optional pack.document_text_to_fields(parts,
+	cf, front_text). Same rule as mrz_to_fields: a copy of parts, no stored
+	guest values, and a failing pack gives nothing. Returns (fields, warnings)."""
+	fn = getattr(pack, "document_text_to_fields", None)
+	if not fn:
+		return {}, []
+	shown = len(frappe.local.message_log or [])
+	try:
+		out = fn(dict(parts), cf or "", front_text or "")
+	except Exception:
+		if frappe.local.message_log:
+			del frappe.local.message_log[shown:]
+		return {}, []
+	if not isinstance(out, dict):
+		return {}, []
+	warnings = out.pop("_warnings", None) or []
+	fields = {k: v for k, v in out.items() if v and not str(k).startswith("_")}
+	return fields, [w for w in warnings if isinstance(w, str)]
+
+
+def residence_fields(pack, text: str) -> dict:
+	"""Street and city a pack can read off a document (Italian CIE back).
+	{line, city}; a pack without it, or a bad read, gives {}."""
+	fn = getattr(pack, "residence_fields", None)
+	if not fn or not text:
+		return {}
+	try:
+		out = fn(text)
+	except Exception:
+		return {}
+	if not isinstance(out, dict):
+		return {}
+	return {k: str(out[k]) for k in ("line", "city") if out.get(k)}
+
+
+def field_labels(pack, values: dict) -> dict:
+	"""Display names for pack field values the guest reviews (a code stays the
+	stored value). Optional pack.field_label(fieldname, value). A failing pack
+	gives {}."""
+	fn = getattr(pack, "field_label", None)
+	if not fn or not isinstance(values, dict):
+		return {}
+	out = {}
+	for name, value in values.items():
+		try:
+			label = fn(name, value)
+		except Exception:
+			label = None
+		if label:
+			out[name] = str(label)
+	return out
+
+
 def home_country_iso3(pack) -> str | None:
 	"""The 3-letter code a passport MRZ uses for the pack's own country."""
 	return getattr(pack, "HOME_COUNTRY_ISO3", None)

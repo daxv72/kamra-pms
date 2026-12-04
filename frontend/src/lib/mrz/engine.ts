@@ -420,21 +420,31 @@ export class MrzReader {
       }
       const inBand = L.filter((l) => l.bbox.y0 >= top - h && l.bbox.y1 <= bottom + h && l.text.length >= 12)
       if (inBand.length >= 2) {
-        const scale = Math.min(2.5, Math.max(0.2, TARGET_HS[0] / h))
         await this.worker!.setParameters({ tessedit_pageseg_mode: "7" as Tesseract.PSM })
-        const texts: string[] = []
-        try {
+        const readLines = async (lineScale: number) => {
+          const texts: string[] = []
           for (const l of inBand) {
             const pad = Math.round(0.45 * h)
             const lt0 = Math.max(0, l.bbox.y0 - pad)
             const lh = Math.min(winH - lt0, l.bbox.y1 - l.bbox.y0 + 2 * pad)
-            const r3 = await this._rec(crop(gray, starts[s] + lt0, lh, Math.round(W * scale)))
+            const r3 = await this._rec(crop(gray, starts[s] + lt0, lh, Math.round(W * lineScale)))
             texts.push(r3.text.replace(/\n/g, ""))
+          }
+          return texts.join("\n")
+        }
+        try {
+          // ~30px finds a card MRZ. A passport page in a tall photo needs ~64px or the
+          // filler run is clipped and the check digits fail.
+          const scale30 = Math.min(2.5, Math.max(0.2, TARGET_HS[0] / h))
+          hit = st.consider(await readLines(scale30), { ...tag, mode: "pass2-lines" })
+          if (!hit) {
+            const scale64 = Math.min(2.5, Math.max(0.2, 64 / h))
+            if (scale64 > scale30 + 0.2)
+              hit = st.consider(await readLines(scale64), { ...tag, mode: "pass2-lines-h64" })
           }
         } finally {
           await this.worker?.setParameters({ tessedit_pageseg_mode: "6" as Tesseract.PSM })
         }
-        hit = st.consider(texts.join("\n"), { ...tag, mode: "pass2-lines" })
         if (hit) return this._confirm(hit, gray, starts[s], band, st)
       }
       const fixed = st.repairTop()
@@ -443,34 +453,34 @@ export class MrzReader {
     return null
   }
 
-  // Names (the name line) have no check digit: read the same band again at other character heights and compare.
-  // Up to 3 reads in total: a name line that two reads agree on wins ("confirmed"); no majority = "conflict";
-  // "single" when it could not be re-read.
+  // Names have no check digit. A second read that repeats the name (trailing "<" ignored) confirms it.
+  // A second read with a different name is a conflict. No second name leaves "single": the parsed name is still shown.
   private async _confirm(hit: Hit, gray: HTMLCanvasElement, startY: number, band: Band | null, st: State) {
     hit.names = "single"
     if (!band || st.expired()) return hit
     const used = +(hit.tag.mode.match(/h(\d+)/)?.[1] || 0)
     const nl = hit.lines.length === 3 ? 2 : 0
-    const reads = [hit.lines[nl]]
-    const count = (v: string) => reads.filter((r) => r === v).length
-    for (const th of [40, 30, 22].filter((t) => t !== used).slice(0, 2)) {
+    const nameKey = (s: string) => s.replace(/<+$/, "")
+    const want = nameKey(hit.lines[nl])
+    if (want.length < 4) return hit
+    let agreed = false
+    let disagreed = false
+    for (const th of [64, 40, 30].filter((t) => t !== used).slice(0, 2)) {
       const scale = Math.min(2.5, Math.max(0.2, th / band.h))
       const bd = await this._rec(crop(gray, startY + band.top, band.bottom - band.top, Math.round(gray.width * scale)))
       for (const c of candidateGroups(bd.text)) {
         const g = c.raw.map((l) => fit(l, c.n))
-        if (g.length !== hit.lines.length || g[0].length !== hit.lines[0].length) continue
-        if (!g.every((l, k) => k === nl || l === hit.lines[k])) continue
-        reads.push(g[nl])
-        break
+        if (g.length !== hit.lines.length) continue
+        if (hit.lines.length !== 3 && !headerValid(g[nl])) continue
+        const nk = nameKey(g[nl])
+        if (nk === want) { agreed = true; break }
+        // a second valid MRZ with a different name is a real disagreement; a blurry re-read is not
+        if (Math.abs(nk.length - want.length) <= 2 && score(g)?.all) { disagreed = true; break }
       }
-      const win = reads.find((v) => count(v) >= 2)
-      if (win) {
-        hit.lines = hit.lines.map((l, k) => (k === nl ? win : l))
-        hit.names = "confirmed"
-        return hit
-      }
+      if (agreed) break
     }
-    if (reads.length > 1) hit.names = "conflict"
+    if (agreed) hit.names = "confirmed"
+    else if (disagreed) hit.names = "conflict"
     return hit
   }
 

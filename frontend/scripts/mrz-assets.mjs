@@ -62,6 +62,12 @@ if (!fs.existsSync(model) || sha(fs.readFileSync(model)) !== MODEL_SHA256) {
   if (!check) fs.rmSync(model, { force: true });
   bad++;
 }
+const ITA_SHA256 = "36ec897f5f1f489b257801881286167a79b99a16040c6fbc7e3e30f03821b10b";
+const ita = path.join(out, "tessdata/ita.traineddata");
+if (!fs.existsSync(ita) || sha(fs.readFileSync(ita)) !== ITA_SHA256) {
+  console.error("kamra/public/mrz/tessdata/ita.traineddata is missing or does not match its SHA-256 pin");
+  bad++;
+}
 if (bad) process.exit(1);
 console.log(
   check ? "mrz assets match" : "mrz assets written to kamra/public/mrz"

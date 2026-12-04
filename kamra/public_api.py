@@ -917,7 +917,8 @@ MRZ_TEXT_MAX = 200  # three TD1 lines are 92 characters; room for stray spaces
 @rate_limit(limit=60, seconds=3600)
 @rate_limit(key="token", limit=30, seconds=3600, ip_based=False)
 @scrub_on_unexpected
-def precheckin_mrz_fields(token: str, mrz_text: str = "") -> dict:
+def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_text: str = "",
+                          address_text: str = "") -> dict:
 	"""The guest's phone read a document's MRZ and sends only its text lines.
 	The server parses them again, checks every check digit and returns the
 	values to prefill: {core, document, pack}. The guest reviews and edits
@@ -926,12 +927,16 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "") -> dict:
 	hook must map ONLY from the parsed document (it also gets the stay for
 	context such as the property, never to copy stored values). A birth or
 	expiry date the document does not give comes back as "" (not None, unlike
-	id_scan.parse_mrz_parts); the page fills a field only when it is non-empty."""
+	id_scan.parse_mrz_parts); the page fills a field only when it is non-empty.
+	cf and front_text are optional text the phone read beside the MRZ (a fiscal
+	code, the front's lines). They are re-checked by the pack. warnings lists
+	why a place was refused, e.g. birth_mismatch. Nothing is written."""
 	from frappe import _
 
 	from kamra import id_scan
-	from kamra.localization import (guest_form_fields, guest_form_holder_fields, mrz_to_fields,
-	                                pack_for, validate_occupant_value)
+	from kamra.localization import (document_text_to_fields, field_labels, guest_form_fields,
+	                                guest_form_holder_fields, mrz_to_fields, pack_for,
+	                                residence_fields, validate_occupant_value)
 
 	res = _confirmed_res_by_token(token)
 	if not isinstance(mrz_text, str) or len(mrz_text) > MRZ_TEXT_MAX:
@@ -956,6 +961,23 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "") -> dict:
 			continue
 		if value:
 			extra[name] = value
+	cf = cf if isinstance(cf, str) and len(cf) <= 32 else ""
+	front_text = front_text if isinstance(front_text, str) and len(front_text) <= 2000 else ""
+	address_text = address_text if isinstance(address_text, str) and len(address_text) <= 800 else ""
+	text_fields, warnings = document_text_to_fields(pack, parts, cf, front_text)
+	for name, value in text_fields.items():
+		field = shown.get(name)
+		if not field:
+			continue
+		logged = len(frappe.local.message_log or [])
+		try:
+			value = validate_occupant_value(field, value)
+		except Exception:
+			if frappe.local.message_log:
+				del frappe.local.message_log[logged:]
+			continue
+		if value:
+			extra[name] = value
 	return {
 		"core": {"first_name": parts["given_names"], "last_name": parts["surname"],
 		         "date_of_birth": parts["birth_date"] or "",
@@ -965,6 +987,9 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "") -> dict:
 		             "id_number": parts["document_number"], "expiry_date": parts["expiry_date"] or "",
 		             "issuing_state": parts["issuing_state"], "nationality": parts["nationality"]},
 		"pack": extra,
+		"pack_labels": field_labels(pack, extra),
+		"address": residence_fields(pack, address_text),
+		"warnings": warnings,
 	}
 
 

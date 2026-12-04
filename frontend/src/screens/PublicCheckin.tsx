@@ -5,9 +5,6 @@ import { useParams } from "react-router-dom"
 import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
 import { SignaturePad } from "../components/SignaturePad"
-import { IdDocumentField } from "../components/IdDocumentField"
-import NationalityList from "../components/NationalityList"
-import { normalizeNationality } from "../lib/nationalities"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
 import { OccupantFieldInput, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
 import { adoptUiLocale, type OccupantField } from "../lib/money"
@@ -15,7 +12,7 @@ import { useT, t as translate, serverLang } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
 import { LanguageSwitcher } from "../components/LanguageSwitcher"
 import { cn } from "../lib/utils"
-import type { MrzReviewed } from "../lib/mrz/types"
+import { guestIdType, type MrzReviewed } from "../lib/mrz/types"
 
 // the document reader (camera, OCR engine) loads only when the guest taps "Read the document"
 const MrzScan = lazy(() => import("../components/MrzScan"))
@@ -232,7 +229,6 @@ export default function PublicCheckin() {
   const [signature, setSignature] = useState("")
   const [addrImage, setAddrImage] = useState("") // data-URL of the address proof
   const [consent, setConsent] = useState(false)
-  const [idUploaded, setIdUploaded] = useState(false)
   // everyone else staying in the room: named at booking, or added here
   const [others, setOthers] = useState<Companion[]>([])
   const setOther = (i: number, patch: Partial<Companion>) =>
@@ -268,12 +264,8 @@ export default function PublicCheckin() {
           ...f,
           email: i.guest.email ?? "",
           id_type: i.guest.id_type || i.id_types[0] || "",
-          nationality: i.guest.nationality ?? i.default_nationality ?? "",
+          nationality: i.guest.nationality ?? "",
         }))
-        // a boolean, never a URL - the guest can't be shown their own photo
-        // back (Frappe refuses a Guest session any private file), so after a
-        // reload this is all we can honestly say
-        setIdUploaded(i.guest.has_id_document)
         setHolder(textValues(i.guest.values))
         setOthers((i.occupants ?? []).map((o) => ({
           key: o.row, row: o.row, locked: o.locked,
@@ -308,7 +300,7 @@ export default function PublicCheckin() {
   // what the register still lacks: told before signing, never a blocker
   const missing =
     holderFields.filter(holderMissing).length +
-    (empty(form.id_number) && !idUploaded ? 1 : 0) +
+    (empty(form.id_number) ? 1 : 0) +
     others.filter((o) => o.full_name.trim()).reduce((n, o) =>
       n + occupantFields.filter((f) => otherMissing(o, f)).length
         + (!o.locked && empty(o.gender) ? 1 : 0)
@@ -345,7 +337,13 @@ export default function PublicCheckin() {
     }
     if (who === "holder") {
       setHolder((h) => fill(holderFields, h))
-      setForm((f) => ({ ...f, ...doc, ...(v.nationality.trim() ? { nationality: v.nationality.trim() } : {}) }))
+      const citizenship = v.pack_labels?.it_cittadinanza?.trim()
+      setForm((f) => ({
+        ...f, ...doc,
+        nationality: citizenship || f.nationality,
+        ...(v.address_line ? { address_line: v.address_line } : {}),
+        ...(v.city ? { city: v.city } : {}),
+      }))
       return
     }
     const name = [v.first_name, v.last_name].map((x) => x.trim()).filter(Boolean).join(" ")
@@ -365,7 +363,7 @@ export default function PublicCheckin() {
     setSavedDraft(false)
     try {
       await call("kamra.public_api.precheckin_submit", {
-        token, ...form, nationality: normalizeNationality(form.nationality),
+        token, ...form, id_type: guestIdType(holder.it_tipo_documento) || form.id_type,
         address_image: addrImage || "",
         ...(draft ? { draft: 1 } : { signature, consent: consent ? 1 : 0 }),
         // only the fields this page asks, as they stand (prefilled from file)
@@ -380,7 +378,7 @@ export default function PublicCheckin() {
                 occupantFields.map((f) => [f.fieldname, o.values[f.fieldname] ?? ""])),
             }),
             ...(o.needs_id && o.id_number.trim()
-              ? { id_type: o.id_type, id_number: o.id_number.trim() } : {}),
+              ? { id_type: guestIdType(o.values.it_tipo_documento) || o.id_type, id_number: o.id_number.trim() } : {}),
           })),
         ),
       })
@@ -470,14 +468,32 @@ export default function PublicCheckin() {
               arrived && "opacity-80",
             )}
           >
-            <p className="text-sm text-zinc-500">
-              {t("Save time at the desk - fill your details now, show the ID once on arrival.")}
-            </p>
-            {holderFields.length > 0 && (
+            <div className="rounded-lg border border-brand-200 bg-brand-50/60 p-3 text-sm text-zinc-700">
+              <p className="font-medium">
+                {t("Choose the document type, then follow the instructions for the photos.")}
+              </p>
+              <p className="mt-1 text-xs text-zinc-600">
+                {t("The phone extracts only the details the register needs. The picture stays on the phone: it is not saved and it is not sent anywhere.")}
+              </p>
+            </div>
+            {holderFields.filter((f) => f.fieldname === "it_tipo_documento").map((f) => (
+              <OccupantFieldInput key={f.fieldname} field={f} labelled
+                value={holder[f.fieldname] ?? ""}
+                onChange={(v) => setHolder((h) => ({ ...h, [f.fieldname]: v }))}
+                context={Object.fromEntries((f.context ?? []).map((k) =>
+                  [k, holder[k] || (form as Record<string, string>)[k] || ""]))}
+                known={holderKnown[f.fieldname]}
+                search={searchField} inputClassName={inputCls} invalid={holderMissing(f)} />
+            ))}
+            <Button type="button" variant="outline" className="w-full justify-center py-2"
+              onClick={() => setScanFor("holder")}>
+              <ScanLine className="size-4" aria-hidden />{t("Read the document")}
+            </Button>
+            {holderFields.some((f) => f.fieldname !== "it_tipo_documento") && (
               <div className="space-y-3">
                 <h2 className="text-sm font-medium text-zinc-600">{t("Your details")}</h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {holderFields.map((f) => (
+                  {holderFields.filter((f) => f.fieldname !== "it_tipo_documento").map((f) => (
                     <OccupantFieldInput key={f.fieldname} field={f} labelled
                       value={holder[f.fieldname] ?? ""}
                       onChange={(v) => setHolder((h) => ({ ...h, [f.fieldname]: v }))}
@@ -489,44 +505,12 @@ export default function PublicCheckin() {
                 </div>
               </div>
             )}
-            <Button type="button" variant="outline" className="w-full justify-center py-2"
-              onClick={() => setScanFor("holder")}>
-              <ScanLine className="size-4" aria-hidden />{t("Read the document")}
-            </Button>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID type")}</span>
-                <select className={inputCls} value={form.id_type}
-                  onChange={(e) => setForm({ ...form, id_type: e.target.value })}>
-                  {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID number")}</span>
-                <input className={cn(inputCls, empty(form.id_number) && !idUploaded && missingCls)}
-                  value={form.id_number} aria-invalid={(empty(form.id_number) && !idUploaded) || undefined}
-                  onChange={(e) => setForm({ ...form, id_number: e.target.value })} />
-              </label>
-            </div>
-
-            {/* Optional, and it stays optional: the submit button below never
-                mentions this. A guest on a locked-down phone or a bad lobby
-                connection must still be able to pre-register - gating here
-                would just move the queue back to the desk. */}
-            <IdDocumentField
-              method="kamra.public_api.precheckin_upload_id"
-              params={{ token }}
-              uploaded={idUploaded}
-              onUploaded={() => setIdUploaded(true)}
-              label={t("Add a photo of your ID (optional)")}
-              hint={t("It speeds up arrival. Bring the original card either way.")}
-            />
-            <p className="-mt-1 text-xs text-zinc-500">
-              {p.id_retention === "Verify & Discard"
-                ? t("Your ID photo is used only to confirm your identity at arrival, and is permanently deleted when you check out. Only hotel staff can see it.")
-                : t("Your ID photo is kept with the guest register the hotel is required by law to maintain. Only hotel staff can see it.")}
-              {info?.id_type_hints?.[form.id_type] && " " + t(info.id_type_hints[form.id_type])}
-            </p>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID number")}</span>
+              <input className={cn(inputCls, empty(form.id_number) && missingCls)}
+                value={form.id_number} aria-invalid={empty(form.id_number) || undefined}
+                onChange={(e) => setForm({ ...form, id_number: e.target.value })} />
+            </label>
 
             <DocCapture
               title={t("Address proof (optional)")}
@@ -545,11 +529,8 @@ export default function PublicCheckin() {
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Nationality")}</span>
-                <input className={inputCls} value={form.nationality} list="guest-nationalities"
-                  autoComplete="off" onFocus={(e) => e.target.select()}
-                  onChange={(e) => setForm({ ...form, nationality: e.target.value })}
-                  onBlur={(e) => setForm((f) => ({ ...f, nationality: normalizeNationality(e.target.value) }))} />
-                <NationalityList id="guest-nationalities" />
+                <input className={inputCls} value={form.nationality}
+                  onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
               </label>
             </div>
             <label className="block">
@@ -647,18 +628,14 @@ export default function PublicCheckin() {
                   ))}
                   {o.needs_id && !o.locked && (
                     <>
+                      <input className={cn(inputCls, "col-span-2", !!o.full_name.trim() && otherIdMissing(o) && missingCls)}
+                        aria-label={t("ID number")} autoComplete="off"
+                        placeholder={o.has_id ? t("ID already given") : t("ID number")}
+                        value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
                       <Button type="button" variant="outline" className="col-span-2 justify-center py-2"
                         onClick={() => setScanFor(o.key)}>
                         <ScanLine className="size-4" aria-hidden />{t("Read the document")}
                       </Button>
-                      <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
-                        onChange={(e) => setOther(i, { id_type: e.target.value })}>
-                        {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
-                      </select>
-                      <input className={cn(inputCls, !!o.full_name.trim() && otherIdMissing(o) && missingCls)}
-                        aria-label={t("ID number")} autoComplete="off"
-                        placeholder={o.has_id ? t("ID already given") : t("ID number")}
-                        value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
                     </>
                   )}
                   {o.locked ? (
@@ -716,7 +693,8 @@ export default function PublicCheckin() {
               </label>
               <div className="mt-2">
                 <PrivacyNotice propertyName={p.property_name} contact={p.privacy_contact}
-                  retentionMonths={p.guest_retention_months} idRetention={p.id_retention} collectsId />
+                  retentionMonths={p.guest_retention_months} idRetention={p.id_retention}
+                  collectsId keepsIdCopy={false} />
               </div>
             </div>
             {error && (
@@ -756,6 +734,8 @@ export default function PublicCheckin() {
       {scanFor && token && (
         <Suspense fallback={null}>
           <MrzScan token={token} idTypes={info.id_types}
+            documentCode={scanFor === "holder" ? (holder.it_tipo_documento ?? "")
+              : (others.find((o) => o.key === scanFor)?.values.it_tipo_documento ?? "")}
             packLabels={Object.fromEntries((scanFor === "holder" ? holderFields : occupantFields)
               .map((f) => [f.fieldname, translate(f.label)]))}
             onUse={(v) => applyRead(scanFor, v)} onClose={() => setScanFor(null)} />
