@@ -7,7 +7,7 @@ import EditableNationality from "../components/EditableNationality"
 import { Button } from "../components/ui/button"
 import { chargesTax, cur, locale, taxLabel, useLocale, fmtAmount } from "../lib/money"
 import { serverError } from "../lib/resource"
-import { useT, t as translate, useUILanguage, tn } from "../lib/i18n"
+import { useT, t as translate, useUILanguage } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import RoomChangeDialog from "../components/RoomChangeDialog"
 

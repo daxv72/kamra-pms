@@ -16,7 +16,7 @@ import { useAuth } from "../lib/auth"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import { cur, locale, taxLabel, useLocale } from "../lib/money"
-import { useT, t as translate, useUILanguage, tn } from "../lib/i18n"
+import { useT, t as translate, useUILanguage } from "../lib/i18n"
 import {
   Card,
   CardContent,
