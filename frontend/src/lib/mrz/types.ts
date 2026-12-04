@@ -2,7 +2,8 @@
  *  phone read: the server parses it again and checks every check digit. A date
  *  the document does not give is "". */
 export interface MrzServerFields {
-  core: { first_name: string; last_name: string; date_of_birth: string; gender: string }
+  /** nationality: the pack's own for the home country, otherwise the document's 3-letter code */
+  core: { first_name: string; last_name: string; date_of_birth: string; gender: string; nationality: string }
   document: {
     id_type: string
     id_number: string

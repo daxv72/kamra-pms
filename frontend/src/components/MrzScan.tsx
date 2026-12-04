@@ -61,7 +61,9 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
   const headingRef = useRef<HTMLHeadingElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const readerRef = useRef<MrzReader | null>(null)
-  const running = useRef(false)
+  // one number per camera session: stopping bumps it, so a frame still being
+  // read for an older session never sends or keeps the worker busy
+  const cameraRun = useRef(0)
   const alive = useRef(true)
   const ratioRef = useRef(ratio)
   ratioRef.current = ratio
@@ -69,7 +71,7 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
   const say = (text: string, tone: Tone = "") => { if (alive.current) setStatusState({ text, tone }) }
 
   function stopCamera() {
-    running.current = false
+    cameraRun.current++
     streamRef.current?.getTracks().forEach((tr) => tr.stop())
     streamRef.current = null
     if (videoRef.current) videoRef.current.srcObject = null
@@ -142,7 +144,7 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
         last_name: sure ? f.core.last_name ?? "" : "",
         date_of_birth: f.core.date_of_birth || "",
         gender: f.core.gender || "",
-        nationality: f.document.nationality || "",
+        nationality: f.core.nationality || "",
         id_type: idTypes.includes(f.document.id_type) ? f.document.id_type : "",
         id_number: f.document.id_number || "",
         expiry_date: f.document.expiry_date || "",
@@ -176,24 +178,29 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
     }
     if (!alive.current) { stream.getTracks().forEach((tr) => tr.stop()); return }
     streamRef.current = stream
+    const run = ++cameraRun.current
+    const current = () => cameraRun.current === run && alive.current
     setPhase("camera")
     const video = videoRef.current!
     video.srcObject = stream
     try {
       await video.play()
       const reader = await getReader()
-      if (!reader || !streamRef.current) { stopCamera(); setPhase("start"); return }
+      if (!current()) return
+      if (!reader) { stopCamera(); setPhase("start"); return }
       reader.resetVotes()
-      running.current = true
       say(t("Hold the document so its machine-readable lines (the rows with <<<) sit inside the frame, and keep it still."))
       const t0 = performance.now()
       let frames = 0
-      while (running.current && alive.current && performance.now() - t0 < CAMERA_LIMIT_MS) {
+      while (current() && performance.now() - t0 < CAMERA_LIMIT_MS) {
         const roi = guideRect(video)
         if (!roi) { await sleep(120); continue }
-        const res = await reader.readFrame(video, roi)
+        const res = await reader.readFrame(video, roi, {
+          deadlineMs: Math.max(0, CAMERA_LIMIT_MS - (performance.now() - t0)),
+          cancelled: () => !current(),
+        })
         frames++
-        if (!running.current || !alive.current) return
+        if (!current()) return
         if (res.status === "valid") {
           stopCamera()
           await send(res)
@@ -203,14 +210,14 @@ export default function MrzScan({ token, idTypes, packLabels, onUse, onClose }: 
         else say(t("Looking for the machine-readable lines… (frame {n})", { n: frames }))
         await sleep(120)
       }
-      if (running.current && alive.current) {
+      if (current()) {
         stopCamera()
         setPhase("start")
         say(t("Couldn't read it. Move closer, avoid glare, or upload a photo of the document."), "bad")
       }
     } catch {
+      if (!current()) return
       stopCamera()
-      if (!alive.current) return
       setPhase("start")
       say(t("Couldn't read it. Move closer, avoid glare, or upload a photo of the document."), "bad")
     }

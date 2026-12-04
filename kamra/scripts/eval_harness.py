@@ -14283,7 +14283,7 @@ def t_guest_form_mrz_fields():
 		out = pub.precheckin_mrz_fields(token, _MRZ_TD3)
 		assert out == {
 			"core": {"first_name": "Anna Maria", "last_name": "Eriksson",
-			         "date_of_birth": "1974-08-12", "gender": "Female"},
+			         "date_of_birth": "1974-08-12", "gender": "Female", "nationality": "UTO"},
 			"document": {"id_type": "Passport", "id_number": "L898902C3", "expiry_date": "2012-04-15",
 			             "issuing_state": "UTO", "nationality": "UTO"},
 			"pack": {"gender": "Female", "nationality": "UTO"}}, out
@@ -14291,6 +14291,10 @@ def t_guest_form_mrz_fields():
 		assert pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("\n", ""))["document"] == out["document"]
 		card = pub.precheckin_mrz_fields(token, _MRZ_TD1)
 		assert card["document"]["id_type"] == "Other" and card["document"]["id_number"] == "D23145890", card
+		# the home country reads as the pack's nationality, like the desk scanner; the document keeps its code
+		pack.HOME_COUNTRY_ISO3, pack.DEFAULT_NATIONALITY = "UTO", "Utopian"
+		home = pub.precheckin_mrz_fields(token, _MRZ_TD3)
+		assert home["core"]["nationality"] == "Utopian" and home["document"]["nationality"] == "UTO", home
 	assert snap() == before, (snap(), before)
 	# R18: a stored value of the booking never comes back
 	blob = json.dumps(out) + json.dumps(card)

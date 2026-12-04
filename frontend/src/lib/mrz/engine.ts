@@ -312,11 +312,11 @@ export class MrzReader {
   }
 
   // state for one reading attempt
-  private _state(deadlineMs: number): State {
+  private _state(deadlineMs: number, cancelled: () => boolean = () => false): State {
     const t0 = performance.now()
     const st: State = {
       t0, cands: [], groups: 0, sawLong: false,
-      expired: () => performance.now() - t0 > deadlineMs,
+      expired: () => cancelled() || performance.now() - t0 > deadlineMs,
       consider: () => null,
       repairTop: () => null,
     }
@@ -423,14 +423,17 @@ export class MrzReader {
         const scale = Math.min(2.5, Math.max(0.2, TARGET_HS[0] / h))
         await this.worker!.setParameters({ tessedit_pageseg_mode: "7" as Tesseract.PSM })
         const texts: string[] = []
-        for (const l of inBand) {
-          const pad = Math.round(0.45 * h)
-          const lt0 = Math.max(0, l.bbox.y0 - pad)
-          const lh = Math.min(winH - lt0, l.bbox.y1 - l.bbox.y0 + 2 * pad)
-          const r3 = await this._rec(crop(gray, starts[s] + lt0, lh, Math.round(W * scale)))
-          texts.push(r3.text.replace(/\n/g, ""))
+        try {
+          for (const l of inBand) {
+            const pad = Math.round(0.45 * h)
+            const lt0 = Math.max(0, l.bbox.y0 - pad)
+            const lh = Math.min(winH - lt0, l.bbox.y1 - l.bbox.y0 + 2 * pad)
+            const r3 = await this._rec(crop(gray, starts[s] + lt0, lh, Math.round(W * scale)))
+            texts.push(r3.text.replace(/\n/g, ""))
+          }
+        } finally {
+          await this.worker?.setParameters({ tessedit_pageseg_mode: "6" as Tesseract.PSM })
         }
-        await this.worker!.setParameters({ tessedit_pageseg_mode: "6" as Tesseract.PSM })
         hit = st.consider(texts.join("\n"), { ...tag, mode: "pass2-lines" })
         if (hit) return this._confirm(hit, gray, starts[s], band, st)
       }
@@ -508,8 +511,10 @@ export class MrzReader {
   }
 
   /** one live camera frame, cropped to the guide rectangle (roi in source px); votes across frames */
-  async readFrame(video: HTMLVideoElement, roi: Roi, { width = 1280, minSharp = 40 } = {}): Promise<MrzResult> {
-    const st = this._state(12000)
+  async readFrame(video: HTMLVideoElement, roi: Roi,
+    { width = 1280, minSharp = 40, deadlineMs = 12000, cancelled = () => false }:
+      { width?: number; minSharp?: number; deadlineMs?: number; cancelled?: () => boolean } = {}): Promise<MrzResult> {
+    const st = this._state(Math.min(12000, deadlineMs), cancelled)
     const gray = toGray(video, width, 0, roi)
     const sharp = sharpness(gray)
     if (sharp < minSharp) return { status: "blurry", sharp: Math.round(sharp), ms: Math.round(performance.now() - st.t0) }

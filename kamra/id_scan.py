@@ -163,12 +163,17 @@ def read(property: str, text: str) -> dict:
 		               "and take a picture of the ID.").format(product=product_name()))
 	code = out.pop("nationality_code", None)
 	if code and not out.get("nationality"):
-		# ponytail: home country by code, others keep the 3-letter code the
-		# desk can edit; add an ISO 3166 table if foreign walk-ins complain
-		home = loc.home_country_iso3(pack)
-		out["nationality"] = loc.default_nationality(pack) if code == home else code
+		out["nationality"] = nationality_for(pack, code)
 	out["age"] = _age(out.get("date_of_birth"))
 	return out
+
+
+def nationality_for(pack, code: str) -> str:
+	"""The Nationality value for a document's 3-letter nationality code."""
+	from kamra import localization as loc
+	# ponytail: home country by code, others keep the 3-letter code the
+	# desk can edit; add an ISO 3166 table if foreign walk-ins complain
+	return loc.default_nationality(pack) if code == loc.home_country_iso3(pack) else code
 
 
 @frappe.whitelist(methods=["POST"])

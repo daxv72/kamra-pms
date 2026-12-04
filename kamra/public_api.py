@@ -959,7 +959,8 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "") -> dict:
 	return {
 		"core": {"first_name": parts["given_names"], "last_name": parts["surname"],
 		         "date_of_birth": parts["birth_date"] or "",
-		         "gender": id_scan._SEX.get(parts["sex"], "")},
+		         "gender": id_scan._SEX.get(parts["sex"], ""),
+		         "nationality": id_scan.nationality_for(pack, parts["nationality"]) if parts["nationality"] else ""},
 		"document": {"id_type": "Passport" if parts["document_code"].startswith("P") else "Other",
 		             "id_number": parts["document_number"], "expiry_date": parts["expiry_date"] or "",
 		             "issuing_state": parts["issuing_state"], "nationality": parts["nationality"]},
