@@ -11,6 +11,7 @@ import { CashierAuthProvider } from "./lib/cashierAuth"
 import { ROUTER_BASENAME } from "./lib/routing"
 
 initTheme()
+document.documentElement.dataset.boot = "286"
 
 // Favicons, base-aware (see index.html note).
 function setIcon(rel: string, href: string, type?: string) {
