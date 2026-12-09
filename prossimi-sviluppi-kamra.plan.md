@@ -2,8 +2,8 @@
 name: Prossimi sviluppi Kamra
 overview: >
   Verifica su disco il 9 dicembre 2026 (Europe/Rome). Il fork è già su Kamra 2.8.6:
-  origin/runtime/main e origin/chore/upstream-2.8.6 hanno il codice di 210f52fc1 (era 86470cd56); sopra ci sono solo commit del piano.
-  Aggiornato il 9 dicembre sera: compagni Alloggiati, etichette, traduzioni e prova CIE chiusi.
+  origin/runtime/main e origin/chore/upstream-2.8.6 hanno il codice di 5f6908a56 (era 86470cd56); sopra ci sono solo commit del piano.
+  Aggiornato il 9 dicembre a fine giornata: compagni Alloggiati, etichette, traduzioni, prova CIE dal Mac e dal telefono Android chiusi; scanner a scatto.
   pms-italia feat/precheckin-mrz è 41f495b. Il lettore CIE non è più un diff non committato: è nel
   commit 7a0130e5a (Kamra) e nel 6968440 (pms-italia). Si riparte da quei checkout.
   Non si rifà l'update 2.8.6 e non si tocca il workspace GitButler.
@@ -43,13 +43,13 @@ isProject: false
 
 # Prossimi sviluppi Kamra
 
-Stato al 9 dicembre 2026, sera (Europe/Rome). Il ciclo Italia del pre-check-in da smartphone è chiuso: lettore CIE, campi Alloggiati dei compagni, etichette di revisione e pagina ospite in cinque lingue sono su origin e provati sul sito locale. Restano solo scelte che spettano a Dario.
+Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre-check-in da smartphone è chiuso: lettore CIE, campi Alloggiati dei compagni, etichette di revisione e pagina ospite in cinque lingue sono su origin e provati sul sito locale, anche dal telefono Android con la fotocamera. Restano solo scelte che spettano a Dario.
 
 ## Dove siamo
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `210f52fc1` è l'ultimo commit di codice; sopra c'è solo questo piano (`041536db4`, poi i suoi aggiornamenti) |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `5f6908a56` è l'ultimo commit di codice; sopra ci sono solo commit di questo piano |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `41f495b` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -61,6 +61,8 @@ Commit del 9 dicembre sopra il vecchio tip `86470cd56`:
 | `3bfb81247` | il controllo `guest form MRZ` dell'eval harness segue la risposta nuova (`pack_labels`, `address`, `warnings`) |
 | `7f398a838` | chiave generica `from_core` nel campo del registro: il core copia nome, cognome e data di nascita rivisti, senza conoscere l'Italia |
 | `210f52fc1` | pagina ospite in tedesco, spagnolo e francese (164 stringhe nuove, tono colloquiale) e SPA ricompilata |
+| `b4ef32bcf` | riga sul retro «si legge da solo» (poi sostituita da `5f6908a56`) |
+| `5f6908a56` | scanner a scatto: fronte, retro e passaporto congelano il fotogramma al tasto «Take the photo», spengono la camera e leggono lo scatto come una foto caricata; frasi «tutto il documento nel riquadro verde» in it, de, es, fr; SPA ricompilata |
 | `41f495b` (pms-italia) | `it_cognome`, `it_nome`, `it_data_nascita` dichiarano `from_core` |
 
 Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in Kamra, `6968440` in pms-italia).
@@ -68,6 +70,7 @@ Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in
 ## Cosa fa oggi il pre-check-in
 
 - Sul telefono, per una CIE italiana, due foto in ordine. Il retro legge il codice fiscale (Code 39, carattere di controllo, omocodia) e la residenza. Il fronte legge «COMUNE DI». Un passaporto è una sola foto della pagina dati.
+- Ogni foto si fa allo stesso modo: anteprima con riquadro verde, tasto «Take the photo», fotogramma congelato, camera spenta, lettura OCR dello scatto con spinner e avanzamento (fino a 90 secondi). Prima il retro si leggeva a fotogrammi continui e costringeva a stare fermi; il lettore continuo (`readFrame`) è rimasto nel motore ma la pagina non lo usa più.
 - La foto non esce dal telefono: al server arriva solo il testo, e il server lo ricontrolla (`cie_text.py`, Belfiore → luogo).
 - `applyRead` copia i valori rivisti nel form. Per i campi del registro usa `from_core`: sul compagno si compilano da soli `it_nome`, `it_cognome` e `it_data_nascita`. `precheckin_submit` resta l'unico writer.
 - La revisione mostra le etichette Alloggiati (ITALIA, comune con provincia, tipo documento), non i codici.
@@ -77,8 +80,8 @@ Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in
 
 - Suite `pms_italia`: 317 test ok (prima del commit sulle traduzioni, che cambia solo testi e SPA).
 - Eval harness: 369/370. Fallisce solo `channel manager`: valuta di sistema EUR contro un webhook in INR, limite del test locale. In CI è verde.
-- `npm run build` ok dopo le traduzioni.
-- Prova a mano il 9 dicembre sulla prenotazione fittizia `RES-2026-00148`, dal Mac, con la foto della CIE caricata da file: esito ok (Dario). La fotocamera del telefono non è stata provata: serve il certificato mkcert sul telefono e `kamra.test` che punta al Mac.
+- `npm run build` ok dopo le traduzioni e dopo lo scanner a scatto. Suite ed eval non rieseguite dopo i commit solo-frontend del pomeriggio.
+- Prova a mano il 9 dicembre sulla prenotazione fittizia `RES-2026-00148`, dal Mac, con la foto della CIE caricata da file: esito ok (Dario). Poi prova dal telefono Android (OnePlus CPH2415) via cavo: `adb reverse tcp:8000 tcp:8000` e `http://localhost:8000/kamra/checkin/<token>` in Chrome (localhost è un contesto sicuro, niente certificato). La fotocamera ha funzionato; la lettura è risultata lenta e senza segno di attività, da cui lo scanner a scatto. L'ultima versione a scatto (retro e fronte uguali) è stata pubblicata senza una conferma esplicita della prova completa.
 
 ## Aperto, solo se Dario lo chiede
 
@@ -86,17 +89,19 @@ Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in
 2. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 3. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 4. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
-5. **Prova sul telefono** con fotocamera dal vivo, prima di un uso reale.
+5. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
 6. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso.
 
 ## Regole per riprendere
 
 - Lavorare solo su `kamra-upstream-286` e `pms-italia`. Non usare il workspace GitButler `~/GIT/kamra-pms` come base di sviluppo.
-- Nel checkout GitButler non lanciare `but pull` (conflitto su `index.html`) e non pushare il suo `runtime/main` locale: è fermo a `18ef7ac1d`, mentre origin è `210f52fc1`. Non pushare verso `Kamra-PMS/kamra-pms` (push disabilitato).
+- Nel checkout GitButler non lanciare `but pull` (conflitto su `index.html`) e non pushare il suo `runtime/main` locale: è fermo a `18ef7ac1d`, mentre origin è `5f6908a56`. Non pushare verso `Kamra-PMS/kamra-pms` (push disabilitato).
 - Non committare `pms-italia/spikes/`.
 - Per spingere Kamra: `git push origin HEAD:chore/upstream-2.8.6 HEAD:runtime/main` dal worktree, senza force.
 - `eval_harness.py`: non passarlo da ruff-format (riscrive tutto il file); modificarlo a mano.
 - Dopo ogni modifica al frontend, `npm run build` e commit della SPA in `kamra/public/frontend`.
 - Per provare in locale: MariaDB (3307) e nginx sono di FlyEnv. `kamra-start` avvia il bench; a fine prova fermare web, socketio e i due Redis (11000, 13000).
+- Prova dal telefono Android: `adb` è installato (Homebrew). Cavo, Debug USB attivo, bench avviato, poi `adb reverse tcp:8000 tcp:8000`. A fine prova `adb reverse --remove-all` e `adb kill-server`.
+- Per rifare la prova sulla `RES-2026-00148` dopo un invio: riportare `precheckin_status` a `Not Started` e azzerare `precheckin_on`, `precheckin_signature`, `precheckin_consent` (non cancellare la prenotazione).
 
 Decisioni prese, da non riaprire: imposta di soggiorno di Kamra 2.8.6; cittadinanza da Alloggiati (`it_cittadinanza`), in pagina l'etichetta (ITALIA); `auto_check_in` e `auto_check_out` spenti; visto/OCI solo reception e fuori da Alloggiati; `permit_id` vuoto; tipi documento in menu solo `IDELE`, `IDENT`, `PASOR`, `PASDI`, `PATEN`; niente archivio della foto del documento.
