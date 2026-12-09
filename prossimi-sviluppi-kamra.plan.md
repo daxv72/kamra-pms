@@ -33,7 +33,7 @@ todos:
     content: "FATTO (9 dic 2026). Rieseguita prima del commit sulle traduzioni: 317 ok. Eval harness 369/370 (solo channel manager, limite noto locale). Dopo le modifiche ai campi dei compagni o alle traduzioni, rieseguire la suite pms_italia sul sito kamra.test. Il 4 dicembre era 317 test ok. Il 9 dicembre i file in pms_italia/tests contano ancora 317 def test_; la suite non è stata rieseguita in questa verifica. payments resta sul branch develop (86fefa9)."
     status: completed
   - id: carte-estere-dopo
-    content: "Non bloccare la CIE italiana per le carte estere. Germania, Svizzera, Austria, Francia, Paesi Bassi, Lussemburgo e Belgio hanno già la regola sul MRZ (luogo di nascita = luogo di rilascio = Stato emittente). Il fronte per paese aspetta campioni pubblici: MIDV-500 non è su questa macchina."
+    content: "Non bloccare la CIE italiana per le carte estere. Germania, Svizzera, Austria, Francia, Paesi Bassi, Lussemburgo e Belgio hanno già la regola sul MRZ (luogo di nascita = luogo di rilascio = Stato emittente). Prova offline su MIDV-500 fatta il 9 dicembre (vedi «Prova su carte estere»): lettura 7/30, 2 letture sbagliate accettate, mitigate. Mancano FR, BE, NL, LU, CH (PRADO, licenza da verificare) e il fronte per paese."
     status: pending
   - id: upstream-solo-dopo
     content: "FATTO (9 dic 2026): fork su Kamra 2.8.8, merge 1e7352a2a su runtime/main e branch chore/upstream-2.8.8. Solo a ciclo Italia chiuso, decidere se portare il fork oltre 2.8.6. upstream main è taggato v2.8.8 (8 dicembre 2026, 09:39 Europe/Rome). upstream/develop ha il merge della PR #861 (9 dicembre 2026, 08:11 Europe/Rome) e sul file di develop __version__ è ancora 2.8.3. Non è il passo con cui si riprende. Piano di update in piano-update-kamra-2.8.8.plan.md."
@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `ed160d94d` è l'ultimo commit di codice; sopra ci sono solo commit di questo piano |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `c4aa5b826` (ultimo commit di codice: conferma del numero documento e nazionalità non valida); sopra possono esserci commit dei piani |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `45605f2` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -110,10 +110,20 @@ Prenotazione di prova `RES-2026-00149` (Hotel Elba Demo, DBL 101, 10-12 dicembre
 - Le prove dal vivo lasciano righe `Schedina Alloggiati` nel DB di sviluppo e fanno fallire 4 test di `pms_italia` (`test_ui`, `test_jobs`) che assumono la tabella vuota. Cancellate il 9 dicembre; dopo altre prove dal vivo, cancellarle prima di lanciare la suite. Suite 318 ok, eval 370/371.
 - Anche `RES-2026-00149` resta `Submitted`: per rifare la prova va riportata a `Not Started`.
 
+## Prova su carte estere (MIDV-500, 9 dicembre 2026)
+
+Senza carte estere in mano, prova offline con il dataset MIDV-500 (CC BY-SA 2.5): 3 documenti tedeschi (`15_deu_id_old`, `16_deu_passport_new`, `17_deu_passport_old`) × 10 condizioni, un fotogramma per video, passati dalla vera pagina ospite (Brave senza finestra). Harness e dati restano fuori dal repo (scratchpad della sessione).
+
+- Lettura: **7 su 30** (tavolo 4/6, sfondo disordinato 2/6, tastiera 1/6, mano 0/6, parziale 0/6, quest'ultimo atteso). Letture riuscite in circa 18-20 s; 1 timeout (112 s).
+- Sono video di telefoni vecchi con documenti plastificati lucidi, in condizioni scelte apposta ostili: non misura l'uso reale. Solo documenti tedeschi.
+- **2 letture sbagliate accettate su 7.** `17 KA`: numero `C81X0006N` invece di `C01X0006H` (due errori che si compensano nelle cifre di controllo: «cifre valide» non vuol dire «lettura sicura»). `15 CS`: nazionalità `O` invece di `D` (nessuna cifra di controllo la copre).
+- Mitigazioni fatte (`c4aa5b826`): la casella di conferma copre ora nome, cognome **e numero del documento**; un codice nazionalità che non è un codice ICAO (`id_scan.ICAO_NATIONALITIES`) viene lasciato vuoto con l'avviso `nationality_unknown`. Eval 375/376, i18n:check e build ok.
+- Non coperto: una nazionalità sbagliata ma valida (es. `DEU` letto `DEN`); un numero sbagliato resta affidato alla conferma dell'ospite. Non verificata la mappatura Alloggiati (luogo di nascita/rilascio, cittadinanza) su carte estere né la regola dei paesi DE e AT con campi del pack.
+
 ## Aperto, solo se Dario lo chiede
 
 1. **Nazionalità del compagno.** Il server mette sempre il predefinito del pack (`Italian`): per un compagno straniero sarebbe sbagliata. Va fatta arrivare nel payload degli occupanti insieme alle carte estere.
-2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
+2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Fatta la prova di lettura su MIDV-500 (sopra). Da fare: rieseguire catturando anche i campi del pack (regola DE/AT, cittadinanza); campioni FR, BE, NL, LU da PRADO (licenza da verificare); il fronte per paese. Eventuale controllo con due letture concordi sulla riga 2.
 3. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
