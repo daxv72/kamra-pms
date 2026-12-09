@@ -14286,7 +14286,9 @@ def t_guest_form_mrz_fields():
 			         "date_of_birth": "1974-08-12", "gender": "Female", "nationality": "UTO"},
 			"document": {"id_type": "Passport", "id_number": "L898902C3", "expiry_date": "2012-04-15",
 			             "issuing_state": "UTO", "nationality": "UTO"},
-			"pack": {"gender": "Female", "nationality": "UTO"}}, out
+			"pack": {"gender": "Female", "nationality": "UTO"},
+			# the test pack has no labels, no residence hook and no text hook: nothing to show or warn
+			"pack_labels": {}, "address": {}, "warnings": []}, out
 		# the run-together form some readers send, and an ID card
 		assert pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("\n", ""))["document"] == out["document"]
 		card = pub.precheckin_mrz_fields(token, _MRZ_TD1)
