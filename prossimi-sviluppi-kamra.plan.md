@@ -92,11 +92,12 @@ Lettura a scatto (retro, fronte), revisione, consenso, firma e invio dal telefon
 - Nessun `Guest ID Document` e nessuna foto salvata, come da decisione.
 - La prenotazione resta `Submitted`: per rifare la prova va riportata a `Not Started`.
 
+La scadenza del documento (`id_expiry_date`) non viene salvata e va bene così: il tracciato record Alloggiati non la prevede (verificato da Dario sulla documentazione). `precheckin_submit` non ha il parametro e non serve aggiungerlo.
+
 Non provato dal vivo: la copia nei campi del compagno (`it_nome`, `it_cognome`, `it_data_nascita`). La prova era solo sul titolare; il compagno è coperto dai test della suite.
 
 ## Aperto, solo se Dario lo chiede
 
-0. **Scadenza del documento (`id_expiry_date`).** Il Guest ha il campo, il lettore la restituisce nella revisione (`expiry_date`), ma `precheckin_submit` non ha un parametro per scriverla: resta vuota. Dario verifica nella documentazione Alloggiati se serve. Se serve, aggiungere il parametro a `precheckin_submit` e mandarlo da `PublicCheckin.tsx`, oppure lasciare com'è.
 1. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
 2. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 3. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
