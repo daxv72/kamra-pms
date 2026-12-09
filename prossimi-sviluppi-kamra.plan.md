@@ -84,6 +84,7 @@ Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in
 
 - Suite `pms_italia`: 317 test ok (prima del commit sulle traduzioni, che cambia solo testi e SPA).
 - Eval harness: 369/370. Fallisce solo `channel manager`: valuta di sistema EUR contro un webhook in INR, limite del test locale. In CI è verde.
+- `npm run i18n:check` passa dal 9 dicembre (`71e71d82e`): prima falliva su 31 voci con il segnaposto `{product}`.
 - `npm run build` ok dopo le traduzioni e dopo lo scanner a scatto. Suite ed eval non rieseguite dopo i commit solo-frontend del pomeriggio.
 - Prova a mano il 9 dicembre sulla prenotazione fittizia `RES-2026-00148`, dal Mac, con la foto della CIE caricata da file: esito ok (Dario). Poi prova dal telefono Android (OnePlus CPH2415) via cavo: `adb reverse tcp:8000 tcp:8000` e `http://localhost:8000/kamra/checkin/<token>` in Chrome (localhost è un contesto sicuro, niente certificato). La fotocamera ha funzionato; la lettura è risultata lenta e senza segno di attività, da cui lo scanner a scatto. L'ultima versione a scatto (retro e fronte uguali) è stata pubblicata senza una conferma esplicita della prova completa: in una prima prova l'invio finale non era stato fatto. Poi rifatto: vedi sotto.
 
