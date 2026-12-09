@@ -94,16 +94,25 @@ Lettura a scatto (retro, fronte), revisione, consenso, firma e invio dal telefon
 
 La scadenza del documento (`id_expiry_date`) non viene salvata e va bene così: il tracciato record Alloggiati non la prevede (verificato da Dario sulla documentazione). `precheckin_submit` non ha il parametro e non serve aggiungerlo.
 
-Non provato dal vivo: la copia nei campi del compagno (`it_nome`, `it_cognome`, `it_data_nascita`). La prova era solo sul titolare; il compagno è coperto dai test della suite.
+### Prova con il compagno (9 dicembre 2026, 15:58)
+
+Prenotazione di prova `RES-2026-00149` (Hotel Elba Demo, DBL 101, 10-12 dicembre, 2 adulti, titolare `G-00219`), creata con `kamra.api.create_booking`. Titolare e compagno compilati dal telefono con la CIE, poi firma e invio. Esito: `Submitted`, consenso 1, un occupante.
+
+- La copia `from_core` funziona dal vivo: nell'occupante `it_cognome`, `it_nome` e `it_data_nascita` sono arrivati dal documento letto (non solo dai test).
+- Occupante: documento IDENT, `it_cittadinanza` 100000100, `it_luogo_nascita` dal codice fiscale, `it_luogo_rilascio` dal fronte, `from_precheckin` 1.
+- Il profilo del titolare è stato riscritto con i dati della CIE (previsto: i dati del titolare vengono dal documento).
+- Differenza da valutare, non bloccante: la nazionalità dell'occupante è salvata come `Italian` (menu del core, in inglese), quella del titolare come `ITALIA` (etichetta Alloggiati). Il codice `it_cittadinanza` è giusto, quindi il tracciato non cambia.
+- Anche `RES-2026-00149` resta `Submitted`: per rifare la prova va riportata a `Not Started`.
 
 ## Aperto, solo se Dario lo chiede
 
-1. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
-2. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
-3. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
-4. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
-5. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
-6. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso.
+1. **Nazionalità dell'occupante.** `Italian` sul compagno contro `ITALIA` sul titolare (vedi sopra); valutare se allinearla, non cambia il tracciato Alloggiati.
+2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
+3. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
+4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
+5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
+6. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
+7. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso.
 
 ## Regole per riprendere
 
