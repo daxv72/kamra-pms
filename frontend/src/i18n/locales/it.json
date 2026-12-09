@@ -7079,5 +7079,6 @@
   "Take the photo": "Scatta la foto",
   "The front photo was not read. Fill in the place of birth and the issuing place on the form.": "Il fronte non è stato letto. Compila a mano il luogo di nascita e il luogo di rilascio.",
   "Use these details": "Usa questi dati",
-  "Your phone reads the machine-readable lines of your passport or ID card. The picture stays on your phone: only the text of those lines is sent to the hotel.": "Il telefono legge le righe a lettura ottica del passaporto o della carta d'identità. L'immagine resta sul telefono: alla struttura viene inviato solo il testo di quelle righe."
+  "Your phone reads the machine-readable lines of your passport or ID card. The picture stays on your phone: only the text of those lines is sent to the hotel.": "Il telefono legge le righe a lettura ottica del passaporto o della carta d'identità. L'immagine resta sul telefono: alla struttura viene inviato solo il testo di quelle righe.",
+  "It reads by itself: keep the document still, there is nothing to press.": "Si legge da solo: tieni fermo il documento, non c'è niente da premere."
 }

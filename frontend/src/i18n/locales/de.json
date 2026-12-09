@@ -7370,5 +7370,6 @@
   "The front reader did not start. Fill in the issuing place on the form.": "Der Leser für die Vorderseite hat nicht gestartet. Bitte den Ausstellungsort im Formular selbst eintragen.",
   "The front has no readable issuing-place label. Fill it in on the form.": "Auf der Vorderseite war der Ausstellungsort nicht zu erkennen. Bitte im Formular selbst eintragen.",
   "The issuing place was read but matches no comune. Fill it in on the form.": "Der Ausstellungsort wurde gelesen, passt aber zu keiner Gemeinde. Bitte im Formular selbst eintragen.",
-  "The issuing place was not read. Fill it in on the form.": "Der Ausstellungsort wurde nicht gelesen. Bitte im Formular selbst eintragen."
+  "The issuing place was not read. Fill it in on the form.": "Der Ausstellungsort wurde nicht gelesen. Bitte im Formular selbst eintragen.",
+  "It reads by itself: keep the document still, there is nothing to press.": "Das Lesen geht von selbst: Dokument ruhig halten, Sie müssen nichts drücken."
 }

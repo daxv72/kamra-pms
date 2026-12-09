@@ -463,6 +463,11 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
               }} />
           </div>
         )}
+        {phase === "camera" && shot !== "front" && (
+          <p className="mb-2 text-sm text-zinc-600">
+            {t("It reads by itself: keep the document still, there is nothing to press.")}
+          </p>
+        )}
         {phase === "camera" && (
           <div className="flex flex-wrap gap-2">
             {shot === "front" && (
