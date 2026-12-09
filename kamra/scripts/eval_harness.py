@@ -14492,6 +14492,22 @@ def t_guest_form_mrz_unexpected_scrubs():
 		del t_guest_form_mrz_unexpected_scrubs._expect
 
 
+@check("country pack: a pack's own spellings of its nationality are not foreign")
+def t_home_nationality_aliases():
+	from kamra import localization
+
+	pack = _guest_form_pack([])
+	pack.DEFAULT_NATIONALITY = "Italian"
+	pack.HOME_COUNTRY_ISO3 = "ITA"
+	pack.HOME_NATIONALITY_ALIASES = ("Italia",)
+	home = [n for n in ("Italian", "ITA", "ITALIA", " italia ", "") if localization.is_foreign_national(pack, n)]
+	assert home == [], home
+	assert localization.is_foreign_national(pack, "German")
+	# a pack that declares no alias keeps the rule it had
+	del pack.HOME_NATIONALITY_ALIASES
+	assert localization.is_foreign_national(pack, "ITALIA")
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -14574,7 +14590,8 @@ def execute():
 		           t_guest_form_submit_confirmed_only, t_guest_form_submit_unexpected_scrubs_form,
 		           t_guest_form_submit_survives_unexpected, t_guest_id_upload_survives_unexpected,
 		           t_guest_form_mrz_fields, t_guest_form_mrz_refusals, t_guest_form_mrz_pack_hook,
-		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs):
+		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs,
+		           t_home_nationality_aliases):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

@@ -559,12 +559,15 @@ def is_foreign_national(pack, nationality: str | None) -> bool:
 	("Indian" or a passport's "IND" in India). Blank is not foreign: the
 	desk has not said. A pack with no home nationality (the generic pack,
 	or a property whose country is empty) cannot tell locals from
-	foreigners, so nobody is treated as foreign."""
+	foreigners, so nobody is treated as foreign. A pack may list other
+	spellings of its own nationality in HOME_NATIONALITY_ALIASES (the
+	country's name where the guest page shows it instead of the adjective)."""
 	nat = (nationality or "").strip().casefold()
 	if not nat:
 		return False
 	home = {(getattr(pack, "DEFAULT_NATIONALITY", "") or "").strip().casefold(),
-	        (home_country_iso3(pack) or "").strip().casefold()} - {""}
+	        (home_country_iso3(pack) or "").strip().casefold(),
+	        *(a.strip().casefold() for a in getattr(pack, "HOME_NATIONALITY_ALIASES", ()) or ())} - {""}
 	if not home:
 		return False
 	return nat not in home
