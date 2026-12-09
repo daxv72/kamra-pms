@@ -313,7 +313,10 @@ def occupant_fields(pack) -> list[dict]:
 	on Guest); "stay" asks once per stay (stored on Reservation); False keeps
 	it on the occupant row only. A Link field's options is the target doctype
 	and search a dotted path to fn(txt, context, limit) -> [{value, label}];
-	context lists the fieldnames whose current values the screen sends along."""
+	context lists the fieldnames whose current values the screen sends along.
+	"from_core": "first_name" marks a register field that repeats a core Guest
+	field: when the guest reads a document on the pre-check-in page, the reviewed
+	value is copied into it too (first_name, last_name, date_of_birth)."""
 	return [dict(f) for f in getattr(pack, "OCCUPANT_FIELDS", None) or []]
 
 

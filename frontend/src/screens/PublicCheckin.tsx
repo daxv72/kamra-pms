@@ -319,7 +319,7 @@ export default function PublicCheckin() {
     const valueFor = (f: OccupantField) => {
       if (v.pack[f.fieldname]) return v.pack[f.fieldname]
       if (f.fieldtype === "Link") return ""
-      const x = (plain[f.fieldname] ?? "").trim()
+      const x = (plain[f.from_core ?? f.fieldname] ?? "").trim()
       if (x && f.fieldtype === "Select" && Array.isArray(f.options) && !f.options.includes(x)) return ""
       return x
     }

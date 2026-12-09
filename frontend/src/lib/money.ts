@@ -28,6 +28,9 @@ export interface OccupantField {
   search?: string | boolean
   /** Link: fieldnames whose current values are sent along with each search */
   context?: string[]
+  /** a register field that repeats a core Guest field (first_name, last_name,
+   *  date_of_birth): the guest page copies the reviewed document value into it */
+  from_core?: string
 }
 
 /** A holder field with where it is stored. */
