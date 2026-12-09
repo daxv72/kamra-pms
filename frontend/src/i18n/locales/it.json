@@ -7037,7 +7037,6 @@
   "Details read: check and correct them": "Dati letti: controllali e correggili",
   "Document": "Documento",
   "Expiry date": "Data di scadenza",
-  "Hold the document so its machine-readable lines (the rows with <<<) sit inside the frame, and keep it still.": "Inquadra il documento in modo che le righe a lettura ottica (quelle con <<<) stiano nel riquadro, e tienilo fermo.",
   "I checked name and surname on the document": "Ho controllato nome e cognome sul documento",
   "ID card (back)": "Carta d'identità (retro)",
   "Loading the document reader…": "Carico il lettore del documento…",
@@ -7068,7 +7067,6 @@
   "Reading the place of birth…": "Leggo il luogo di nascita…",
   "Reading the tax code…": "Leggo il codice fiscale…",
   "The place of birth does not match the tax code. Check both.": "Il luogo di nascita non coincide con il codice fiscale. Controlla.",
-  "Photo {n} of {total}: the back of the ID card. Frame the lines with <<< and the tax code.": "Foto {n} di {total}: il retro della carta. Inquadra le righe con <<< e il codice fiscale.",
   "Photo {n} of {total}: the front of the ID card. Frame the issuing place and the place of birth.": "Foto {n} di {total}: il fronte della carta. Inquadra il luogo di rilascio e il luogo di nascita.",
   "Photo {n} of {total}: the front of the ID card. Frame the issuing place.": "Foto {n} di {total}: il fronte della carta. Inquadra solo il luogo di rilascio.",
   "Reading the issuing place…": "Leggo il luogo di rilascio…",
@@ -7080,5 +7078,6 @@
   "The front photo was not read. Fill in the place of birth and the issuing place on the form.": "Il fronte non è stato letto. Compila a mano il luogo di nascita e il luogo di rilascio.",
   "Use these details": "Usa questi dati",
   "Your phone reads the machine-readable lines of your passport or ID card. The picture stays on your phone: only the text of those lines is sent to the hotel.": "Il telefono legge le righe a lettura ottica del passaporto o della carta d'identità. L'immagine resta sul telefono: alla struttura viene inviato solo il testo di quelle righe.",
-  "It reads by itself: keep the document still, there is nothing to press.": "Si legge da solo: tieni fermo il documento, non c'è niente da premere."
+  "Photo {n} of {total}: the back of the ID card, whole, inside the green frame.": "Foto {n} di {total}: il retro della carta, intero, nel riquadro verde.",
+  "Hold the whole document inside the green frame, then press the button.": "Inquadra tutto il documento nel riquadro verde, poi premi il pulsante."
 }

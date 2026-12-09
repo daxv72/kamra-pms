@@ -7333,12 +7333,10 @@
   "The camera is not available on this page. Upload a photo of the document instead.": "La cámara no está disponible en esta página. Sube mejor una foto del documento.",
   "The camera could not be opened (permission refused or no camera). Upload a photo of the document instead.": "No se pudo abrir la cámara (permiso denegado o no hay cámara). Sube mejor una foto del documento.",
   "Hold the front of the card inside the frame, and keep it still.": "Coloca el anverso de la tarjeta dentro del marco y mantenla quieta.",
-  "Hold the document so its machine-readable lines (the rows with <<<) sit inside the frame, and keep it still.": "Coloca el documento con las líneas que llevan <<< dentro del marco y mantenlo quieto.",
   "The image is blurry: hold the phone still and let it focus.": "La imagen sale borrosa: mantén quieto el móvil y deja que enfoque.",
   "Looking for the machine-readable lines… (frame {n})": "Buscando las líneas con <<<… (imagen {n})",
   "Reading the photo…": "Leyendo la foto…",
   "Reading the photo… (try {n} of {total})": "Leyendo la foto… (intento {n} de {total})",
-  "Photo {n} of {total}: the back of the ID card. Frame the lines with <<< and the tax code.": "Foto {n} de {total}: el reverso de la tarjeta de identidad. Encuadra las líneas con <<< y el código fiscal.",
   "Photo {n} of {total}: the front of the ID card. Frame the issuing place.": "Foto {n} de {total}: el anverso de la tarjeta de identidad. Encuadra el lugar de expedición.",
   "Photo {n} of {total}: the front of the ID card. Frame the issuing place and the place of birth.": "Foto {n} de {total}: el anverso de la tarjeta de identidad. Encuadra el lugar de expedición y el lugar de nacimiento.",
   "One photo: the passport page with the photo and the lines of <<<.": "Una foto: la página del pasaporte con la fotografía y las líneas con <<<.",
@@ -7363,5 +7361,6 @@
   "I checked name and surname on the document": "He comprobado el nombre y los apellidos con el documento",
   "Use these details": "Usar estos datos",
   "Read again": "Leer de nuevo",
-  "It reads by itself: keep the document still, there is nothing to press.": "Se lee solo: mantén quieto el documento, no hay que pulsar nada."
+  "Photo {n} of {total}: the back of the ID card, whole, inside the green frame.": "Foto {n} de {total}: el reverso de la tarjeta de identidad, entero, en el marco verde.",
+  "Hold the whole document inside the green frame, then press the button.": "Pon todo el documento dentro del marco verde y pulsa el botón."
 }

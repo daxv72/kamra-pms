@@ -21,8 +21,6 @@ import { readCodiceFiscale, readFrontText, readResidence } from "../lib/mrz/cie"
 import { MrzReader, sharpness, toGray, type MrzResult, type Roi } from "../lib/mrz/engine"
 import { guestIdType, type MrzReviewed, type MrzServerFields } from "../lib/mrz/types"
 
-/** the live camera gives up after this, with advice */
-const CAMERA_LIMIT_MS = 45000
 /** a still photo is tried at several rotations and sizes; slow phones need longer */
 const PHOTO_LIMIT_MS = 90000
 /** photo attempts: 4 rotations x 3 widths (engine.readPhoto defaults) */
@@ -274,44 +272,14 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
     video.srcObject = stream
     try {
       await video.play()
-      if (shotRef.current === "front") {
-        say(t("Hold the front of the card inside the frame, and keep it still."))
-        while (current()) {
-          guideRect(video)
-          await sleep(200)
-        }
-        return
-      }
-      const reader = await getReader()
-      if (!current()) return
-      if (!reader) { stopCamera(); setPhase("start"); return }
-      reader.resetVotes()
-      say(t("Hold the document so its machine-readable lines (the rows with <<<) sit inside the frame, and keep it still."))
-      const t0 = performance.now()
-      let frames = 0
-      while (current() && performance.now() - t0 < CAMERA_LIMIT_MS) {
-        const roi = guideRect(video)
-        if (!roi) { await sleep(120); continue }
-        const res = await reader.readFrame(video, roi, {
-          deadlineMs: Math.max(0, CAMERA_LIMIT_MS - (performance.now() - t0)),
-          cancelled: () => !current(),
-        })
-        frames++
-        if (!current()) return
-        if (res.status === "valid") {
-          await harvest(video)
-          if (!current()) return
-          stopCamera()
-          await acceptMrz(res)
-          return
-        }
-        if (res.status === "blurry") say(t("The image is blurry: hold the phone still and let it focus."), "warn")
-        else say(t("Looking for the machine-readable lines… (frame {n})", { n: frames }))
-        await sleep(120)
-      }
-      if (current()) {
-        stopCamera()
-        unreadable()
+      // the guest frames the document and presses the button: the still is read afterwards, so nobody
+      // has to hold still while the OCR runs
+      say(shotRef.current === "front"
+        ? t("Hold the front of the card inside the frame, and keep it still.")
+        : t("Hold the whole document inside the green frame, then press the button."))
+      while (current()) {
+        guideRect(video)
+        await sleep(200)
       }
     } catch {
       if (!current()) return
@@ -327,8 +295,8 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
   }
 
   /** the front has no MRZ: refuse a blurry frame, read its lines, then drop the picture */
-  async function acceptFront(source: HTMLImageElement | HTMLVideoElement, roi: Roi | null = null) {
-    if (sharpness(toGray(source, 1280, 0, roi)) < MIN_SHARP) {
+  async function acceptFront(source: HTMLImageElement) {
+    if (sharpness(toGray(source, 1280)) < MIN_SHARP) {
       unreadable()
       return
     }
@@ -340,19 +308,18 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
     await send(pending)
   }
 
-  async function takeFront() {
+  /** any shot: freeze the frame, switch the camera off and read it like an uploaded photo */
+  async function takeStill() {
     const video = videoRef.current
     if (!video?.videoWidth) return
-    // measure and read before stopCamera clears the frame
-    const roi = guideRect(video)
-    const sharpEnough = sharpness(toGray(video, 1280, 0, roi)) >= MIN_SHARP
-    if (!sharpEnough) { stopCamera(); unreadable(); return }
-    await harvest(video)
+    const still = document.createElement("canvas")
+    still.width = video.videoWidth
+    still.height = video.videoHeight
+    still.getContext("2d")!.drawImage(video, 0, 0)
     stopCamera()
-    const pending = pendingRef.current
-    if (!pending || !alive.current) { setPhase("start"); return }
-    setFrontSeen(true)
-    await send(pending)
+    const blob = await new Promise<Blob | null>((ok) => still.toBlob(ok, "image/jpeg", 0.92))
+    if (!blob || !alive.current) { unreadable(); return }
+    await readFile(new File([blob], "still.jpg", { type: "image/jpeg" }))
   }
 
   async function readFile(file: File) {
@@ -394,7 +361,7 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
   const busy = phase === "camera" || phase === "photo" || phase === "sending"
   const packEntries = Object.entries(values?.pack ?? {})
   const shotPrompt = shot === "back"
-    ? t("Photo {n} of {total}: the back of the ID card. Frame the lines with <<< and the tax code.",
+    ? t("Photo {n} of {total}: the back of the ID card, whole, inside the green frame.",
       { n: shotIndex + 1, total: shots.length })
     : shot === "front"
       ? (cfRef.current
@@ -463,18 +430,11 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
               }} />
           </div>
         )}
-        {phase === "camera" && shot !== "front" && (
-          <p className="mb-2 text-sm text-zinc-600">
-            {t("It reads by itself: keep the document still, there is nothing to press.")}
-          </p>
-        )}
         {phase === "camera" && (
           <div className="flex flex-wrap gap-2">
-            {shot === "front" && (
-              <Button type="button" className="px-3 py-2" onClick={() => void takeFront()}>
-                <Camera className="size-4" aria-hidden />{t("Take the photo")}
-              </Button>
-            )}
+            <Button type="button" className="px-3 py-2" onClick={() => void takeStill()}>
+              <Camera className="size-4" aria-hidden />{t("Take the photo")}
+            </Button>
             <Button type="button" variant="outline" className="px-3 py-2" onClick={cancelCamera}>
               {t("Stop the camera")}
             </Button>
