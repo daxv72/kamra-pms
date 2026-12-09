@@ -1,0 +1,102 @@
+---
+name: Prossimi sviluppi Kamra
+overview: >
+  Verifica su disco il 9 dicembre 2026 (Europe/Rome). Il fork è già su Kamra 2.8.6:
+  origin/runtime/main e origin/chore/upstream-2.8.6 sono ora 210f52fc1 (erano 86470cd56).
+  Aggiornato il 9 dicembre sera: compagni Alloggiati, etichette, traduzioni e prova CIE chiusi.
+  pms-italia feat/precheckin-mrz è 41f495b. Il lettore CIE non è più un diff non committato: è nel
+  commit 7a0130e5a (Kamra) e nel 6968440 (pms-italia). Si riparte da quei checkout.
+  Non si rifà l'update 2.8.6 e non si tocca il workspace GitButler.
+todos:
+  - id: partire-dai-checkout-giusti
+    content: "Lavorare solo su ~/GIT/kamra-upstream-286 (branch chore/upstream-2.8.6, HEAD 210f52fc1, uguale a origin/runtime/main e origin/chore/upstream-2.8.6) e su ~/GIT/pms-italia (branch feat/precheckin-mrz, HEAD 41f495b, uguale a origin). Il sito kamra.test usa questi due alberi via symlink in ~/GIT/frappe-bench/apps. Non aprire il workspace GitButler ~/GIT/kamra-pms come base di sviluppo."
+    status: pending
+  - id: non-rifare-286
+    content: "Non rifare il passaggio 2.8.2 → 2.8.6, non ricostruire la SPA, non rigenerare i docs API, non ripetere il lease-push di runtime/main. Quei passi sono già su origin negli antenati di 210f52fc1 (86470cd56, 4 dicembre 2026)."
+    status: pending
+  - id: non-toccare-gitbutler-ne-upstream-pubblico
+    content: "Non lanciare but pull sul checkout GitButler ~/GIT/kamra-pms (resta sullo stack 2.8.2; il pull conflictua su index.html). Non pushare il branch locale runtime/main di quel checkout: è fermo a 18ef7ac1d, mentre origin/runtime/main è 210f52fc1. Non pushare verso Kamra-PMS/kamra-pms (remote upstream con push disabilitato). Non committare ~/GIT/pms-italia/spikes/ (foto e laboratorio MRZ, untracked di proposito)."
+    status: pending
+  - id: compagni-anagrafica-alloggiati
+    content: "FATTO (9 dic 2026). Chiave generica from_core nello spec del campo (core resta neutro); pack Italia la usa per it_cognome, it_nome, it_data_nascita. Kamra 7f398a838, pms-italia 41f495b. Dopo la scansione di un compagno, copiare nome, cognome e data di nascita già rivisti dall'ospite nei campi Alloggiati it_nome, it_cognome e it_data_nascita. Oggi applyRead in frontend/src/screens/PublicCheckin.tsx (worktree kamra-upstream-286) riempie full_name, gender, documento e i valori che il server mette in pack; i tre campi del registro non ricevono il nome e la data letti sul documento. Unico writer resta precheckin_submit. Stesso comportamento sul titolare se quei campi del registro sono vuoti dopo la revisione."
+    status: completed
+  - id: etichette-revisione
+    content: "FATTO (9 dic 2026). Controllato: la revisione già mostrava le etichette, nessun codice da scrivere. Sulla pagina ospite controllare che la revisione mostri l'etichetta Alloggiati (ITALIA, comune con provincia, tipo documento) e non il codice nudo (es. 100000100). field_label è già in pms_italia/pack.py dal commit 6968440. Se la pagina è già a posto, chiudere il punto senza altro codice."
+    status: completed
+  - id: traduzioni
+    content: "FATTO (9 dic 2026). Pagina ospite tradotta in de, es, fr (164 stringhe nuove, tono colloquiale), Kamra 210f52fc1. csv pms_italia già coerenti. Resta aperto il francese dell'interfaccia staff e le 303 chiavi mancanti in it.json. Ricontrollare le traduzioni che Dario ha segnato come da rivedere. Il francese dell'interfaccia staff è ancora inglese. Già tradotti i campi del registro e i cinque tipi documento in pms_italia/translations/{en,de,es,fr}.csv. Selettore ospite solo it, en, de, es, fr."
+    status: completed
+  - id: prova-cie-sul-sito
+    content: "FATTO (9 dic 2026). Provata dal Mac con la foto della CIE, esito ok (Dario). Riprovare sul sito locale la prenotazione fittizia RES-2026-00148 (Hotel Elba Demo), link http://127.0.0.1:8000/kamra/checkin/aeb3c251f056cb40d0628c179f8be8c3. CIE italiana: prima il retro (codice fiscale Code 39 e residenza), poi il fronte (COMUNE DI). La foto non deve uscire dal telefono. Health: http://127.0.0.1:8000/kamra/health. Avvio: cd ~/GIT/frappe-bench && PATH=\"/opt/homebrew/bin:$HOME/.venvs/bench/bin:$PATH\" bench serve --port 8000 (non bench start). Non cancellare la prenotazione finché la prova non è finita. Dopo un build della SPA, ricarica forzata."
+    status: completed
+  - id: suite-pms-italia
+    content: "FATTO (9 dic 2026). Rieseguita prima del commit sulle traduzioni: 317 ok. Eval harness 369/370 (solo channel manager, limite noto locale). Dopo le modifiche ai campi dei compagni o alle traduzioni, rieseguire la suite pms_italia sul sito kamra.test. Il 4 dicembre era 317 test ok. Il 9 dicembre i file in pms_italia/tests contano ancora 317 def test_; la suite non è stata rieseguita in questa verifica. payments resta sul branch develop (86fefa9)."
+    status: completed
+  - id: carte-estere-dopo
+    content: "Non bloccare la CIE italiana per le carte estere. Germania, Svizzera, Austria, Francia, Paesi Bassi, Lussemburgo e Belgio hanno già la regola sul MRZ (luogo di nascita = luogo di rilascio = Stato emittente). Il fronte per paese aspetta campioni pubblici: MIDV-500 non è su questa macchina."
+    status: pending
+  - id: upstream-solo-dopo
+    content: "Solo a ciclo Italia chiuso, decidere se portare il fork oltre 2.8.6. upstream main è taggato v2.8.8 (8 dicembre 2026, 09:39 Europe/Rome). upstream/develop ha il merge della PR #861 (9 dicembre 2026, 08:11 Europe/Rome) e sul file di develop __version__ è ancora 2.8.3. Non è il passo con cui si riprende."
+    status: pending
+isProject: false
+---
+
+# Prossimi sviluppi Kamra
+
+Stato al 9 dicembre 2026, sera (Europe/Rome). Il ciclo Italia del pre-check-in da smartphone è chiuso: lettore CIE, campi Alloggiati dei compagni, etichette di revisione e pagina ospite in cinque lingue sono su origin e provati sul sito locale. Restano solo scelte che spettano a Dario.
+
+## Dove siamo
+
+| Repo | Checkout | Branch | Tip su origin |
+| --- | --- | --- | --- |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `210f52fc1` |
+| pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `41f495b` |
+
+Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
+
+Commit del 9 dicembre sopra il vecchio tip `86470cd56`:
+
+| Commit | Cosa |
+| --- | --- |
+| `3bfb81247` | il controllo `guest form MRZ` dell'eval harness segue la risposta nuova (`pack_labels`, `address`, `warnings`) |
+| `7f398a838` | chiave generica `from_core` nel campo del registro: il core copia nome, cognome e data di nascita rivisti, senza conoscere l'Italia |
+| `210f52fc1` | pagina ospite in tedesco, spagnolo e francese (164 stringhe nuove, tono colloquiale) e SPA ricompilata |
+| `41f495b` (pms-italia) | `it_cognome`, `it_nome`, `it_data_nascita` dichiarano `from_core` |
+
+Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in Kamra, `6968440` in pms-italia).
+
+## Cosa fa oggi il pre-check-in
+
+- Sul telefono, per una CIE italiana, due foto in ordine. Il retro legge il codice fiscale (Code 39, carattere di controllo, omocodia) e la residenza. Il fronte legge «COMUNE DI». Un passaporto è una sola foto della pagina dati.
+- La foto non esce dal telefono: al server arriva solo il testo, e il server lo ricontrolla (`cie_text.py`, Belfiore → luogo).
+- `applyRead` copia i valori rivisti nel form. Per i campi del registro usa `from_core`: sul compagno si compilano da soli `it_nome`, `it_cognome` e `it_data_nascita`. `precheckin_submit` resta l'unico writer.
+- La revisione mostra le etichette Alloggiati (ITALIA, comune con provincia, tipo documento), non i codici.
+- Lingue della pagina ospite: it, en, de, es, fr.
+
+## Verifiche fatte
+
+- Suite `pms_italia`: 317 test ok (prima del commit sulle traduzioni, che cambia solo testi e SPA).
+- Eval harness: 369/370. Fallisce solo `channel manager`: valuta di sistema EUR contro un webhook in INR, limite del test locale. In CI è verde.
+- `npm run build` ok dopo le traduzioni.
+- Prova a mano il 9 dicembre sulla prenotazione fittizia `RES-2026-00148`, dal Mac, con la foto della CIE caricata da file: esito ok (Dario). La fotocamera del telefono non è stata provata: serve il certificato mkcert sul telefono e `kamra.test` che punta al Mac.
+
+## Aperto, solo se Dario lo chiede
+
+1. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
+2. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
+3. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
+4. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
+5. **Prova sul telefono** con fotocamera dal vivo, prima di un uso reale.
+6. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso.
+
+## Regole per riprendere
+
+- Lavorare solo su `kamra-upstream-286` e `pms-italia`. Non usare il workspace GitButler `~/GIT/kamra-pms` come base di sviluppo.
+- Nel checkout GitButler non lanciare `but pull` (conflitto su `index.html`) e non pushare il suo `runtime/main` locale: è fermo a `18ef7ac1d`, mentre origin è `210f52fc1`. Non pushare verso `Kamra-PMS/kamra-pms` (push disabilitato).
+- Non committare `pms-italia/spikes/`.
+- Per spingere Kamra: `git push origin HEAD:chore/upstream-2.8.6 HEAD:runtime/main` dal worktree, senza force.
+- `eval_harness.py`: non passarlo da ruff-format (riscrive tutto il file); modificarlo a mano.
+- Dopo ogni modifica al frontend, `npm run build` e commit della SPA in `kamra/public/frontend`.
+- Per provare in locale: MariaDB (3307) e nginx sono di FlyEnv. `kamra-start` avvia il bench; a fine prova fermare web, socketio e i due Redis (11000, 13000).
+
+Decisioni prese, da non riaprire: imposta di soggiorno di Kamra 2.8.6; cittadinanza da Alloggiati (`it_cittadinanza`), in pagina l'etichetta (ITALIA); `auto_check_in` e `auto_check_out` spenti; visto/OCI solo reception e fuori da Alloggiati; `permit_id` vuoto; tipi documento in menu solo `IDELE`, `IDENT`, `PASOR`, `PASDI`, `PATEN`; niente archivio della foto del documento.
