@@ -81,10 +81,22 @@ Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in
 - Suite `pms_italia`: 317 test ok (prima del commit sulle traduzioni, che cambia solo testi e SPA).
 - Eval harness: 369/370. Fallisce solo `channel manager`: valuta di sistema EUR contro un webhook in INR, limite del test locale. In CI è verde.
 - `npm run build` ok dopo le traduzioni e dopo lo scanner a scatto. Suite ed eval non rieseguite dopo i commit solo-frontend del pomeriggio.
-- Prova a mano il 9 dicembre sulla prenotazione fittizia `RES-2026-00148`, dal Mac, con la foto della CIE caricata da file: esito ok (Dario). Poi prova dal telefono Android (OnePlus CPH2415) via cavo: `adb reverse tcp:8000 tcp:8000` e `http://localhost:8000/kamra/checkin/<token>` in Chrome (localhost è un contesto sicuro, niente certificato). La fotocamera ha funzionato; la lettura è risultata lenta e senza segno di attività, da cui lo scanner a scatto. L'ultima versione a scatto (retro e fronte uguali) è stata pubblicata senza una conferma esplicita della prova completa: sul telefono l'invio finale (submit con firma) non è stato fatto, quindi `RES-2026-00148` è rimasta `Not Started` e il passaggio lettura → revisione → invio dal telefono resta da provare.
+- Prova a mano il 9 dicembre sulla prenotazione fittizia `RES-2026-00148`, dal Mac, con la foto della CIE caricata da file: esito ok (Dario). Poi prova dal telefono Android (OnePlus CPH2415) via cavo: `adb reverse tcp:8000 tcp:8000` e `http://localhost:8000/kamra/checkin/<token>` in Chrome (localhost è un contesto sicuro, niente certificato). La fotocamera ha funzionato; la lettura è risultata lenta e senza segno di attività, da cui lo scanner a scatto. L'ultima versione a scatto (retro e fronte uguali) è stata pubblicata senza una conferma esplicita della prova completa: in una prima prova l'invio finale non era stato fatto. Poi rifatto: vedi sotto.
+
+## Prova completa dal telefono (9 dicembre 2026, 15:33)
+
+Lettura a scatto (retro, fronte), revisione, consenso, firma e invio dal telefono Android sulla `RES-2026-00148`. Dario ha controllato i dati scritti: corretti.
+
+- Prenotazione: `precheckin_status` `Submitted`, consenso 1, firma salvata (10.554 caratteri), `precheckin_verified_by` vuoto. Nessun occupante.
+- Ospite `G-00213`: nome, cognome, data e sesso dal documento, nazionalità ITALIA, tipo documento «Carta d'identità» e numero, indirizzo e città dalla residenza (CAPOLIVERI (LI)), e i codici Alloggiati `it_tipo_documento` IDENT, `it_cittadinanza` 100000100, `it_luogo_nascita` 418079160 (Lamezia Terme, dal codice fiscale), `it_luogo_rilascio` 409049004 (Capoliveri, dal fronte).
+- Nessun `Guest ID Document` e nessuna foto salvata, come da decisione.
+- La prenotazione resta `Submitted`: per rifare la prova va riportata a `Not Started`.
+
+Non provato dal vivo: la copia nei campi del compagno (`it_nome`, `it_cognome`, `it_data_nascita`). La prova era solo sul titolare; il compagno è coperto dai test della suite.
 
 ## Aperto, solo se Dario lo chiede
 
+0. **Scadenza del documento (`id_expiry_date`).** Il Guest ha il campo, il lettore la restituisce nella revisione (`expiry_date`), ma `precheckin_submit` non ha un parametro per scriverla: resta vuota. Dario verifica nella documentazione Alloggiati se serve. Se serve, aggiungere il parametro a `precheckin_submit` e mandarlo da `PublicCheckin.tsx`, oppure lasciare com'è.
 1. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
 2. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 3. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
