@@ -36,7 +36,7 @@ todos:
     content: "Non bloccare la CIE italiana per le carte estere. Germania, Svizzera, Austria, Francia, Paesi Bassi, Lussemburgo e Belgio hanno già la regola sul MRZ (luogo di nascita = luogo di rilascio = Stato emittente). Il fronte per paese aspetta campioni pubblici: MIDV-500 non è su questa macchina."
     status: pending
   - id: upstream-solo-dopo
-    content: "Solo a ciclo Italia chiuso, decidere se portare il fork oltre 2.8.6. upstream main è taggato v2.8.8 (8 dicembre 2026, 09:39 Europe/Rome). upstream/develop ha il merge della PR #861 (9 dicembre 2026, 08:11 Europe/Rome) e sul file di develop __version__ è ancora 2.8.3. Non è il passo con cui si riprende."
+    content: "Solo a ciclo Italia chiuso, decidere se portare il fork oltre 2.8.6. upstream main è taggato v2.8.8 (8 dicembre 2026, 09:39 Europe/Rome). upstream/develop ha il merge della PR #861 (9 dicembre 2026, 08:11 Europe/Rome) e sul file di develop __version__ è ancora 2.8.3. Non è il passo con cui si riprende. Piano di update in piano-update-kamra-2.8.8.plan.md."
     status: pending
 isProject: false
 ---
@@ -116,7 +116,7 @@ Prenotazione di prova `RES-2026-00149` (Hotel Elba Demo, DBL 101, 10-12 dicembre
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
 6. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
-7. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso.
+7. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso. Il piano dettagliato (release notes 2.8.7 e 2.8.8, conflitti, passi, rollback) è in `piano-update-kamra-2.8.8.plan.md`.
 
 ## Regole per riprendere
 
