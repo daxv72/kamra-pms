@@ -72,7 +72,7 @@ const inputCls =
 function Field(props: { label: string; children: React.ReactNode }) {
   useUILanguage()
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="mb-1.5 block text-sm font-medium text-zinc-600">
         {translate(props.label)}
       </span>
@@ -526,6 +526,11 @@ export function BookingDialog(props: {
         over_capacity_charge: extraCharge || undefined,
         pets: form.pets || undefined,
         levy_exempt: form.levy_exempt ? 1 : undefined,
+        // the slot prices an Hourly / Block plan: without it the quote showed
+        // the plan's minimum hours while the booking was charged the slot
+        ...(dayUse && !badSlot
+          ? { check_in_time: slot.from, check_out_time: slot.to }
+          : {}),
         ...nightPricesParam,
       })
         .then((q) => {
@@ -557,6 +562,10 @@ export function BookingDialog(props: {
     form.pets,
     form.levy_exempt,
     checkOut,
+    // a new day-use slot re-quotes its hours
+    dayUse,
+    slot.from,
+    slot.to,
     // a typed price re-quotes: the totals, tax and advance follow it
     JSON.stringify(nightPricesArg),
   ])
@@ -934,7 +943,7 @@ export function BookingDialog(props: {
     if (!quote) return 0
     const addonsGross = Object.entries(addonQty).reduce((s, [n, q]) => {
       const x = options?.experiences.find((e) => e.name === n)
-      return x && q > 0 ? s + q * x.price * (1 + x.gst_rate / 100) : s
+      return x && q > 0 ? s + q * ((form.levy_exempt ? x.exempt_gross : x.levy_gross) ?? x.price * (1 + x.gst_rate / 100)) : s
     }, 0)
     // the OTA's sold price covers every room of the booking
     return (
@@ -1000,7 +1009,7 @@ export function BookingDialog(props: {
 
   const addonsGross = Object.entries(addonQty).reduce((s, [n, q]) => {
     const x = options?.experiences.find((e) => e.name === n)
-    return x && q > 0 ? s + q * x.price * (1 + x.gst_rate / 100) : s
+    return x && q > 0 ? s + q * ((form.levy_exempt ? x.exempt_gross : x.levy_gross) ?? x.price * (1 + x.gst_rate / 100)) : s
   }, 0)
 
   return (
@@ -1553,7 +1562,7 @@ export function BookingDialog(props: {
                   ))}
                 </div>}
 
-                <div className={"grid grid-cols-2 gap-3 " + (dayUse ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
+                <div className={"grid grid-cols-2 gap-3 " + (dayUse ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
                   <Field label={t("Check-in")}>
                     <input
                       type="date"
@@ -2005,7 +2014,7 @@ export function BookingDialog(props: {
                       min={1}
                       max={sleeps(rt, "adults")}
                       aria-label={translate("Room {v0} adults", { v0: String(i + 2) })}
-                      className="w-32 shrink-0"
+                      className="!w-32 shrink-0"
                       inputClassName={inputCls}
                       value={r.adults}
                       onChange={(n) =>
@@ -2289,7 +2298,7 @@ export function BookingDialog(props: {
                                     }
                                   >
                                     {x.experience_name} · {cur()}
-                                    {inr(x.price)}
+                                    {inr((form.levy_exempt ? x.exempt_gross : x.levy_gross) ?? x.price)}
                                   </button>
                                 )
                               })}
@@ -2573,6 +2582,15 @@ export function BookingDialog(props: {
                         <span className="tabular-nums">
                           −{cur()}
                           {inr(quote.long_stay.amount)}
+                        </span>
+                      </div>
+                    )}
+                    {quote.levy_on_extras && (
+                      <div className="flex justify-between text-zinc-600">
+                        <span>{quote.levy_label}</span>
+                        <span className="tabular-nums">
+                          {cur()}
+                          {inr((quote.room_levy ?? 0) + (quote.extras_levy ?? 0))}
                         </span>
                       </div>
                     )}

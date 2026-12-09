@@ -281,7 +281,8 @@ TOOLS: tuple[ToolSpec, ...] = (
 		"api.cancel_reservation",
 		"""Cancel a confirmed booking. The property's cancellation policy
 		applies automatically - free outside the window, else the configured
-		fee posts to the folio. Returns a cancellation number - always give
+		fee posts to the folio. A held or pending-payment booking (advance
+		never paid) is released at no fee. Returns a cancellation number - always give
 		it to the guest. Reasons: Guest request, Change of plans, Duplicate
 		booking, Payment failed, Weather / travel disruption, Booked
 		elsewhere, Other. Only waive the fee when a manager authorizes it;
@@ -2147,7 +2148,10 @@ TOOLS: tuple[ToolSpec, ...] = (
 	_t(
 		"pos_kitchen_queue",
 		"pos.kitchen_queue",
-		"KDS view: tickets waiting / cooking for the property (optional outlet).",
+		"KDS view of the property's kitchen tickets (optional outlet): open bills, "
+		"paid, room-charged and complimentary ones with dishes still to make, and "
+		"tickets made ready in the last 15 minutes. Each item's state is cooking, "
+		"held, cancelled or done; a ticket with every item done is finished.",
 		{"outlet": _p("string")},
 		property=True,
 		group="F&B",

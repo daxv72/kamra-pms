@@ -56,6 +56,7 @@ const Marketplace = lazy(() => import("./screens/Marketplace"))
 const Reports = lazy(() => import("./screens/Reports"))
 const ReportsHub = lazy(() => import("./screens/ReportsHub"))
 const InHouse = lazy(() => import("./screens/InHouse"))
+const AllProperties = lazy(() => import("./screens/AllProperties"))
 const RateCalendar = lazy(() => import("./screens/RateCalendar"))
 const RevenueReports = lazy(() => import("./screens/RevenueReports"))
 const OpsSLA = lazy(() => import("./screens/OpsSLA"))
@@ -189,16 +190,14 @@ export default function App() {
       >
       <Routes>
         {/* public booking engine - no login; stay state lives in the URL
-            (/book/2026-07-10/2026-07-12/2/0) so links are shareable and
+            (/book/2026-07-10/2026-07-12/2/0 or .../2/0/2) so links are shareable and
             crawlable */}
-        <Route path="book" element={<PublicBooking />} />
         <Route
-          path="book/:checkin/:checkout?/:adults?/:children?"
+          path="book/:checkin?/:checkout?/:adults?/:children?/:rooms?"
           element={<PublicBooking />}
         />
-        <Route path="stay/:slug" element={<PublicListing />} />
         <Route
-          path="stay/:slug/:checkin/:checkout?/:adults?/:children?"
+          path="stay/:slug/:checkin?/:checkout?/:adults?/:children?/:rooms?"
           element={<PublicListing />}
         />
         {/* pre-arrival self check-in, tokenized per reservation */}
@@ -374,6 +373,7 @@ export default function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="owner" element={<Owner />} />
           <Route path="crs" element={<CRS />} />
+          <Route path="all-properties" element={<AllProperties />} />
           <Route path="pos" element={<POS />} />
           <Route path="pos-dashboard" element={<PosDashboard />} />
           <Route path="kitchen" element={<Kitchen />} />

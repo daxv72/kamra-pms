@@ -494,6 +494,9 @@ export interface BookingOptions {
     category: string | null
     price: number
     gst_rate: number
+    /** what the guest pays for one, where extras carry the levy */
+    levy_gross?: number
+    exempt_gross?: number
   }[]
   property: {
     sell_message: string | null
@@ -528,6 +531,11 @@ export interface Quote {
   /** guests above the room's capacity, at the price agreed on the booking */
   over_capacity_total?: number
   pet_charge?: number
+  /** the levy on the room, and on the extras where they carry it */
+  room_levy?: number
+  extras_levy?: number
+  levy_on_extras?: boolean
+  levy_label?: string
   discount: number
   /** long-stay discount already taken off room_total */
   long_stay?: { rule: string; min_nights: number; percent: number; amount: number } | null
@@ -618,6 +626,9 @@ export interface QuoteParams {
   levy_exempt?: number
   /** nights the desk priced by hand; the rest are priced by Kamra */
   night_prices?: NightPrice[]
+  /** a day-use slot (HH:MM): an Hourly or Block plan prices these hours */
+  check_in_time?: string
+  check_out_time?: string
 }
 
 export const getQuote = (params: QuoteParams) =>

@@ -92,7 +92,8 @@ Endpoint: `kamra.api.cancellation_preview`.
 
 Cancel a confirmed booking. The property's cancellation policy
 applies automatically - free outside the window, else the configured
-fee posts to the folio. Returns a cancellation number - always give
+fee posts to the folio. A held or pending-payment booking (advance
+never paid) is released at no fee. Returns a cancellation number - always give
 it to the guest. Reasons: Guest request, Change of plans, Duplicate
 booking, Payment failed, Weather / travel disruption, Booked
 elsewhere, Other. Only waive the fee when a manager authorizes it;
@@ -574,7 +575,7 @@ balances - plus the group master when the stay is on a block.
 
 Endpoint: `kamra.api.reservation_folios`.
 
-### `record_payment(folio, mode, amount, reference, kind, currency, idempotency_key)`
+### `record_payment(folio, mode, amount, reference, kind, currency, idempotency_key, card_network, card_last4)`
 
 Record money received on a folio. mode: one of the
 property's payment modes, or Payment Link. kind: Payment
@@ -1189,7 +1190,7 @@ and reported. Prices come from the rate card.
 Endpoint: `kamra.api.create_group_booking`.
 Mutating - logged to the activity ledger.
 
-### `settle_group_bill(group_booking, mode, amount, to_city_ledger, reference)`
+### `settle_group_bill(group_booking, mode, amount, to_city_ledger, reference, card_network, card_last4)`
 
 Settle a group's bill (the main room's master folio): take a payment
 by mode (amount defaults to the whole balance) or, for a company group
@@ -1478,11 +1479,11 @@ Mutating - logged to the activity ledger.
 
 ### `pos_kitchen_queue(outlet)`
 
-KDS view: tickets waiting / cooking for the property (optional outlet).
+KDS view of the property's kitchen tickets (optional outlet): open bills, paid, room-charged and complimentary ones with dishes still to make, and tickets made ready in the last 15 minutes. Each item's state is cooking, held, cancelled or done; a ticket with every item done is finished.
 
 Endpoint: `kamra.pos.kitchen_queue`.
 
-### `pos_pay_order(order, mode)`
+### `pos_pay_order(order, mode, card_network, card_last4)`
 
 Settle a POS check. mode: a payment mode the property offers (Cash, Card, ...) or Room Charge.
 Confirm the total with staff before calling.
