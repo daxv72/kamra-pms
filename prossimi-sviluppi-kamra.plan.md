@@ -36,8 +36,8 @@ todos:
     content: "Non bloccare la CIE italiana per le carte estere. Germania, Svizzera, Austria, Francia, Paesi Bassi, Lussemburgo e Belgio hanno già la regola sul MRZ (luogo di nascita = luogo di rilascio = Stato emittente). Il fronte per paese aspetta campioni pubblici: MIDV-500 non è su questa macchina."
     status: pending
   - id: upstream-solo-dopo
-    content: "Solo a ciclo Italia chiuso, decidere se portare il fork oltre 2.8.6. upstream main è taggato v2.8.8 (8 dicembre 2026, 09:39 Europe/Rome). upstream/develop ha il merge della PR #861 (9 dicembre 2026, 08:11 Europe/Rome) e sul file di develop __version__ è ancora 2.8.3. Non è il passo con cui si riprende. Piano di update in piano-update-kamra-2.8.8.plan.md."
-    status: pending
+    content: "FATTO (9 dic 2026): fork su Kamra 2.8.8, merge 1e7352a2a su runtime/main e branch chore/upstream-2.8.8. Solo a ciclo Italia chiuso, decidere se portare il fork oltre 2.8.6. upstream main è taggato v2.8.8 (8 dicembre 2026, 09:39 Europe/Rome). upstream/develop ha il merge della PR #861 (9 dicembre 2026, 08:11 Europe/Rome) e sul file di develop __version__ è ancora 2.8.3. Non è il passo con cui si riprende. Piano di update in piano-update-kamra-2.8.8.plan.md."
+    status: completed
 isProject: false
 ---
 
@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `ed160d94d` è l'ultimo commit di codice; sopra ci sono solo commit di questo piano |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `ed160d94d` è l'ultimo commit di codice; sopra ci sono solo commit di questo piano |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `cc14945` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -116,14 +116,14 @@ Prenotazione di prova `RES-2026-00149` (Hotel Elba Demo, DBL 101, 10-12 dicembre
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
 6. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
-7. **Upstream.** `main` upstream è `v2.8.8` (8 dicembre 2026). Il fork resta su 2.8.6; riallinearlo è un lavoro a parte, a ciclo Italia chiuso. Il piano dettagliato (release notes 2.8.7 e 2.8.8, conflitti, passi, rollback) è in `piano-update-kamra-2.8.8.plan.md`.
+7. **Upstream.** Fatto il 9 dicembre 2026: il fork è su Kamra 2.8.8 (merge `1e7352a2a`). Resta da fare solo se serve un allineamento successivo; `upstream/develop` è oltre il tag e non si porta. Dettagli e esito in `piano-update-kamra-2.8.8.plan.md`.
 
 ## Regole per riprendere
 
 - Lavorare solo su `kamra-upstream-286` e `pms-italia`. Non usare il workspace GitButler `~/GIT/kamra-pms` come base di sviluppo.
 - Nel checkout GitButler non lanciare `but pull` (conflitto su `index.html`) e non pushare il suo `runtime/main` locale: è fermo a `18ef7ac1d`, mentre origin è `5f6908a56`. Non pushare verso `Kamra-PMS/kamra-pms` (push disabilitato).
 - Non committare `pms-italia/spikes/`.
-- Per spingere Kamra: `git push origin HEAD:chore/upstream-2.8.6 HEAD:runtime/main` dal worktree, senza force.
+- Per spingere Kamra: `git push origin HEAD:chore/upstream-2.8.8 HEAD:runtime/main` dal worktree, senza force.
 - `eval_harness.py`: non passarlo da ruff-format (riscrive tutto il file); modificarlo a mano.
 - Dopo ogni modifica al frontend, `npm run build` e commit della SPA in `kamra/public/frontend`.
 - Per provare in locale: MariaDB (3307) e nginx sono di FlyEnv. `kamra-start` avvia il bench; a fine prova fermare web, socketio e i due Redis (11000, 13000).

@@ -76,3 +76,14 @@ Il resto si fonde da solo (es. `App.tsx`, `money.ts`, `localization/__init__.py`
 ## Stima
 
 Sessione unica di 1-2 ore: merge e risoluzione circa 20 minuti, build e docs circa 10, migrazione e verifiche automatiche circa 20, prova a mano dal telefono circa 30.
+
+## Esito (9 dicembre 2026)
+
+Eseguito il 9 dicembre. Merge `1e7352a2a` su `runtime/main` e sul nuovo branch `chore/upstream-2.8.8`; backup di `runtime/main` precedente in `backup/runtime-main-2.8.6` (`07c652816`) e DB salvato in `sites/kamra.test/private/backups` (20261209_161628).
+
+- Conflitti: 6, risolti per unione. `languages.json` resta quello del fork con le 5 lingue della pagina ospite (il kannada non è offerto); `catalog.csv` rigenerato con `i18n:extract`; de/es uniti chiave per chiave (le chiavi che il fork aveva tolto restano tolte).
+- `bench migrate` ok. Eval 375/376 (solo `channel manager`), `pms_italia` 318 ok, `frontdesk_eval` 13/13, `marketplace_install_check` ok, test unitari ok salvo `test_banquet` (1 fallimento: si aspetta «Rupees», il sito locale è in EUR; test e codice non cambiati da upstream, non confermato sul codice vecchio).
+- Prova dal telefono con titolare e compagno su `RES-2026-00149`: dati scritti identici a prima del merge. Imposta di soggiorno: preventivo con 3 euro a persona a notte e 2 notti dà 12 euro, con 5 per cento della camera dà 12 euro; il preventivo senza imposta resta 264 euro. Prova fatta in una transazione annullata.
+- Da sistemare a parte: `npm run i18n:check` fallisce con 40 voci sui segnaposto `{product}` (ta 21, de 13, pt 3, ar/es/it/sw una ciascuna). Falliva già prima del merge sul nostro codice; la CI non lo esegue.
+- Nota: sulla struttura di prova `Hotel Elba Demo` `room_levy_taxable` è 1 (l'imposta entra nella base dell'IVA). Per l'imposta di soggiorno italiana è da verificare con chi tiene la contabilità.
+- Le prove dal vivo lasciano righe `Schedina Alloggiati` nel DB: cancellarle prima di lanciare la suite `pms_italia`.
