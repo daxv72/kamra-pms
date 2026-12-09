@@ -2,14 +2,14 @@
 name: Prossimi sviluppi Kamra
 overview: >
   Verifica su disco il 9 dicembre 2026 (Europe/Rome). Il fork è già su Kamra 2.8.6:
-  origin/runtime/main e origin/chore/upstream-2.8.6 hanno il codice di 5f6908a56 (era 86470cd56); sopra ci sono solo commit del piano.
+  origin/runtime/main e origin/chore/upstream-2.8.6 hanno il codice di ed160d94d (era 86470cd56); sopra ci sono solo commit del piano.
   Aggiornato il 9 dicembre a fine giornata: compagni Alloggiati, etichette, traduzioni, prova CIE dal Mac e dal telefono Android chiusi; scanner a scatto.
-  pms-italia feat/precheckin-mrz è 41f495b. Il lettore CIE non è più un diff non committato: è nel
+  pms-italia feat/precheckin-mrz è cc14945. Il lettore CIE non è più un diff non committato: è nel
   commit 7a0130e5a (Kamra) e nel 6968440 (pms-italia). Si riparte da quei checkout.
   Non si rifà l'update 2.8.6 e non si tocca il workspace GitButler.
 todos:
   - id: partire-dai-checkout-giusti
-    content: "Lavorare solo su ~/GIT/kamra-upstream-286 (branch chore/upstream-2.8.6, HEAD 210f52fc1, uguale a origin/runtime/main e origin/chore/upstream-2.8.6) e su ~/GIT/pms-italia (branch feat/precheckin-mrz, HEAD 41f495b, uguale a origin). Il sito kamra.test usa questi due alberi via symlink in ~/GIT/frappe-bench/apps. Non aprire il workspace GitButler ~/GIT/kamra-pms come base di sviluppo."
+    content: "Lavorare solo su ~/GIT/kamra-upstream-286 (branch chore/upstream-2.8.6, HEAD ultimo commit di codice ed160d94d (sopra solo commit del piano), uguale a origin/runtime/main e origin/chore/upstream-2.8.6) e su ~/GIT/pms-italia (branch feat/precheckin-mrz, HEAD cc14945, uguale a origin). Il sito kamra.test usa questi due alberi via symlink in ~/GIT/frappe-bench/apps. Non aprire il workspace GitButler ~/GIT/kamra-pms come base di sviluppo."
     status: pending
   - id: non-rifare-286
     content: "Non rifare il passaggio 2.8.2 → 2.8.6, non ricostruire la SPA, non rigenerare i docs API, non ripetere il lease-push di runtime/main. Quei passi sono già su origin negli antenati di 210f52fc1 (86470cd56, 4 dicembre 2026)."
@@ -49,8 +49,8 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `5f6908a56` è l'ultimo commit di codice; sopra ci sono solo commit di questo piano |
-| pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `41f495b` |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `ed160d94d` è l'ultimo commit di codice; sopra ci sono solo commit di questo piano |
+| pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `cc14945` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
 
@@ -63,7 +63,10 @@ Commit del 9 dicembre sopra il vecchio tip `86470cd56`:
 | `210f52fc1` | pagina ospite in tedesco, spagnolo e francese (164 stringhe nuove, tono colloquiale) e SPA ricompilata |
 | `b4ef32bcf` | riga sul retro «si legge da solo» (poi sostituita da `5f6908a56`) |
 | `5f6908a56` | scanner a scatto: fronte, retro e passaporto congelano il fotogramma al tasto «Take the photo», spengono la camera e leggono lo scatto come una foto caricata; frasi «tutto il documento nel riquadro verde» in it, de, es, fr; SPA ricompilata |
+| `ed160d94d` | `is_foreign_national` considera `HOME_NATIONALITY_ALIASES` del pack; eval check `t_home_nationality_aliases` |
 | `41f495b` (pms-italia) | `it_cognome`, `it_nome`, `it_data_nascita` dichiarano `from_core` |
+| `1db0794` (pms-italia) | `HOME_NATIONALITY_ALIASES = ("Italia",)` e test: ITALIA non è straniera |
+| `cc14945` (pms-italia) | manuale Alloggiati Web con le pagine delle tabelle ruotate |
 
 Prima di questi, già su origin: il merge 2.8.6 e il lettore CIE (`7a0130e5a` in Kamra, `6968440` in pms-italia).
 
