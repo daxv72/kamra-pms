@@ -14461,6 +14461,11 @@ def t_guest_form_mrz_fields():
 		pack.HOME_COUNTRY_ISO3, pack.DEFAULT_NATIONALITY = "UTO", "Utopian"
 		home = pub.precheckin_mrz_fields(token, _MRZ_TD3)
 		assert home["core"]["nationality"] == "Utopian" and home["document"]["nationality"] == "UTO", home
+		# no check digit covers the nationality: a code that is no country is left blank, with a warning
+		odd = pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("C36UTO", "C36UTQ"))
+		assert odd["core"]["nationality"] == "" and odd["document"]["nationality"] == "", odd
+		assert "nationality_unknown" in odd["warnings"] and "nationality" not in odd["pack"], odd
+		assert pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("C36UTO", "C36D<<"))["core"]["nationality"] == "D"
 	assert snap() == before, (snap(), before)
 	# R18: a stored value of the booking never comes back
 	blob = json.dumps(out) + json.dumps(card)

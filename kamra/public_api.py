@@ -1051,6 +1051,10 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 	parts = id_scan.parse_mrz_parts(mrz_text)  # throws a generic message on a bad check digit
 	if not parts:
 		frappe.throw(_("This does not look like the machine-readable lines of an ID."))
+	# the nationality has no check digit: a code that is no country (D read as O) is left blank
+	bad_nationality = bool(parts["nationality"]) and not id_scan.known_nationality(parts["nationality"])
+	if bad_nationality:
+		parts["nationality"] = ""
 	pack = pack_for(res.property)
 	shown = {f["fieldname"]: f for f in [*guest_form_fields(pack, "Stay Occupant"),
 	                                     *guest_form_holder_fields(pack)]}
@@ -1072,6 +1076,8 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 	front_text = front_text if isinstance(front_text, str) and len(front_text) <= 2000 else ""
 	address_text = address_text if isinstance(address_text, str) and len(address_text) <= 800 else ""
 	text_fields, warnings = document_text_to_fields(pack, parts, cf, front_text)
+	if bad_nationality:
+		warnings = [*warnings, "nationality_unknown"]
 	for name, value in text_fields.items():
 		field = shown.get(name)
 		if not field:

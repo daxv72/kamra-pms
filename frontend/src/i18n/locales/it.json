@@ -7037,7 +7037,7 @@
   "Details read: check and correct them": "Dati letti: controllali e correggili",
   "Document": "Documento",
   "Expiry date": "Data di scadenza",
-  "I checked name and surname on the document": "Ho controllato nome e cognome sul documento",
+  "I checked name, surname and ID number on the document": "Ho controllato nome, cognome e numero del documento sul documento",
   "ID card (back)": "Carta d'identità (retro)",
   "Loading the document reader…": "Carico il lettore del documento…",
   "Looking for the machine-readable lines… (frame {n})": "Cerco le righe a lettura ottica… (fotogramma {n})",

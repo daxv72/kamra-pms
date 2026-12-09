@@ -88,7 +88,7 @@
   "Choose…": "Choisir…",
   "Expiry date": "Date d'expiration",
   "Also filled in from the document": "Également rempli à partir du document",
-  "I checked name and surname on the document": "J'ai vérifié le prénom et le nom sur le document",
+  "I checked name, surname and ID number on the document": "J'ai vérifié le prénom, le nom et le numéro sur le document",
   "Use these details": "Utiliser ces informations",
   "Read again": "Lire à nouveau",
   "Photo {n} of {total}: the back of the ID card, whole, inside the green frame.": "Photo {n} sur {total} : le verso de la carte d'identité, en entier, dans le cadre vert.",

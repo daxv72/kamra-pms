@@ -539,7 +539,7 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
             <label className="flex items-start gap-2 text-sm text-zinc-700">
               <input type="checkbox" className="mt-1" name="names_checked" checked={checked}
                 onChange={(e) => setChecked(e.target.checked)} />
-              {t("I checked name and surname on the document")}
+              {t("I checked name, surname and ID number on the document")}
             </label>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" className="px-3 py-2" disabled={!checked}>{t("Use these details")}</Button>
