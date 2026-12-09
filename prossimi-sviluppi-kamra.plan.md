@@ -2,7 +2,7 @@
 name: Prossimi sviluppi Kamra
 overview: >
   Verifica su disco il 9 dicembre 2026 (Europe/Rome). Il fork è già su Kamra 2.8.6:
-  origin/runtime/main e origin/chore/upstream-2.8.6 sono ora 210f52fc1 (erano 86470cd56).
+  origin/runtime/main e origin/chore/upstream-2.8.6 hanno il codice di 210f52fc1 (era 86470cd56); sopra ci sono solo commit del piano.
   Aggiornato il 9 dicembre sera: compagni Alloggiati, etichette, traduzioni e prova CIE chiusi.
   pms-italia feat/precheckin-mrz è 41f495b. Il lettore CIE non è più un diff non committato: è nel
   commit 7a0130e5a (Kamra) e nel 6968440 (pms-italia). Si riparte da quei checkout.
@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, sera (Europe/Rome). Il ciclo Italia del pre-check-in d
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `210f52fc1` |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.6`, uguale a `runtime/main` | `210f52fc1` è l'ultimo commit di codice; sopra c'è solo questo piano (`041536db4`, poi i suoi aggiornamenti) |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `41f495b` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
