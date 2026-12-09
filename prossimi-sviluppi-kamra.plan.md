@@ -101,12 +101,13 @@ Prenotazione di prova `RES-2026-00149` (Hotel Elba Demo, DBL 101, 10-12 dicembre
 - La copia `from_core` funziona dal vivo: nell'occupante `it_cognome`, `it_nome` e `it_data_nascita` sono arrivati dal documento letto (non solo dai test).
 - Occupante: documento IDENT, `it_cittadinanza` 100000100, `it_luogo_nascita` dal codice fiscale, `it_luogo_rilascio` dal fronte, `from_precheckin` 1.
 - Il profilo del titolare è stato riscritto con i dati della CIE (previsto: i dati del titolare vengono dal documento).
-- Differenza da valutare, non bloccante: la nazionalità dell'occupante è salvata come `Italian` (menu del core, in inglese), quella del titolare come `ITALIA` (etichetta Alloggiati). Il codice `it_cittadinanza` è giusto, quindi il tracciato non cambia.
+- Nazionalità: l'occupante è `Italian` (predefinito del pack), il titolare `ITALIA` (etichetta Alloggiati). Il titolare risultava «straniero» (`is_foreign_national` non conosceva `ITALIA`, quindi il desk mostrava i campi visto). Sistemato: `HOME_NATIONALITY_ALIASES` nel pack Italia (pms-italia `1db0794`) e nel core (Kamra `ed160d94d`), con test ed eval check. Il compagno non ha il problema.
+- Le prove dal vivo lasciano righe `Schedina Alloggiati` nel DB di sviluppo e fanno fallire 4 test di `pms_italia` (`test_ui`, `test_jobs`) che assumono la tabella vuota. Cancellate il 9 dicembre; dopo altre prove dal vivo, cancellarle prima di lanciare la suite. Suite 318 ok, eval 370/371.
 - Anche `RES-2026-00149` resta `Submitted`: per rifare la prova va riportata a `Not Started`.
 
 ## Aperto, solo se Dario lo chiede
 
-1. **Nazionalità dell'occupante.** `Italian` sul compagno contro `ITALIA` sul titolare (vedi sopra); valutare se allinearla, non cambia il tracciato Alloggiati.
+1. **Nazionalità del compagno.** Il server mette sempre il predefinito del pack (`Italian`): per un compagno straniero sarebbe sbagliata. Va fatta arrivare nel payload degli occupanti insieme alle carte estere.
 2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Il fronte per paese aspetta campioni pubblici (MIDV-500 non è su questa macchina).
 3. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
