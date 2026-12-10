@@ -14704,6 +14704,64 @@ def t_assistant_status_perm():
 			assert assistant.assistant_status(P)["key_hint"] == "\u2022\u2022\u2022\u20221234"
 
 
+@check("guest voucher check: one answer for every unusable code, none of the reasons leak, and it is rate limited")
+def t_check_voucher_one_answer():
+	from unittest import mock
+
+	from kamra import public_api as pub
+
+	def refuse(reason):
+		def fn(*a, **k):
+			frappe.throw(reason)
+		return fn
+
+	cmd, ip = "kamra.public_api.check_voucher", "10.254.0.41"
+	ip_key = frappe.cache.make_key(f"rl:{cmd}:{ip}") + b":3600"
+	reasons = ("Voucher 'X' does not exist.", "Voucher X is no longer active.",
+	           "Voucher X expired on 2020-01-01.", "Voucher X has been fully redeemed.",
+	           "Voucher X needs a stay of at least 3 nights.")
+	with _guest_request(cmd, {"property": P, "code": "X"}, ip):
+		try:
+			frappe.cache.delete(ip_key)
+			answers = []
+			for why in reasons:
+				frappe.local.message_log = []
+				with mock.patch("kamra.pricing.validate_voucher", refuse(why)):
+					answers.append(pub.check_voucher(P, "X", 1))
+				assert not frappe.local.message_log, (why, frappe.local.message_log)
+			assert all(a == {"ok": False, "message": pub.VOUCHER_NOT_VALID} for a in answers), answers
+			assert pub.check_voucher(P, "X", "not a number")["message"] == pub.VOUCHER_NOT_VALID
+			assert pub.check_voucher(P, "  ")["message"] == "Enter a code."
+			frappe.cache.setex(ip_key, 3600, 60)  # the 61st call from one address
+			_refused(pub.check_voucher, P, "X", 1, exc=frappe.RateLimitExceededError)
+		finally:
+			frappe.cache.delete(ip_key)
+
+
+@check("pre-check-in info: rate limited per address (1200/h) and per link (120/h)")
+def t_precheckin_info_rate_limits():
+	from kamra import public_api as pub
+
+	_gname, _res_doc, token = _mrz_stay("Eval InfoRate", "+91 70035 10036", "2037-02-17", "2037-02-19")
+	cmd, ip = "kamra.public_api.precheckin_info", "10.254.0.42"
+	ip_key = frappe.cache.make_key(f"rl:{cmd}:{ip}") + b":3600"
+	tok_key = frappe.cache.make_key(f"rl:{cmd}:{token}") + b":3600"
+	call = lambda: pub.precheckin_info(token)  # noqa: E731
+	with _guest_request(cmd, {"token": token}, ip):
+		try:
+			frappe.cache.delete(ip_key, tok_key)
+			assert call()["stay"]["reservation"] == _res_doc.name
+			frappe.cache.setex(tok_key, 3600, 120)  # the 121st call on one link
+			_refused(call, exc=frappe.RateLimitExceededError)
+			frappe.cache.setex(tok_key, 3600, 1)
+			frappe.cache.setex(ip_key, 3600, 1200)  # the 1201st call from one address
+			_refused(call, exc=frappe.RateLimitExceededError)
+			frappe.cache.setex(ip_key, 3600, 1)
+			assert call()["stay"]["reservation"] == _res_doc.name
+		finally:
+			frappe.cache.delete(ip_key, tok_key)
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -14787,6 +14845,7 @@ def execute():
 		           t_guest_form_mrz_fields, t_guest_form_mrz_refusals, t_guest_form_mrz_pack_hook,
 		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs,
 		           t_home_nationality_aliases, t_assistant_status_perm,
+		           t_check_voucher_one_answer, t_precheckin_info_rate_limits,
 		           t_multi_room_booking, t_company_room_levy):
 			fn()
 	finally:

@@ -695,6 +695,10 @@ def _confirmed_res_by_token(token: str):
 
 
 @frappe.whitelist(allow_guest=True)
+# same caps as precheckin_search_field: per link, so a hotel's shared Wi-Fi does not
+# share one allowance, and a wider per-IP cap that bounds token guessing
+@rate_limit(limit=1200, seconds=3600)
+@rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
 def precheckin_info(token: str, lang: str | None = None):
 	"""Stay summary for the pre-arrival check-in page.
 
@@ -2015,18 +2019,29 @@ def access_info(token: str):
 	return guest_access_info(token)
 
 
+# one answer for every code that cannot be used (unknown, off, expired, used up, too few
+# nights): telling them apart would let anyone list the property's codes and their dates
+VOUCHER_NOT_VALID = "This code is not valid for this stay."
+
+
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=60, seconds=3600)
 def check_voucher(property: str, code: str, nights: int = 1):
-	"""Live promo-code feedback on the booking page. Never throws - returns
-	{ok, message, discount_type, value} so the guest sees a friendly note."""
+	"""Live promo-code feedback on the booking page. Never throws on a bad code -
+	returns {ok, message, discount_type, value}. A code that cannot be used always
+	gets the same message, whatever the reason."""
 	from kamra.pricing import validate_voucher
 	code = (code or "").strip()
 	if not code:
 		return {"ok": False, "message": "Enter a code."}
+	logged = len(frappe.local.message_log or [])
 	try:
 		v = validate_voucher(property, code, int(nights or 1))
-	except Exception as e:
-		return {"ok": False, "message": str(e)}
+	except (frappe.ValidationError, ValueError, TypeError):
+		# frappe.throw also queues the specific reason for the response: drop it
+		if frappe.local.message_log:
+			del frappe.local.message_log[logged:]
+		return {"ok": False, "message": VOUCHER_NOT_VALID}
 	from kamra.localization import money_text
 	label = (f"{v.value:g}% off" if v.discount_type == "Percent"
 	         else f"{money_text(property, round(v.value))} off")
