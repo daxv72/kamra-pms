@@ -14677,6 +14677,33 @@ def t_home_nationality_aliases():
 	assert localization.is_foreign_national(pack, "ITALIA")
 
 
+@check("assistant status: needs the help permission; the key's tail goes only to whoever may configure it")
+def t_assistant_status_perm():
+	from unittest import mock
+
+	from kamra import assistant
+	from kamra.authz import act_as
+
+	class _S:
+		enabled, model, base_url, redact_guest_contact_details = 1, "m", "", 1
+
+		def get_password(self, *a, **k):
+			return "sk-secret-1234"
+
+	with mock.patch.object(assistant, "_settings", lambda prop: _S()):
+		with act_as("Guest"):
+			try:
+				assistant.assistant_status(P)
+				raise AssertionError("a guest read the assistant status")
+			except frappe.PermissionError:
+				pass
+		with _as_user(FD):
+			out = assistant.assistant_status(P)
+			assert out["enabled"] and out["key_hint"] is None, out
+		with _as_user("Administrator"):
+			assert assistant.assistant_status(P)["key_hint"] == "\u2022\u2022\u2022\u20221234"
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -14759,7 +14786,7 @@ def execute():
 		           t_guest_form_submit_survives_unexpected, t_guest_id_upload_survives_unexpected,
 		           t_guest_form_mrz_fields, t_guest_form_mrz_refusals, t_guest_form_mrz_pack_hook,
 		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs,
-		           t_home_nationality_aliases,
+		           t_home_nationality_aliases, t_assistant_status_perm,
 		           t_multi_room_booking, t_company_room_levy):
 			fn()
 	finally:

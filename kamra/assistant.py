@@ -792,13 +792,18 @@ def _system_prompt(property: str, settings, lang: str | None = None) -> str:
 
 
 @frappe.whitelist()
+@require_perm("Copilot Conversation", "ask_help")
 def assistant_status(property: str):
 	from kamra.authz import assert_property_access
 	assert_property_access(property)
 	s = _settings(property)
 	key = s.get_password("api_key", raise_exception=False) if s else None
-	# Never return the key - only a masked tail so admins can confirm one is set.
-	key_hint = ("••••" + key[-4:]) if key and len(key) >= 4 else None
+	# Never return the key - only a masked tail so admins can confirm one is set,
+	# and only to whoever may configure the assistant (the help panel and the
+	# copilot read just "enabled"; ask_help is held by housekeeping too).
+	key_hint = ("••••" + key[-4:]) if (
+		key and len(key) >= 4 and frappe.has_permission(
+			"Copilot Conversation", "configure", ignore_share_permissions=True)) else None
 	base = (s.base_url if s else None) or "https://api.openai.com/v1"
 	return {
 		"enabled": bool(s and s.enabled and key),
