@@ -129,7 +129,7 @@ Scansione AST dei 686 endpoint `@frappe.whitelist()` di `kamra/` (esclusi tests,
 - **`precheckin_info`** (`e98a4f724`): stessi limiti degli altri `precheckin_*`, 1200/h per IP e 120/h per link. Il token (24 caratteri esadecimali alla creazione, 32 dopo un cambio ospite) non è indovinabile.
 - Eval harness: `t_assistant_status_perm`, `t_check_voucher_one_answer`, `t_precheckin_info_rate_limits`; 378/379 (solo `channel manager`).
 
-Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in `CLAUDE.md` (`@require_roles` sotto `@frappe.whitelist()`), non sono falle; le letture ospite senza `rate_limit` (`catalog_index`, `site_info`, `showcase`, `access_info`) non scrivono nulla; i webhook ospite verificano un segreto ma non ho controllato che il confronto sia in tempo costante. Redis 7.2 nel PATH non legge l'RDB scritto da Redis 8: per la coda (11000) usare `/opt/homebrew/Cellar/redis/8.12.2/bin/redis-server`.
+Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in `CLAUDE.md` (`@require_roles` sotto `@frappe.whitelist()`), non sono falle; le letture ospite senza `rate_limit` (`catalog_index`, `site_info`, `showcase`, `access_info`) non scrivono nulla; i webhook ospite verificano un segreto ma non ho controllato che il confronto sia in tempo costante.
 
 ## Aperto, solo se Dario lo chiede
 
