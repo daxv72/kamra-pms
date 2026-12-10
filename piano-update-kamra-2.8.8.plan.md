@@ -88,3 +88,4 @@ Eseguito il 9 dicembre. Merge `1e7352a2a` su `runtime/main` e sul nuovo branch `
 - Nota: sulla struttura di prova `Hotel Elba Demo` `room_levy_taxable` è 1 (l'imposta entra nella base dell'IVA). Per l'imposta di soggiorno italiana è da verificare con chi tiene la contabilità.
 - Le prove dal vivo lasciano righe `Schedina Alloggiati` nel DB: cancellarle prima di lanciare la suite `pms_italia`.
 - Dopo l'update (9 dicembre): il commit `c4aa5b826` aggiunge la conferma del numero documento e il controllo della nazionalità ICAO (prova MIDV-500, vedi `prossimi-sviluppi-kamra.plan.md`). Eval 375/376 con la nuova verifica inclusa.
+- 10 dicembre: revisione degli endpoint pubblici e dei permessi (`5cfaedc91`, `e98a4f724`); dettagli in `prossimi-sviluppi-kamra.plan.md`. Eval 378/379, sempre solo `channel manager`.

@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `c4aa5b826` (ultimo commit di codice: conferma del numero documento e nazionalità non valida); sopra possono esserci commit dei piani |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `e98a4f724` (ultimo commit di codice: controlli di sicurezza su assistant_status, check_voucher e precheckin_info); sopra possono esserci commit dei piani |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `45605f2` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -119,6 +119,17 @@ Senza carte estere in mano, prova offline con il dataset MIDV-500 (CC BY-SA 2.5)
 - **2 letture sbagliate accettate su 7.** `17 KA`: numero `C81X0006N` invece di `C01X0006H` (due errori che si compensano nelle cifre di controllo: «cifre valide» non vuol dire «lettura sicura»). `15 CS`: nazionalità `O` invece di `D` (nessuna cifra di controllo la copre).
 - Mitigazioni fatte (`c4aa5b826`): la casella di conferma copre ora nome, cognome **e numero del documento**; un codice nazionalità che non è un codice ICAO (`id_scan.ICAO_NATIONALITIES`) viene lasciato vuoto con l'avviso `nationality_unknown`. Eval 375/376, i18n:check e build ok.
 - Non coperto: una nazionalità sbagliata ma valida (es. `DEU` letto `DEN`); un numero sbagliato resta affidato alla conferma dell'ospite. Non verificata la mappatura Alloggiati (luogo di nascita/rilascio, cittadinanza) su carte estere né la regola dei paesi DE e AT con campi del pack.
+
+## Revisione degli endpoint pubblici e dei permessi (10 dicembre 2026)
+
+Scansione AST dei 686 endpoint `@frappe.whitelist()` di `kamra/` (esclusi tests, scripts, patches): 658 per utenti loggati, 28 con `allow_guest`. Dei loggati, 549 usano `require_perm`, 87 `require_roles`, 14 `require_it_admin`; 9 non hanno nessun `require_*`, e 8 di questi sono comunque protetti nel corpo (`frappe.only_for` su `setup_property`, `import_bookings`, `setup_complete`, `initialize_system_settings_and_user`, `send_payment_request`) o servono solo dati propri o pubblici (`my_properties`, `my_apps`, `localization_countries`). Fatto con un parser, non eseguendo il codice: un controllo dentro una funzione di appoggio non si vede.
+
+- **`assistant_status`** (`5cfaedc91`): ora `require_perm("Copilot Conversation", "ask_help")` (lo usano il pannello Help e il Copilot); gli ultimi 4 caratteri della chiave API escono solo con `configure`. Prima li leggeva ogni utente con accesso alla struttura, anche il Housekeeping.
+- **`check_voucher`** (`e98a4f724`): un solo messaggio per ogni codice non utilizzabile (`VOUCHER_NOT_VALID`), niente più date né motivi, `message_log` svuotato (`frappe.throw` accoda la ragione nella risposta), `except` ristretto, 60/h per IP. Il messaggio non è tradotto.
+- **`precheckin_info`** (`e98a4f724`): stessi limiti degli altri `precheckin_*`, 1200/h per IP e 120/h per link. Il token (24 caratteri esadecimali alla creazione, 32 dopo un cambio ospite) non è indovinabile.
+- Eval harness: `t_assistant_status_perm`, `t_check_voucher_one_answer`, `t_precheckin_info_rate_limits`; 378/379 (solo `channel manager`).
+
+Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in `CLAUDE.md` (`@require_roles` sotto `@frappe.whitelist()`), non sono falle; le letture ospite senza `rate_limit` (`catalog_index`, `site_info`, `showcase`, `access_info`) non scrivono nulla; i webhook ospite verificano un segreto ma non ho controllato che il confronto sia in tempo costante. Redis 7.2 nel PATH non legge l'RDB scritto da Redis 8: per la coda (11000) usare `/opt/homebrew/Cellar/redis/8.12.2/bin/redis-server`.
 
 ## Aperto, solo se Dario lo chiede
 
