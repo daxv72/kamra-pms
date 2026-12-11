@@ -14466,6 +14466,13 @@ def t_guest_form_mrz_fields():
 		assert odd["core"]["nationality"] == "" and odd["document"]["nationality"] == "", odd
 		assert "nationality_unknown" in odd["warnings"] and "nationality" not in odd["pack"], odd
 		assert pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("C36UTO", "C36D<<"))["core"]["nationality"] == "D"
+		# line 1's document type has no check digit: P< read as PD is not trusted, the pack never sees it
+		seen = []
+		pack.mrz_to_fields = lambda parts, res: seen.append(parts["document_code"]) or {}
+		for text in (_MRZ_TD3, _MRZ_TD3.replace("P<UTO", "PDUTO")):
+			got = pub.precheckin_mrz_fields(token, text)
+		assert seen == ["P", ""] and "document_type_uncertain" in got["warnings"], (seen, got["warnings"])
+		assert got["document"]["id_type"] == "Passport", got
 	assert snap() == before, (snap(), before)
 	# R18: a stored value of the booking never comes back
 	blob = json.dumps(out) + json.dumps(card)

@@ -1066,6 +1066,12 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 	bad_nationality = bool(parts["nationality"]) and not id_scan.known_nationality(parts["nationality"])
 	if bad_nationality:
 		parts["nationality"] = ""
+	# the document type on line 1 has no check digit: P< read as PD would file an ordinary passport
+	# as diplomatic. Only the plain "P" is trusted; any other passport code is left for the guest to pick
+	is_passport = parts["document_code"].startswith("P")
+	odd_type = is_passport and len(parts["document_code"]) > 1
+	if odd_type:
+		parts = {**parts, "document_code": ""}
 	pack = pack_for(res.property)
 	shown = {f["fieldname"]: f for f in [*guest_form_fields(pack, "Stay Occupant"),
 	                                     *guest_form_holder_fields(pack)]}
@@ -1089,6 +1095,8 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 	text_fields, warnings = document_text_to_fields(pack, parts, cf, front_text)
 	if bad_nationality:
 		warnings = [*warnings, "nationality_unknown"]
+	if odd_type:
+		warnings = [*warnings, "document_type_uncertain"]
 	for name, value in text_fields.items():
 		field = shown.get(name)
 		if not field:
@@ -1107,7 +1115,7 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 		         "date_of_birth": parts["birth_date"] or "",
 		         "gender": id_scan._SEX.get(parts["sex"], ""),
 		         "nationality": id_scan.nationality_for(pack, parts["nationality"]) if parts["nationality"] else ""},
-		"document": {"id_type": "Passport" if parts["document_code"].startswith("P") else "Other",
+		"document": {"id_type": "Passport" if is_passport else "Other",
 		             "id_number": parts["document_number"], "expiry_date": parts["expiry_date"] or "",
 		             "issuing_state": parts["issuing_state"], "nationality": parts["nationality"]},
 		"pack": extra,
