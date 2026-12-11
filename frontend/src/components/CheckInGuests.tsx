@@ -102,8 +102,8 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 
   const minor = (d: Draft) => d.age !== "" && Number(d.age) < loc.adult_age
   const noId = (d: Draft) => minor(d) && loc.minor_ids !== "all" &&
-    (!d.nationality.trim() ||
-      normalizeNationality(d.nationality).toLowerCase() === normalizeNationality(loc.default_nationality).toLowerCase())
+    (!d.nationality.trim() || loc.home_nationalities.some(
+      (h) => normalizeNationality(h).toLowerCase() === normalizeNationality(d.nationality).toLowerCase()))
 
   function set(i: number, patch: Partial<Draft>) {
     setRows((r) => r.map((d, j) => (j === i ? { ...d, ...patch } : d)))

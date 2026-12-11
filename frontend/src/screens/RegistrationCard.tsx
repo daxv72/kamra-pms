@@ -172,8 +172,8 @@ function OccupantsEditor(props: {
   /** A minor is recorded by name and age; ID only where the register needs it. */
   const noMinorId = (o: Occupant) =>
     o.age !== null && o.age < loc.adult_age && loc.minor_ids !== "all" &&
-    (!o.nationality ||
-      o.nationality.trim().toLowerCase() === loc.default_nationality.trim().toLowerCase())
+    (!o.nationality || loc.home_nationalities.some(
+      (h) => h.trim().toLowerCase() === o.nationality!.trim().toLowerCase()))
   const [rows, setRows] = useState<Occupant[]>(
     props.occupants.length ? props.occupants : [emptyOccupant()],
   )

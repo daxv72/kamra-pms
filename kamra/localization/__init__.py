@@ -184,6 +184,20 @@ def home_country_iso3(pack) -> str | None:
 	return getattr(pack, "HOME_COUNTRY_ISO3", None)
 
 
+def home_nationalities(pack) -> list[str]:
+	"""Every way a stored Nationality can say "local" for this pack: its adjective
+	(DEFAULT_NATIONALITY), the MRZ code and any alias. Empty for a pack with no home
+	nationality. The default is never written for anyone; this is only for telling
+	locals from foreigners."""
+	names = [getattr(pack, "DEFAULT_NATIONALITY", "") or "", home_country_iso3(pack) or "",
+	         *(getattr(pack, "HOME_NATIONALITY_ALIASES", ()) or ())]
+	out = []
+	for n in (x.strip() for x in names):
+		if n and n.casefold() not in {o.casefold() for o in out}:
+			out.append(n)
+	return out
+
+
 def default_nationality(pack) -> str:
 	return getattr(pack, "DEFAULT_NATIONALITY", "") or ""
 
@@ -510,6 +524,7 @@ def front_desk_vocabulary(pack) -> dict:
 		"instant_payment_modes": instant_payment_modes(pack),
 		"outlet_payment_modes": outlet_payment_modes(pack),
 		"default_nationality": getattr(pack, "DEFAULT_NATIONALITY", "") or "",
+		"home_nationalities": home_nationalities(pack),
 		"adult_age": adult_age(pack),
 		"minor_ids": minor_ids(pack),
 	}
@@ -565,9 +580,7 @@ def is_foreign_national(pack, nationality: str | None) -> bool:
 	nat = (nationality or "").strip().casefold()
 	if not nat:
 		return False
-	home = {(getattr(pack, "DEFAULT_NATIONALITY", "") or "").strip().casefold(),
-	        (home_country_iso3(pack) or "").strip().casefold(),
-	        *(a.strip().casefold() for a in getattr(pack, "HOME_NATIONALITY_ALIASES", ()) or ())} - {""}
+	home = {n.casefold() for n in home_nationalities(pack)}
 	if not home:
 		return False
 	return nat not in home
@@ -577,9 +590,9 @@ def minor_id_kept(pack, nationality: str | None) -> bool:
 	"""May ID details be recorded for a minor of this nationality?"""
 	if minor_ids(pack) == "all":
 		return True
-	home = (getattr(pack, "DEFAULT_NATIONALITY", "") or "").strip().casefold()
+	home = {n.casefold() for n in home_nationalities(pack)}
 	nat = (nationality or "").strip().casefold()
-	return bool(nat) and nat != home
+	return bool(nat) and nat not in home
 
 
 def registration_card_required(pack) -> bool:

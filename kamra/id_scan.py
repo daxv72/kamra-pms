@@ -200,11 +200,10 @@ def known_nationality(code: str) -> bool:
 
 
 def nationality_for(pack, code: str) -> str:
-	"""The Nationality value for a document's 3-letter nationality code."""
-	from kamra import localization as loc
-	# ponytail: home country by code, others keep the 3-letter code the
-	# desk can edit; add an ISO 3166 table if foreign walk-ins complain
-	return loc.default_nationality(pack) if code == loc.home_country_iso3(pack) else code
+	"""The Nationality value for a document's 3-letter nationality code: the code
+	itself, for every country alike. The pack's home names (DEFAULT_NATIONALITY,
+	HOME_NATIONALITY_ALIASES) are only how the desk recognises a local."""
+	return (code or "").strip().upper()
 
 
 @frappe.whitelist(methods=["POST"])

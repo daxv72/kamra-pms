@@ -553,10 +553,9 @@ def _till(property: str) -> dict:
 
 def _flow_payload(res, steps, ctx, guest) -> dict:
 	from kamra.localization import (
-		default_nationality,
 		front_desk_vocabulary,
 		holder_fields,
-		home_country_iso3,
+		home_nationalities,
 		is_foreign_national,
 		pack_for,
 	)
@@ -596,8 +595,7 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			                               guest.get("nationality") if guest else None),
 			# what counts as the home nationality, so the desk can show the
 			# visa fields as soon as a foreign nationality is typed
-			"home_nationality": [x for x in (default_nationality(pack_for(res.property)),
-			                                 home_country_iso3(pack_for(res.property))) if x],
+			"home_nationality": home_nationalities(pack_for(res.property)),
 			"visa_type": guest.get("visa_type") if guest else None,
 			# passport-grade PII: mask like id_number (last four only)
 			"visa_number": _mask(guest.get("visa_number")) if guest else None,

@@ -326,7 +326,6 @@ export function BookingDialog(props: {
       pay_mode: loc.payment_modes.includes(w.pay_mode)
         ? w.pay_mode
         : (loc.payment_modes[0] ?? "Cash"),
-      nationality: w.nationality || loc.default_nationality,
     }))
   }, [loc])
   // until the desk edits the amount, it tracks the live total

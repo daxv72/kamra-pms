@@ -57,6 +57,8 @@ interface Locale {
   /** What an outlet bill settles with: Cash, Card and the instant modes. */
   outlet_payment_modes: string[]
   default_nationality: string
+  /** every stored nationality that means "local" here: the adjective, the MRZ code, aliases */
+  home_nationalities: string[]
   /** Under this age an occupant is a minor: name and age only. */
   adult_age: number
   /** "foreign": a minor's ID is kept only for foreign nationals;
@@ -99,6 +101,7 @@ let cache: Locale = {
   outlet_payment_modes: [],
   id_type_hints: {},
   default_nationality: "",
+  home_nationalities: [],
   adult_age: 18,
   minor_ids: "foreign",
   occupant_fields: [],

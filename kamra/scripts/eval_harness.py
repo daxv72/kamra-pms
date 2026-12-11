@@ -14457,10 +14457,10 @@ def t_guest_form_mrz_fields():
 		assert pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("\n", ""))["document"] == out["document"]
 		card = pub.precheckin_mrz_fields(token, _MRZ_TD1)
 		assert card["document"]["id_type"] == "Other" and card["document"]["id_number"] == "D23145890", card
-		# the home country reads as the pack's nationality, like the desk scanner; the document keeps its code
+		# the home country reads as its code too, like any other: the pack's adjective is not written
 		pack.HOME_COUNTRY_ISO3, pack.DEFAULT_NATIONALITY = "UTO", "Utopian"
 		home = pub.precheckin_mrz_fields(token, _MRZ_TD3)
-		assert home["core"]["nationality"] == "Utopian" and home["document"]["nationality"] == "UTO", home
+		assert home["core"]["nationality"] == "UTO" and home["document"]["nationality"] == "UTO", home
 		# no check digit covers the nationality: a code that is no country is left blank, with a warning
 		odd = pub.precheckin_mrz_fields(token, _MRZ_TD3.replace("C36UTO", "C36UTQ"))
 		assert odd["core"]["nationality"] == "" and odd["document"]["nationality"] == "", odd
@@ -14672,6 +14672,10 @@ def t_home_nationality_aliases():
 	home = [n for n in ("Italian", "ITA", "ITALIA", " italia ", "") if localization.is_foreign_national(pack, n)]
 	assert home == [], home
 	assert localization.is_foreign_national(pack, "German")
+	# the same set decides a minor's ID (the document's own code counts as local too)
+	assert localization.home_nationalities(pack) == ["Italian", "ITA", "Italia"], localization.home_nationalities(pack)
+	assert [localization.minor_id_kept(pack, n) for n in ("ITA", "Italian", "ITALIA", "DEU", "", None)] == [
+		False, False, False, True, False, False]
 	# a pack that declares no alias keeps the rule it had
 	del pack.HOME_NATIONALITY_ALIASES
 	assert localization.is_foreign_national(pack, "ITALIA")

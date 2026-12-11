@@ -107,10 +107,12 @@ class IdScanTestCase(AuditTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			id_scan.read(PROP_A, "not an id at all")
 
-	def test_home_passport_gets_the_pack_nationality(self):
+	def test_home_passport_keeps_the_document_code(self):
+		# the document's own 3-letter code, for every country alike; the pack's
+		# adjective is only how the desk recognises a local
 		make_property(PROP_A, business_date=TODAY, country="Saudi Arabia")
 		out = id_scan.read(PROP_A, TD3.replace("UTO", "SAU"))
-		self.assertEqual(out["nationality"], "Saudi")
+		self.assertEqual(out["nationality"], "SAU")
 		self.assertEqual(id_scan.read(PROP_A, TD3)["nationality"], "UTO")
 
 	# one card per guest ------------------------------------------------------
