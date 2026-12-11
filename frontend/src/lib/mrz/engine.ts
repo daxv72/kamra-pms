@@ -117,6 +117,22 @@ export function candidateGroups(text: string): Group[] {
   return out
 }
 
+/** "<" in the document number's check position says the number runs on into the optional data (ICAO 9303: the
+ *  rest of the number, then its check digit). With a number and nothing but filler there, the line is garbled
+ *  (a shifted or half-read first line), and the parser would still call it valid: the server refuses it. */
+export function brokenLongNumber(lines: Lines): boolean {
+  const [a, b] = lines
+  let number: string, check: string, optional: string
+  if (lines.length === 3) [number, check, optional] = [a.slice(5, 14), a[14], a.slice(15, 30)]
+  else if (lines.length === 2 && b.length === 44) [number, check, optional] = [b.slice(0, 9), b[9], b.slice(28, 42)]
+  else if (lines.length === 2 && b.length === 36 && a.length === 36 && !a.startsWith("ID" + "FRA"))
+    [number, check, optional] = [b.slice(0, 9), b[9], b.slice(28, 35)]
+  else return false
+  if (check !== "<" || !number.replace(/</g, "")) return false
+  const end = optional.indexOf("<")
+  return end < 2
+}
+
 export function score(lines: Lines): Score | null {
   let r
   try {
@@ -124,11 +140,14 @@ export function score(lines: Lines): Score | null {
   } catch {
     return null
   }
-  const key = r.details.filter((d) => KEY.test(d.field ?? ""))
+  const broken = r.format !== "FRENCH_NATIONAL_ID" && brokenLongNumber(lines)
+  const key = r.details
+    .filter((d) => KEY.test(d.field ?? ""))
+    .map((d) => ({ field: String(d.field), valid: d.valid && !(broken && d.field === "documentNumberCheckDigit") }))
   const ok = key.filter((d) => d.valid).length
   return {
     format: r.format, ok, total: key.length, all: key.length > 0 && ok === key.length,
-    failed: key.filter((d) => !d.valid).map((d) => String(d.field)),
+    failed: key.filter((d) => !d.valid).map((d) => d.field),
   }
 }
 
