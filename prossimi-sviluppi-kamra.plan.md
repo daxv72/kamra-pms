@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `b0e8a486e` (ultimo commit di codice: tipo documento MRZ non fidato se diverso da `P`); sopra possono esserci commit dei piani |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `9236aa231` (ultimo commit di codice: carte straniere, numeri lunghi, vecchia carta francese, `PP`/`PM`, carte ritagliate); sopra possono esserci commit dei piani |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `45605f2` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -122,6 +122,17 @@ Senza carte estere in mano, prova offline con il dataset MIDV-500 (CC BY-SA 2.5)
 - Mitigazione (`b0e8a486e`): un codice passaporto diverso da `P` semplice non arriva al pack, il tipo resta da scegliere all'ospite e la risposta porta `document_type_uncertain`. Un passaporto diplomatico vero sceglie il tipo a mano. Check eval aggiunto al test dell'MRZ.
 - Non coperto: una nazionalità sbagliata ma valida (es. `DEU` letto `DEN`); un numero sbagliato resta affidato alla conferma dell'ospite. Non verificata la mappatura Alloggiati (luogo di nascita/rilascio, cittadinanza) su carte estere né la regola dei paesi DE e AT con campi del pack.
 
+## Prova sui fac-simile PRADO (11 dicembre 2026)
+
+PRADO blocca i client automatici (controllo anti-bot del Consiglio UE): le immagini le ha scaricate Dario a mano, in `scratchpad/prado/<paese>/{id-card,passport}/` (52 file da 600 px: AT, BE, CH, DE, FR, LU, NL; licenza non verificata, restano fuori dal repo). Passate dalla vera pagina ospite; nessuna verità di riferimento, risultati letti a mano.
+
+- **Passaporti: 20 su 20 letti**, cittadinanza e luoghi giusti ovunque. Il tipo documento mancava su 6: `PP` (AT, LU, NL) e `PM` (CH) sono passaporti ordinari che la regola di `b0e8a486e` scartava; il sesto (DE `341755`) era un vero errore (`P<` letto `PC`) e resta all'ospite.
+- **Carte: 1 su 32**, ma metà delle immagini sono fronti senza MRZ. Sui 16 retri due cause: (1) il lettore usa finestre alte il 24% della foto, e con la carta ritagliata ai bordi le tre righe ne occupano oltre il 27%; con un margine si leggevano tutti e 16. (2) Il server rifiutava due formati che il telefono leggeva: numero di documento oltre nove caratteri (carta belga, 12 cifre: la parte restante e la cifra di controllo stanno nel campo facoltativo) e la vecchia carta francese a 2×36 (non è TD2).
+- **Fatto (`9236aa231`):** `_long_number` e `_french_id` in `id_scan.py` (tutte le cifre di controllo, composita compresa; nel numero francese le lettere scambiate con cifre, `BS`→`85`); `PP`/`PM` letti come passaporto ordinario (`ORDINARY_PASSPORT_CODES`); nel lettore (`engine.ts`) un secondo tentativo con margine grigio (`withMargin`) solo dopo il primo fallito. Eval: `t_mrz_long_number_and_french_id`, controllo `PP`/`PM`; 381/382, `pms_italia` 318 ok.
+- **Esito sulle immagini originali, senza margine:** lette giuste fino ai campi del pack le carte di AT, CH, DE, FR (nuova e vecchia), LU, NL e le due belghe (12 cifre; `UTO` non è uno Stato, quindi nessuna cittadinanza). La vecchia carta francese non ha scadenza nell'MRZ: il campo resta da compilare.
+- **Non risolto:** CH `362383` letta `S1AU0AU00` invece di `S1A00A00` (cifra di controllo valida per caso: resta alla conferma del numero); NL `378598` ha la prima riga storpiata (`I<<NLD…`): il telefono la accetta, il server la rifiuta, nessun dato sbagliato ma da riscattare. Si potrebbe allineare l'intestazione anche per le TD1 come già per TD2/TD3.
+- **Limiti:** immagini nitide e già pulite, misurano la correttezza dei campi e non la lettura con un telefono vero. Il limite di 30 letture/ora per link (`precheckin_mrz_fields`) scatta presto nelle prove: azzerare le chiavi `rl:kamra.public_api.precheckin_mrz_fields:*` nel Redis di cache (13000) prima di rilanciare.
+
 ## Revisione degli endpoint pubblici e dei permessi (10 dicembre 2026)
 
 Scansione AST dei 686 endpoint `@frappe.whitelist()` di `kamra/` (esclusi tests, scripts, patches): 658 per utenti loggati, 28 con `allow_guest`. Dei loggati, 549 usano `require_perm`, 87 `require_roles`, 14 `require_it_admin`; 9 non hanno nessun `require_*`, e 8 di questi sono comunque protetti nel corpo (`frappe.only_for` su `setup_property`, `import_bookings`, `setup_complete`, `initialize_system_settings_and_user`, `send_payment_request`) o servono solo dati propri o pubblici (`my_properties`, `my_apps`, `localization_countries`). Fatto con un parser, non eseguendo il codice: un controllo dentro una funzione di appoggio non si vede.
@@ -143,7 +154,7 @@ Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in
 ## Aperto, solo se Dario lo chiede
 
 1. **Nazionalità.** Fatto l'11 dicembre (sopra). Resta da provare dal telefono il compagno con documento straniero, flusso completo.
-2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Fatta la prova di lettura su MIDV-500 (sopra). Rieseguita con i campi del pack (sopra). Da fare: campioni FR, BE, NL, LU da PRADO (licenza da verificare); il fronte per paese. Eventuale controllo con due letture concordi sulla riga 2.
+2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Fatta la prova di lettura su MIDV-500 (sopra). Rieseguita con i campi del pack e provata su PRADO per AT, BE, CH, DE, FR, LU, NL (sopra). Da fare: il fronte per paese; la prima riga storpiata delle TD1 (NL `378598`). Eventuale controllo con due letture concordi sulla riga 2.
 3. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
