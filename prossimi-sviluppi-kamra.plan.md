@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `9236aa231` (ultimo commit di codice: carte straniere, numeri lunghi, vecchia carta francese, `PP`/`PM`, carte ritagliate); sopra possono esserci commit dei piani |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `774e9bca6` (ultimo commit di codice: italiano del server; prima `b482b690b` francese del pre-check-in, `2aa903cf5` italiano dello staff); sopra possono esserci commit dei piani |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `45605f2` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -133,6 +133,14 @@ PRADO blocca i client automatici (controllo anti-bot del Consiglio UE): le immag
 - **Non risolto:** CH `362383` letta `S1AU0AU00` invece di `S1A00A00` (cifra di controllo valida per caso: resta alla conferma del numero); NL `378598` ha la prima riga storpiata (`I<<NLD…`): il telefono la accetta, il server la rifiuta, nessun dato sbagliato ma da riscattare. Si potrebbe allineare l'intestazione anche per le TD1 come già per TD2/TD3.
 - **Limiti:** immagini nitide e già pulite, misurano la correttezza dei campi e non la lettura con un telefono vero. Il limite di 30 letture/ora per link (`precheckin_mrz_fields`) scatta presto nelle prove: azzerare le chiavi `rl:kamra.public_api.precheckin_mrz_fields:*` nel Redis di cache (13000) prima di rilanciare.
 
+## Lingue: italiano completo, francese del pre-check-in (11 dicembre 2026)
+
+- **Italiano staff** (`2aa903cf5`): `it.json` a 7469/7469; le 388 chiavi mancanti (magazzino cucina, scelte dei piatti, pacchetti festivi, camere multiple, rimborsi POS, visti e OCI) tradotte col glossario e coerenti con le voci già presenti; «Levy» = «Imposta di soggiorno». Aggiunte in fondo al file (l'ordine esistente non è né alfabetico né quello del catalogo, riordinarlo avrebbe toccato oltre 1.900 righe). `catalog.csv` non toccato.
+- **Italiano server** (`774e9bca6`): `kamra/translations/it.csv` +332 voci; ogni messaggio traducibile del Python e dei modelli HTML è coperto (prima 816 su 1.320). Estrazione con l'albero sintattico di Python, perché il codice spezza le stringhe su più righe e una ricerca per testo le troncava. Controllo automatico di segnaposto e tag HTML contro la fonte. Nelle e-mail ai clienti il «Lei», altrove il «tu». Non coperte: etichette dei doctype del Desk (admin) e messaggi costruiti senza `_()`.
+- **Francese del pre-check-in** (`b482b690b`): `fr.json` da 94 a 191 chiavi; informativa privacy, fotocamera, firma, lavanderia, errori visibili all'ospite, opzioni del genere, «2 nuits · 2 adultes». Verificato sulla pagina vera in francese (modulo, informativa, schermata di verifica). Il resto dell'interfaccia staff resta in inglese per decisione di Dario e il selettore staff non offre il francese. **Non riletto da un madrelingua** (tono «vous»): servono soprattutto l'informativa privacy e «Fiche d'arrivée».
+- **Difetto trovato e chiuso (tutte le lingue):** `precheckin_mrz_fields` non riceveva la lingua dell'ospite, quindi il tipo documento nel riquadro «Anche compilato dal documento» usciva nella lingua del sito. Ora riceve `lang` (`_labels_in`, solo codici Language installati, lingua della richiesta ripristinata). Check eval `t_mrz_labels_follow_guest_language`; eval 382/383, `pms_italia` 318 ok.
+- I nomi degli Stati dell'Alloggiati (es. «GERMANIA») restano in italiano in ogni lingua: sono le descrizioni della tabella ufficiale.
+
 ## Revisione degli endpoint pubblici e dei permessi (10 dicembre 2026)
 
 Scansione AST dei 686 endpoint `@frappe.whitelist()` di `kamra/` (esclusi tests, scripts, patches): 658 per utenti loggati, 28 con `allow_guest`. Dei loggati, 549 usano `require_perm`, 87 `require_roles`, 14 `require_it_admin`; 9 non hanno nessun `require_*`, e 8 di questi sono comunque protetti nel corpo (`frappe.only_for` su `setup_property`, `import_bookings`, `setup_complete`, `initialize_system_settings_and_user`, `send_payment_request`) o servono solo dati propri o pubblici (`my_properties`, `my_apps`, `localization_countries`). Fatto con un parser, non eseguendo il codice: un controllo dentro una funzione di appoggio non si vede.
@@ -155,7 +163,7 @@ Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in
 
 1. **Nazionalità.** Fatto l'11 dicembre (sopra). Resta da provare dal telefono il compagno con documento straniero, flusso completo.
 2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Fatta la prova di lettura su MIDV-500 (sopra). Rieseguita con i campi del pack e provata su PRADO per AT, BE, CH, DE, FR, LU, NL (sopra). Da fare: il fronte per paese; la prima riga storpiata delle TD1 (NL `378598`). Eventuale controllo con due letture concordi sulla riga 2.
-3. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
+3. **Interfaccia staff.** Italiano completo lato staff e lato server (sopra). Il francese dello staff resta inglese (circa 7.300 chiavi) e il selettore staff non lo offre: da fare solo se serve, con rilettura di un madrelingua. Il francese del pre-check-in è fatto, da far rileggere.
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
 6. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
