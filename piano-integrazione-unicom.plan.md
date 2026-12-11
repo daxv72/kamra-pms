@@ -194,3 +194,25 @@ Eseguita con un programma di prova **fuori dal repo** (lettura delle credenziali
 6. La risposta a un inserimento elenca i gruppi come `OspiteSingolo`, mentre la lettura li restituisce come `Gruppo`.
 
 **Prossimo passo**: prove di scrittura sul sandbox, con Id nostri, nell'ordine della suite; prima il programma di prova, poi il modulo `pms_italia/unicom/`. Prima di scrivere nulla va «avviata una sessione» nella suite, per fissare lo stato di partenza.
+
+## 13. Stato a fine giornata (11 dicembre 2026) e ripresa
+
+**Fatto (in `pms-italia`, branch `feat/unicom-istat`, su GitHub)**
+- `1b3c4c0`: `pms_italia/unicom/protocol.py` (messaggi validati contro lo schema, risposte lette dal `Code`, password mascherate), `client.py` (una POST, errori come dati, `Unreachable` senza password), lo schema `webci-1.0.xsd`, 28 test con le risposte reali del sandbox (codice sandbox sostituito).
+- `9dd4413`: `certificazione.py`, l'esecutore delle prove di base solo per il sandbox (rifiuta ogni endpoint che non sia `ws2.unicom.uno` e ogni codice che non inizi per `SBX`; `--dry-run` valida tutto e non invia), con 12 test su un archivio finto. La suite di `pms_italia` fa 358 verdi.
+- Un'altra scoperta sullo schema: `UniqueID` richiede l'attributo `tipo` (`OspiteSingolo` o `Gruppo`), che la documentazione non cita.
+
+**Prova sul sandbox**
+- `I01_INSERT_SINGOLO_IT`: inviato dall'esecutore (`KMR-I01`, tipo 16, camera 101, 14–16 dicembre), registrato e **verde sul portale**.
+- Restano da inviare e verificare: `I02`, `I03`, `I04`, `G01`, `U01`, `U02`, `D01`, `D02`, `Q01`. L'archivio contiene `KMR-I01` e le schede degli esempi del portale; `Q01` le cancella tutte.
+
+**Ripresa (lunedì)**
+1. Premere «Avvia sessione» se è passato molto tempo, e mettere in attesa («Verifica») le righe ancora da fare: il portale guarda l'archivio ogni 4 secondi, quindi gli stati intermedi (`I01` che sparisce con `D01`) si vedono solo se la riga è in attesa.
+2. Lanciare l'esecutore con la pausa di 12 secondi: `python -m pms_italia.unicom.certificazione --credentials <file> --only I02,I03,I04,G01,U01,U02,D01,D02,Q01 --pause 12`. Si ferma al primo passo non accettato.
+3. Se `D02` resta rosso: il testo dice di non toccare i singoli, la spiegazione dice di cancellare anche un singolo di `I04`; ripetere nell'altro modo.
+4. Se il portale conferma tutto, premere «Richiedi revisione» (invio automatico dichiarato solo quando il motore programmato esiste; imposta «anche da sola»).
+5. Poi: collegare i movimenti di Kamra (residenza strutturata, registro per persona, motore automatico), come da sezioni 5 e 7.
+
+**Segnalazioni ancora da fare a UNICOM** (sezione 12): esempio `G01` con HTTP 500, esempio `U02` che porta un 19 a 18 dentro un gruppo 17, `D02` con testo ed esempio discordanti, `I04` con sei singoli nel testo e uno nell'esempio, documentazione con `Id` su `OspiteSingolo` e `RequestSegments` senza `CodiceEsercizio` che lo schema rifiuta.
+
+**Da non dimenticare:** `pms-italia` ha ancora, non tracciati, un piano e un ritocco di specifica scritti da un altro agente (`docs/superpowers/…`): non fanno parte di questo lavoro e vanno decisi a parte. I file con le password sandbox (`Credenziali_Sandbox_PMS`, `documentazioneAPI-Sandbox`) stanno non tracciati in `~/GIT/ricestat`: non vanno mai in un repository nostro.
