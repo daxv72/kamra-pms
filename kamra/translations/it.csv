@@ -2445,3 +2445,81 @@ Your stay at {0} is coming up ({1} to {2}).,Il tuo soggiorno presso {0} si avvic
 Check in online beforehand and skip the front-desk queue:,Fai il check-in online in anticipo e salta la coda alla reception:
 Check in online,Fai il check-in online
 This link is personal. Please do not share it.,"Questo link è personale. Non condividerlo, per favore."
+An AI agent can't let a group leave with its bill unpaid. Ask a Hotel Admin.,Un agente AI non può lasciar partire un gruppo con il conto non pagato. Chiedi a un Hotel Admin.
+Only a Hotel Admin (or a role given the right to override the group bill) can let a group leave with its bill unpaid.,Solo un Hotel Admin (o un ruolo con il permesso di forzare il conto di gruppo) può lasciar partire un gruppo con il conto non pagato.
+Settle the group bill,Salda il conto di gruppo
+The group's rooms or bill changed while this check-out was running. Check out again.,Le camere o il conto del gruppo sono cambiati mentre il check-out era in corso. Rifai il check-out.
+Cannot check out: {0} is the last room of {1} in house and the group bill still has {2} to pay. Collect it on the group bill before departure. A Hotel Admin can let the group leave with a reason.,Impossibile fare il check-out: {0} è l'ultima camera di {1} in casa e sul conto di gruppo restano da pagare {2}. Incassali sul conto di gruppo prima della partenza. Un Hotel Admin può lasciar partire il gruppo indicando un motivo.
+Check out again,Rifai il check-out
+Kept from the security deposit,Trattenuto dal deposito cauzionale
+Service charge ({0}%),Costo del servizio ({0}%)
+Service charge,Costo del servizio
+Bill {0} does not belong to {1}.,Il conto {0} non appartiene a {1}.
+Bill {0} is closed. Pick an open bill.,Il conto {0} è chiuso. Scegli un conto aperto.
+"Bill {0} is closed, so this is not on it: {1}","Il conto {0} è chiuso, quindi questo non è stato registrato: {1}"
+"Recorded on the function, but bill {0} could not be updated. Check the bill; it is tried again with the next receipt.","Registrato sulla funzione, ma non è stato possibile aggiornare il conto {0}. Controlla il conto; si riprova con la prossima ricevuta."
+This booking does not say which OTA it came from. Pick an account instead.,Questa prenotazione non indica da quale OTA arriva. Scegli invece un conto.
+"The OTA has not prepaid this booking, or it already has a company.","L'OTA non ha prepagato questa prenotazione, oppure ha già un'azienda."
+Pick the account to bill the room to.,Scegli il conto a cui addebitare la camera.
+Pick an active company account.,Scegli un conto aziendale attivo.
+"Only Finance or a Hotel Admin can open an account. Pick an account that exists, or ask them to open one for {0}.","Solo Finance o un Hotel Admin può aprire un conto. Scegli un conto esistente, oppure chiedi loro di aprirne uno per {0}."
+{0} collected the room: billed to the account {1} at check-in,{0} ha incassato la camera: addebitata al conto {1} al check-in
+Room billed to {0},Camera addebitata a {0}
+The account {0} is switched off. Switch it on under Companies instead of opening a second one.,Il conto {0} è disattivato. Riattivalo in Aziende invece di aprirne un secondo.
+"The account {0} is not on credit. Tick ""Credit allowed"" on it under Companies, then bill the room to it.","Il conto {0} non è a credito. Spunta ""Credito consentito"" in Aziende, poi addebita la camera."
+"{0} is not on credit, so it cannot take the room. Tick ""Credit allowed"" on it under Companies first.","{0} non è a credito, quindi non può prendere la camera. Prima spunta ""Credito consentito"" in Aziende."
+Credit control blocks {0}. {1} Carry on with the check-in without the account and take no money for the room. Finance or a Hotel Admin can bill the room to it later with Change company on the bill.,Il controllo crediti blocca {0}. {1} Prosegui con il check-in senza il conto e non incassare nulla per la camera. Finance o un Hotel Admin potranno addebitarla più tardi con Cambia azienda sul conto.
+The account for {0} could not be opened.,Non è stato possibile aprire il conto per {0}.
+"The security deposit of {0}{1:,.{digits}f} still held counts toward the bill; check-out records it as applied.","Il deposito cauzionale di {0}{1:,.{digits}f} ancora trattenuto conta nel conto; il check-out lo registra come applicato."
+"Collect {0}{1:,.{digits}f} before departure.","Incassa {0}{1:,.{digits}f} prima della partenza."
+"Refund {0}{1:,.{digits}f} before departure.","Rimborsa {0}{1:,.{digits}f} prima della partenza."
+"This is the last room of {0} in house, so the group bill is settled with it. Collect {1} on the group bill before departure.","Questa è l'ultima camera di {0} in casa, quindi il conto di gruppo si salda con essa. Incassa {1} sul conto di gruppo prima della partenza."
+"{0}{1:,.{digits}f} is owed back on folio {2}, which is already invoiced ({3}). A refund needs the invoice cancelled first: open the folio.","{0}{1:,.{digits}f} sono da restituire sul conto {2}, già fatturato ({3}). Per un rimborso occorre prima annullare la fattura: apri il conto."
+"Folio {0} shows {1}{2:,.{digits}f} in the guest's favour but only {1}{3:,.{digits}f} was collected on it, so it can't all be refunded. Open the folio and correct it (move a charge or a payment).","Il conto {0} mostra {1}{2:,.{digits}f} a favore dell'ospite, ma su di esso sono stati incassati solo {1}{3:,.{digits}f}, quindi non si può rimborsare tutto. Apri il conto e correggilo (sposta un addebito o un pagamento)."
+"The till's records are written by the till, not by editing them.","I registri della cassa li scrive la cassa, non si modificano a mano."
+"Charges and payments are posted from the bill's own screen, not by editing the record.","Addebiti e pagamenti si registrano dalla schermata del conto, non modificando il record."
+Change room assets from the Room Assets screen.,Modifica le dotazioni delle camere dalla schermata Dotazioni camera.
+"nights must be a list of {room_type, date}.","nights deve essere un elenco di {room_type, date}."
+"Give a percentage between -100 and 1000, other than zero.","Indica una percentuale tra -100 e 1000, diversa da zero."
+"Give a price or a percentage, one of the two.","Indica un prezzo o una percentuale, uno dei due."
+Somebody else is pricing this night. Try again.,Qualcun altro sta prezzando questa notte. Riprova.
+Price at most {0} nights at once.,Prezza al massimo {0} notti alla volta.
+Only nights from {0} to {1} can be priced.,Si possono prezzare solo le notti dal {0} al {1}.
+Give the item a name.,Dai un nome all'articolo.
+Add at least one item.,Aggiungi almeno un articolo.
+Add up to 100 items at a time.,Aggiungi al massimo 100 articoli alla volta.
+Pick a room type or rooms for these items.,Scegli una tipologia camera o delle camere per questi articoli.
+Nothing to save.,Niente da salvare.
+Room not found.,Camera non trovata.
+No row in the file starts with one of this hotel's room numbers.,Nessuna riga del file inizia con uno dei numeri di camera di questo hotel.
+Put the item names in the row above the first room.,Scrivi i nomi degli articoli nella riga sopra la prima camera.
+No item columns with counts were found in the file.,Nel file non sono state trovate colonne di articoli con quantità.
+Upload the sheet as .xlsx or .csv.,Carica il foglio come .xlsx o .csv.
+No file uploaded.,Nessun file caricato.
+Keep the file under 5 MB.,Il file deve essere inferiore a 5 MB.
+Nothing was counted.,Non è stato contato nulla.
+This hotel has no room items listed yet.,Questo hotel non ha ancora articoli di camera in elenco.
+This room is not on the Room Assets sheet.,Questa camera non è nel foglio Dotazioni camera.
+That task is for another room.,Quell'attività è per un'altra camera.
+An item on the count is not on this hotel's list.,Un articolo del conteggio non è nell'elenco di questo hotel.
+Reservation not found.,Prenotazione non trovata.
+That item is not missing on this count.,Quell'articolo non risulta mancante in questo conteggio.
+That item is not at this property.,Quell'articolo non appartiene a questa struttura.
+That room type has no rooms here.,Quella tipologia camera non ha camere qui.
+That room is not on the Room Assets sheet.,Quella camera non è nel foglio Dotazioni camera.
+That item is not on this property's list.,Quell'articolo non è nell'elenco di questa struttura.
+That file could not be read as an Excel sheet.,Non è stato possibile leggere il file come foglio Excel.
+Tick that you called the guest and the item is really missing.,Spunta di aver chiamato l'ospite e che l'articolo manca davvero.
+"This count is not linked to a stay, so there is no bill to charge.","Questo conteggio non è collegato a un soggiorno, quindi non c'è un conto da addebitare."
+Type the amount to charge.,Scrivi l'importo da addebitare.
+{0}: type a whole number from 0 to {1}.,{0}: scrivi un numero intero da 0 a {1}.
+{0} is already on the list.,{0} è già nell'elenco.
+A hotel can list up to {0} room items.,Un hotel può elencare fino a {0} articoli di camera.
+{0} is in the list twice.,{0} è presente due volte nell'elenco.
+Say how many {0} go in each room.,Indica quanti {0} ci sono in ogni camera.
+"No guest has checked in to room {0}, so there is nothing to check yet.","Nessun ospite ha fatto il check-in nella camera {0}, quindi non c'è ancora nulla da controllare."
+{0} is already decided: {1}.,{0} è già stabilito: {1}.
+{0}: type a whole number.,{0}: scrivi un numero intero.
+{0}: this room holds {1} on the Room Assets sheet. Only an admin changes that.,{0}: questa camera ne ha {1} nel foglio Dotazioni camera. Solo un amministratore lo cambia.
+Check every item - {0} is not checked.,Controlla ogni articolo - {0} non è controllato.
+A service account calls /api/method/<name>; the cmd parameter is not accepted.,Un account di servizio chiama /api/method/<name>; il parametro cmd non è accettato.
