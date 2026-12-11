@@ -37,12 +37,14 @@ I tre invii hanno scadenze, destinatari e valore legale diversi. Vanno pilotati 
 - **Importi** con il **punto** decimale (`2.50`); la virgola è tollerata in produzione ma non valida lo schema.
 - **Produzione**: stesso tracciato, dominio diverso, comunicato solo dopo la certificazione. Con le credenziali di canale di produzione `MTO_PmsRQ` (`https://ws.unicom.uno/MTO_PmsRQ.php`) restituisce le credenziali di tutte le strutture che ci hanno designato.
 
-### Differenze e dubbi trovati leggendo il materiale
+### Differenze e dubbi trovati leggendo il materiale (risolti nella fase 0, vedi sezione 12)
 
-1. **Campi statistici: testo o codici?** Gli esempi della documentazione usano `TipoTurismo=1`, `MezzoDiTrasporto=1`, `TipoPrenotazione=1`, ma **lo schema li definisce come enumerazioni di testo** («Arte e cultura», «Auto», «Sito web privato»…) e un valore numerico non passerebbe la validazione. Si risolve con la lettura `ListaStatistiche` nel sandbox e con il pulsante «Vedi esempio» del portale: lo schema fa fede finché non è smentito.
-2. **Gruppi da soli.** La documentazione dice che `InserimentoAlloggiati` vuole almeno due `Gruppo` (un solo gruppo andrebbe con un `OspiteSingolo`), ma nello schema pubblicato la scelta ha `minOccurs="1"`. Da verificare con un invio vero; il costruttore dei messaggi deve poter raggruppare più soggiorni in un messaggio.
-3. **Id delle schedine di prova.** I test valgono solo se i messaggi li manda il gestionale con i **propri** Id; gli esempi del portale riempiono l'archivio con i loro e un Id ripetuto dà `401s`.
-4. **Elenco dei tipi di alloggiato**: sia lo schema sia la documentazione usano 16–20, gli stessi dell'Alloggiati Web (già nostri).
+1. **Campi statistici: testo o codici?** Il servizio elenca le voci con identificativi numerici (`ListaStatistiche`), ma lo schema le accetta solo come **testo** e solo in 12, 8 e 6 voci. Valore numerico e tag vuoti **non validano**. Le prove di base non inviano `CampiStatistici`: si omette il blocco finché non è chiarito.
+2. **Gruppi.** Lo schema vuole **almeno due** `Ospite` in un `Gruppo` (un gruppo di uno non valida), ammette un messaggio **misto** (singoli e gruppi insieme) e l'`OspiteSingolo` ammette solo il tipo 16.
+3. **Forma di `OspiteSingolo`.** La documentazione lo mostra con un attributo `Id`: lo schema **non lo ammette**. Vale la forma del portale: `<OspiteSingolo><Ospite Id=…/></OspiteSingolo>`.
+4. **Una sola azione per messaggio** (non si può unire inserimento ed eliminazione) e `CodiceEsercizio` obbligatorio su inserimento, aggiornamento, eliminazione e `RequestSegments`.
+5. **Id delle schedine di prova.** I test valgono solo se i messaggi li manda il gestionale con i **propri** Id; gli esempi del portale riempiono l'archivio con i loro e un Id ripetuto dà `401s`.
+6. **Tipi di alloggiato**: 16–20, gli stessi dell'Alloggiati Web.
 
 ## 4. Mappa dei dati: da Kamra a `<Ospite>`
 
@@ -99,13 +101,13 @@ Stime indicative in giorni di lavoro, da rivedere dopo la fase 0.
 | --- | --- | --- | --- |
 | **0. Preparazione** | Mettere in sicurezza i file con le password; leggere dal sandbox le liste (Stati, Comuni, statistiche, regolamento del comune virtuale) e verificare i dubbi del paragrafo 3; client HTTP e costruttore di messaggi con validazione; prove di autenticazione (`A01`–`A03`, `V01`) con messaggi di sola lettura. | Client e costruttore con test; dubbi 1 e 2 risolti; formati reali dei codici noti. | 2–3 |
 | **1. Dati e registro** | Campo strutturato della residenza nel pre-check-in e nel desk (Italia: comune; estero: Stato); estensione di tipo di turismo e mezzo; mappa fra le scelte di Kamra e le voci del protocollo; doctype impostazioni e registro; informativa. | Pagina ospite e desk raccolgono tutto ciò che serve; il registro si popola da una prenotazione di prova. | 4–6 |
-| **2. Invio dei soggiorni (livello L00)** | Inserimento di singoli e gruppi, italiani e stranieri; variazione di date; cancellazione; lettura; **esecutore delle prove obbligatorie** che usa lo stesso percorso di invio. Dopo il superamento delle prove si richiede la revisione. | `I01`–`I04`, `U01`, `U02`, `D01`, `D02`, `Q01` verdi nella suite del portale. | 5–7 |
+| **2. Invio dei soggiorni (livello L00)** | Inserimento di singoli e gruppi, italiani e stranieri, anche **nello stesso messaggio**, con un gruppo che occupa più camere (`G01`); variazione di date; cancellazione; lettura; **esecutore delle prove obbligatorie** che usa lo stesso percorso di invio. Dopo il superamento delle prove si richiede la revisione. | `I01`–`I04`, `G01`, `U01`, `U02`, `D01`, `D02`, `Q01` verdi nella suite del portale (10 prove di base; le 4 di autenticazione il portale le esegue da solo). | 5–7 |
 | **3. Invio automatico (livello x1)** | Lavoro programmato con coda e ripetizioni; gestione di tutti gli errori per `Code`; riconciliazione notturna; pannello della reception; avvisi. | Prima cifra del livello dichiarata a 1; prova di una settimana in sandbox senza intervento. | 3–4 |
 | **4. Imposta di soggiorno (livello x1 seconda cifra)** | Collegare il motore dell'imposta ai tre campi; mappa delle esenzioni di Kamra con i codici del regolamento letto dal servizio; forfait e imposta riscossa da Airbnb; **flusso separato**; test `M01`–`M09`. | Seconda cifra a 1 (L01 o L11). | 6–8 |
 | **5. Produzione** | Designazione del gestionale da parte di ogni struttura nel proprio portale; scarico delle credenziali con `MTO_PmsRQ`; pilota su una struttura reale all'Elba con controllo giornaliero e confronto con `RichiestaPresenze`; poi apertura alle altre. | Prima struttura reale in invio automatico e confrontata. | 3–5 + pilota |
 | **6. Opzionali** | `RichiestaPresenze` e riconciliazione mensile; eventi mensili (`MovimentoNullo`, `ChiusuraTemporanea`) con ciclo dichiara, rileggi, correggi, revoca. | Solo se servono; non cambiano il livello. | 3–4 |
 
-L'ordine tiene conto delle dipendenze: l'imposta si certifica dopo (o insieme) e non blocca la produzione; il livello minimo (L00) si ottiene solo con i nove test della fase 2.
+L'ordine tiene conto delle dipendenze: l'imposta si certifica dopo (o insieme) e non blocca la produzione; il livello minimo (L00) si ottiene solo con le dieci prove di base della fase 2 (il manuale ne conta nove: la suite del portale aggiunge `G01`).
 
 ## 8. Imposta di soggiorno: cosa serve
 
@@ -133,7 +135,8 @@ Le prove le deve eseguire il gestionale, non il portale: un messaggio mandato co
 | `A01` | credenziali corrette | client + `RequestSegments` di sola lettura (902 su archivio vuoto è corretto) |
 | `A02`, `A03`, `V01` | password errate, codice esercizio diverso | gestione di `401` e `403` |
 | `I01`, `I02` | ospite singolo italiano, straniero | inserimento singolo |
-| `I03`, `I04` | famiglia italiana e straniera (17 + due 19) | inserimento di gruppo |
+| `I03`, `I04` | **messaggio misto**: singolo/i + famiglia italiana (17 + 4×19) e straniera (17 + 19) | inserimento di gruppo e singoli insieme |
+| `G01` | gruppo di 6 persone in 3 camere, un solo `IdGruppo` | il gruppo si lega con l'`IdGruppo`, non con la camera |
 | `U01`, `U02` | cambio data di arrivo (di `I02`) e di partenza (del gruppo di `I03`) | `Aggiornamento` con tutti i campi |
 | `D01`, `D02` | cancellazione di `I01` e del gruppo di `I04` | `Eliminazione` |
 | `Q01` | cancella tutto, rimanda singolo straniero e famiglia più singolo italiano **in un solo messaggio misto** | riconciliazione e ricostruzione |
@@ -165,3 +168,29 @@ Rischi tecnici:
 2. Fase 0: con un piccolo programma di prova, mandare al sandbox `A01` (lettura di sola autenticazione) e le letture di configurazione, e salvare le risposte come esempi (senza password) per i test automatici.
 3. Decidere le cinque domande del paragrafo 10.
 4. Aprire in `pms_italia` il modulo `unicom/` con impostazioni, registro e costruttore dei messaggi validato.
+
+## 12. Esiti della fase 0 (11 dicembre 2026)
+
+Eseguita con un programma di prova **fuori dal repo** (lettura delle credenziali dal file, mai stampate; ogni richiesta validata contro `webci-1.0.xsd` prima dell'invio; **solo letture**, nessun inserimento, per non sporcare l'archivio di certificazione).
+
+**Sandbox, risposte reali**
+- Autenticazione: `A01` risponde senza errori; password del canale sbagliata dà `401 Auth canale fallita`; password della struttura sbagliata `401 Auth hotel fallita`; struttura estranea `403 Hotel non associato al canale`. **L'HTTP è sempre 200**: l'errore sta nel corpo, il client deve guardare il `Code`.
+- L'archivio di prova contiene già le schede degli esempi lanciati dal portale (famiglie `I03`/`I04`, singoli `I02`/`I04_AUX`). Sono schede nostre da cancellare per Id; l'«Avvia sessione» della suite fissa il punto da cui il portale guarda.
+- **Stati**: il servizio ne elenca 285 (con i codici storici, es. Jugoslavia, Zaire); **tutti i nostri Stati attivi ci sono**. **Comuni**: 7.898, **identici ai nostri 7.898 attivi**. Quindi nessuna tabella nuova e nessuna conversione dei codici (Italia `100000100`, Portoferraio `409049014`, Capoliveri `409049004`).
+- Statistiche, con identificativi numerici: tipo di turismo 14 voci (schema: 12; mancano nello schema «Relax e divertimento» e «Mare»), mezzo di trasporto 9 (schema: 8; manca «Camper»), tipo di prenotazione 6 (nel servizio «Portale di prenotazi», nello schema «Portale»).
+- Imposta di soggiorno: per tutti e nove i comuni dell'Elba il regolamento risponde **`133 Comune non convenzionato`** nel sandbox. Non dice nulla sulla produzione: nel sandbox esiste solo il comune virtuale di prova. Vanno verificati comune per comune dopo la certificazione, o presso UNICOM.
+- Tempi: 150–180 ms a richiesta, 2,6 s la prima lettura di archivio; la lista dei comuni pesa 1,3 MB.
+
+**Schema, prove offline** (nessun invio)
+- Valide: singolo senza `Id` su `OspiteSingolo`; gruppo di due; messaggio misto singolo + gruppo; `Estero` con un Stato diverso dall'Italia; `Aggiornamento` con più `Ospite`; `Eliminazione` con `CodiceEsercizio`; imposta con il punto e `NottiImponibili`.
+- Non valide: `Id` su `OspiteSingolo` (forma della documentazione); gruppo di uno; singolo con tipo 17; `CampiStatistici` numerici, vuoti o con voci che lo schema non elenca; importo con la virgola; `Estero` con l'Italia; `Eliminazione` o `RequestSegments` senza `CodiceEsercizio`; inserimento ed eliminazione nello stesso messaggio.
+
+**Segnalazioni da fare a UNICOM**
+1. «Vedi esempio» di `G01` ha risposto **HTTP 500** senza inviare nulla.
+2. L'esempio di `U02` porta `I03_FAM1` da tipo 19 a **18** dentro un gruppo con capogruppo 17: incoerente (un 18 non sta con un 17).
+3. L'esempio di `D02` cancella gli Id `I04_*` ma risponde «0 eliminati»; il testo dice di non toccare i singoli, la spiegazione dice di cancellare anche `I04_AUX`.
+4. `I04`: il testo parla di sei singoli, l'esempio ne manda uno solo.
+5. La documentazione mostra `OspiteSingolo Id=…` e `RequestSegments` senza `CodiceEsercizio`, che lo schema rifiuta; gli esempi numerici dei campi statistici non validano.
+6. La risposta a un inserimento elenca i gruppi come `OspiteSingolo`, mentre la lettura li restituisce come `Gruppo`.
+
+**Prossimo passo**: prove di scrittura sul sandbox, con Id nostri, nell'ordine della suite; prima il programma di prova, poi il modulo `pms_italia/unicom/`. Prima di scrivere nulla va «avviata una sessione» nella suite, per fissare lo stato di partenza.
