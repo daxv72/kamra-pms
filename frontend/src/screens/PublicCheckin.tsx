@@ -250,8 +250,8 @@ export default function PublicCheckin() {
   // Link fields search behind this stay's link, never the desk's endpoint
   const searchField = useCallback<FieldSearch>((fieldname, txt, context) =>
     call<Suggestion[]>("kamra.public_api.precheckin_search_field", {
-      token, fieldname, txt, context: JSON.stringify(context),
-    }), [token])
+      token, fieldname, txt, context: JSON.stringify(context), lang: serverLang(lang),
+    }), [token, lang])
 
   useEffect(() => {
     if (!token) return
@@ -261,7 +261,15 @@ export default function PublicCheckin() {
         adoptUiLocale((i as unknown as { ui_locale?: { currency_symbol?: string; locale?: string } }).ui_locale)
         setPrivacyTerms((i as unknown as { ui_locale?: { privacy_authority?: string } }).ui_locale)
         setInfo(i)
-        if (hydratedToken.current === token) return
+        // a language switch: the people already listed keep what was typed, but their stored
+        // values' names (a document type, a place) follow the language
+        if (hydratedToken.current === token) {
+          setOthers((os) => os.map((o) => {
+            const fresh = (i.occupants ?? []).find((x) => x.row === o.row)
+            return o.row && fresh ? { ...o, known: knownValues(fresh.values, fresh.labels) } : o
+          }))
+          return
+        }
         hydratedToken.current = token
         setForm((f) => ({
           ...f,

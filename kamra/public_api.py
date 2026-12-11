@@ -5,6 +5,7 @@ Write: one endpoint, create a Website booking. Everything else stays
 behind auth. Money still comes only from the pricing engine.
 """
 
+import contextlib
 import re
 
 import frappe
@@ -827,7 +828,7 @@ def precheckin_info(token: str, lang: str | None = None):
 # share one allowance. The wider per-IP cap still bounds token guessing.
 @rate_limit(limit=1200, seconds=3600)
 @rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
-def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: str = ""):
+def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: str = "", lang: str = ""):
 	"""Suggestions for a pack Link field on the pre-check-in page: the same
 	search the desk uses (kamra.api.search_occupant_field), but behind the
 	stay's link, only for a field the page shows, with a short query and only
@@ -848,7 +849,8 @@ def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: 
 	if not isinstance(ctx, dict):
 		ctx = {}
 	ctx = {k: str(ctx[k])[:140] for k in field.get("context") or [] if ctx.get(k) not in (None, "")}
-	found = frappe.get_attr(field["search"])(str(txt or "").strip()[:60], ctx, 20) or []
+	with _in_guest_lang(lang):  # the labels (a document type, a place) come back in the guest's language
+		found = frappe.get_attr(field["search"])(str(txt or "").strip()[:60], ctx, 20) or []
 	return [{"value": r.get("value"), "label": r.get("label")} for r in found[:20]]
 
 
@@ -1034,19 +1036,27 @@ MRZ_TEXT_MAX = 200  # three TD1 lines are 92 characters; room for stray spaces
 ORDINARY_PASSPORT_CODES = ("PP", "PM")
 
 
-def _labels_in(lang: str, pack, values: dict) -> dict:
-	"""The pack's display names for what the document gave, in the guest's language. Only an installed
-	Language code is used (no unbounded translation-cache keys); the request's own language is restored."""
-	from kamra.localization import field_labels
-
+@contextlib.contextmanager
+def _in_guest_lang(lang):
+	"""Run in the guest's language. Only an installed Language code is used (no unbounded
+	translation-cache keys); the request's own language is restored."""
 	prev = frappe.local.lang
 	code = str(lang).strip()[:10] if isinstance(lang, str) else ""
 	if code and frappe.db.exists("Language", code):
 		frappe.local.lang = code
 	try:
-		return field_labels(pack, values)
+		yield
 	finally:
 		frappe.local.lang = prev
+
+
+def _labels_in(lang: str, pack, values: dict) -> dict:
+	"""The pack's display names for what the document gave, in the guest's language."""
+	from kamra.localization import field_labels
+
+	with _in_guest_lang(lang):
+		return field_labels(pack, values)
+
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=60, seconds=3600)

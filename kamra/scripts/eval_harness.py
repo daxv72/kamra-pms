@@ -15058,6 +15058,24 @@ def t_mrz_labels_follow_guest_language():
 	for odd in ("", "zz-nope", None, 7):
 		assert pub._labels_in(odd, pack, {"x": "1"}) == {"x": f"x:{before}"}, odd
 	assert frappe.local.lang == before
+	# the menu the page searches (a document type, a place) speaks the guest's language too
+	from unittest import mock
+
+	from kamra import localization
+
+	link = {"fieldname": "nationality", "label": "Citizenship", "fieldtype": "Link", "options": "Country",
+	        "required": False, "holder": False, "search": "kamra.scripts.eval_harness._eval_lang_search"}
+	res = _res(_guest("Eval LangSearch", "+91 70035 10041"), "2036-12-09", "2036-12-11")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: _guest_form_pack([link])):
+		assert pub.precheckin_search_field(token, "nationality", "x", "", "de") == [{"value": "x", "label": "de"}]
+		assert pub.precheckin_search_field(token, "nationality", "x")[0]["label"] == before
+		assert pub.precheckin_search_field(token, "nationality", "x", "", "zz-nope")[0]["label"] == before
+	assert frappe.local.lang == before
+
+
+def _eval_lang_search(txt, context, limit):
+	return [{"value": txt, "label": frappe.local.lang}]
 
 
 @check("country pack: a pack's own spellings of its nationality are not foreign")
