@@ -1033,12 +1033,27 @@ MRZ_TEXT_MAX = 200  # three TD1 lines are 92 characters; room for stray spaces
 
 ORDINARY_PASSPORT_CODES = ("PP", "PM")
 
+
+def _labels_in(lang: str, pack, values: dict) -> dict:
+	"""The pack's display names for what the document gave, in the guest's language. Only an installed
+	Language code is used (no unbounded translation-cache keys); the request's own language is restored."""
+	from kamra.localization import field_labels
+
+	prev = frappe.local.lang
+	code = str(lang).strip()[:10] if isinstance(lang, str) else ""
+	if code and frappe.db.exists("Language", code):
+		frappe.local.lang = code
+	try:
+		return field_labels(pack, values)
+	finally:
+		frappe.local.lang = prev
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=60, seconds=3600)
 @rate_limit(key="token", limit=30, seconds=3600, ip_based=False)
 @scrub_on_unexpected
 def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_text: str = "",
-                          address_text: str = "") -> dict:
+                          address_text: str = "", lang: str = "") -> dict:
 	"""The guest's phone read a document's MRZ and sends only its text lines.
 	The server parses them again, checks every check digit and returns the
 	values to prefill: {core, document, pack}. The guest reviews and edits
@@ -1054,7 +1069,7 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 	from frappe import _
 
 	from kamra import id_scan
-	from kamra.localization import (document_text_to_fields, field_labels, guest_form_fields,
+	from kamra.localization import (document_text_to_fields, guest_form_fields,
 	                                guest_form_holder_fields, mrz_to_fields, pack_for,
 	                                residence_fields, validate_occupant_value)
 
@@ -1123,7 +1138,7 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 		             "id_number": parts["document_number"], "expiry_date": parts["expiry_date"] or "",
 		             "issuing_state": parts["issuing_state"], "nationality": parts["nationality"]},
 		"pack": extra,
-		"pack_labels": field_labels(pack, extra),
+		"pack_labels": _labels_in(lang, pack, extra),
 		"address": residence_fields(pack, address_text),
 		"warnings": warnings,
 	}

@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Camera, Loader2, Upload, X } from "lucide-react"
 import { call, serverError } from "../lib/api"
-import { useT } from "../lib/i18n"
+import { useT, serverLang } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import { Button } from "./ui/button"
 import { readCodiceFiscale, readFrontText, readResidence } from "../lib/mrz/cie"
@@ -59,7 +59,7 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
   onUse: (values: MrzReviewed) => void
   onClose: () => void
 }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const [phase, setPhase] = useState<Phase>("start")
   const [shotIndex, setShotIndex] = useState(0)
   const [frontSeen, setFrontSeen] = useState(false)
@@ -158,7 +158,7 @@ export default function MrzScan({ token, idTypes, documentCode, packLabels, onUs
     say(t("Checking the lines read…"))
     try {
       const f = await call<MrzServerFields>("kamra.public_api.precheckin_mrz_fields", {
-        token, mrz_text: res.lines.join("\n"),
+        token, mrz_text: res.lines.join("\n"), lang: serverLang(lang),
         cf: cfRef.current, front_text: frontRef.current, address_text: addressRef.current,
       })
       if (!alive.current) return

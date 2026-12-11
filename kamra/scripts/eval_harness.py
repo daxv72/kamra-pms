@@ -14699,6 +14699,23 @@ def t_mrz_long_number_and_french_id():
 	                               )["format"] == "TD2"
 
 
+@check("guest form MRZ: the pack's display names come back in the guest's language, and the request's own is restored")
+def t_mrz_labels_follow_guest_language():
+	from types import SimpleNamespace
+
+	from kamra import public_api as pub
+
+	pack = SimpleNamespace(field_label=lambda name, value: f"{name}:{frappe.local.lang}")
+	before = frappe.local.lang
+	assert frappe.db.exists("Language", "de") and frappe.db.exists("Language", "it")
+	assert pub._labels_in("de", pack, {"x": "1"}) == {"x": "x:de"}
+	assert frappe.local.lang == before
+	# no code, a code that is no Language, or something that is no string: the request's language
+	for odd in ("", "zz-nope", None, 7):
+		assert pub._labels_in(odd, pack, {"x": "1"}) == {"x": f"x:{before}"}, odd
+	assert frappe.local.lang == before
+
+
 @check("country pack: a pack's own spellings of its nationality are not foreign")
 def t_home_nationality_aliases():
 	from kamra import localization
@@ -14952,7 +14969,7 @@ def execute():
 		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs,
 		           t_home_nationality_aliases, t_assistant_status_perm,
 		           t_check_voucher_one_answer, t_precheckin_info_rate_limits,
-		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id,
+		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id, t_mrz_labels_follow_guest_language,
 		           t_multi_room_booking, t_company_room_levy):
 			fn()
 	finally:
