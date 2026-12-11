@@ -49,7 +49,7 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `e98a4f724` (ultimo commit di codice: controlli di sicurezza su assistant_status, check_voucher e precheckin_info); sopra possono esserci commit dei piani |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `b0e8a486e` (ultimo commit di codice: tipo documento MRZ non fidato se diverso da `P`); sopra possono esserci commit dei piani |
 | pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `45605f2` |
 
 Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
@@ -118,6 +118,8 @@ Senza carte estere in mano, prova offline con il dataset MIDV-500 (CC BY-SA 2.5)
 - Sono video di telefoni vecchi con documenti plastificati lucidi, in condizioni scelte apposta ostili: non misura l'uso reale. Solo documenti tedeschi.
 - **2 letture sbagliate accettate su 7.** `17 KA`: numero `C81X0006N` invece di `C01X0006H` (due errori che si compensano nelle cifre di controllo: «cifre valide» non vuol dire «lettura sicura»). `15 CS`: nazionalità `O` invece di `D` (nessuna cifra di controllo la copre).
 - Mitigazioni fatte (`c4aa5b826`): la casella di conferma copre ora nome, cognome **e numero del documento**; un codice nazionalità che non è un codice ICAO (`id_scan.ICAO_NATIONALITIES`) viene lasciato vuoto con l'avviso `nationality_unknown`. Eval 375/376, i18n:check e build ok.
+- **Seconda prova, con i campi del pack (11 dicembre 2026).** Stessi 30 fotogrammi, stessa lettura (7/30). Su 4 letture complete i campi del pack sono giusti: cittadinanza, luogo di nascita e luogo di rilascio = GERMANIA (regola DE/AT confermata), tipo documento giusto, nazionalità `D`. `15 CS`: nazionalità ora vuota (controllo ICAO), nessuna cittadinanza, la pagina la chiede. `17 CS`: nomi vuoti, pack incompleto. `17 KA`: numero ancora sbagliato (resta alla conferma) e **tipo documento «Diplomatic passport»**: `P<` letto `PD` sulla riga 1, che non ha cifra di controllo.
+- Mitigazione (`b0e8a486e`): un codice passaporto diverso da `P` semplice non arriva al pack, il tipo resta da scegliere all'ospite e la risposta porta `document_type_uncertain`. Un passaporto diplomatico vero sceglie il tipo a mano. Check eval aggiunto al test dell'MRZ.
 - Non coperto: una nazionalità sbagliata ma valida (es. `DEU` letto `DEN`); un numero sbagliato resta affidato alla conferma dell'ospite. Non verificata la mappatura Alloggiati (luogo di nascita/rilascio, cittadinanza) su carte estere né la regola dei paesi DE e AT con campi del pack.
 
 ## Revisione degli endpoint pubblici e dei permessi (10 dicembre 2026)
@@ -127,14 +129,21 @@ Scansione AST dei 686 endpoint `@frappe.whitelist()` di `kamra/` (esclusi tests,
 - **`assistant_status`** (`5cfaedc91`): ora `require_perm("Copilot Conversation", "ask_help")` (lo usano il pannello Help e il Copilot); gli ultimi 4 caratteri della chiave API escono solo con `configure`. Prima li leggeva ogni utente con accesso alla struttura, anche il Housekeeping.
 - **`check_voucher`** (`e98a4f724`): un solo messaggio per ogni codice non utilizzabile (`VOUCHER_NOT_VALID`), niente più date né motivi, `message_log` svuotato (`frappe.throw` accoda la ragione nella risposta), `except` ristretto, 60/h per IP. Il messaggio non è tradotto.
 - **`precheckin_info`** (`e98a4f724`): stessi limiti degli altri `precheckin_*`, 1200/h per IP e 120/h per link. Il token (24 caratteri esadecimali alla creazione, 32 dopo un cambio ospite) non è indovinabile.
-- Eval harness: `t_assistant_status_perm`, `t_check_voucher_one_answer`, `t_precheckin_info_rate_limits`; 378/379 (solo `channel manager`).
+- **Letture ospite** (`5005577ee`): `catalog_index`, `resolve_slug`, `showcase` 1200/h per IP; `laundry_info` e `access_info` 1200/h per IP e 120/h per link. Il confronto del segreto nei webhook è già a tempo costante.
+- Eval harness: `t_assistant_status_perm`, `t_check_voucher_one_answer`, `t_precheckin_info_rate_limits`, `t_guest_read_rate_limits`; 380/381 (solo `channel manager`).
 
-Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in `CLAUDE.md` (`@require_roles` sotto `@frappe.whitelist()`), non sono falle; le letture ospite senza `rate_limit` (`catalog_index`, `site_info`, `showcase`, `access_info`) non scrivono nulla; i webhook ospite verificano un segreto ma non ho controllato che il confronto sia in tempo costante.
+Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in `CLAUDE.md` (`@require_roles` sotto `@frappe.whitelist()`), non sono falle.
+
+## Nazionalità: nessun predefinito (11 dicembre 2026)
+
+- Tolto «Italian» (e ogni predefinito del pack) da titolare, compagni, scheda di registrazione e preventivo: `Stay Occupant.nationality` non ha più `default` (`bench migrate` fatto), `update_occupants`, `_find_or_create_guest`, `_guest_for_row`, `BookingDialog` non scrivono nulla. Il compagno porta la **propria** nazionalità dalla pagina ospite (`_merge_precheckin_occupants`).
+- Da una lettura MRZ si salva sempre il **codice grezzo** (`ITA`, `D`, `DEU`), non il nome del pack (`dd5168df7`). Le denominazioni del pack servono solo al banco per riconoscere un locale: `home_nationalities(pack)` = predefinito, ISO3 del paese, alias (`Italian`, `ITA`, `Italia`); lo usano `is_foreign_national`, `minor_id_kept`, il flusso di check-in e il frontend (`loc.home_nationalities`).
+- Eval: `t_no_default_nationality`, `t_home_nationality_aliases` esteso; `test_id_scan_group_checkin` aggiornato.
 
 ## Aperto, solo se Dario lo chiede
 
-1. **Nazionalità del compagno.** Il server mette sempre il predefinito del pack (`Italian`): per un compagno straniero sarebbe sbagliata. Va fatta arrivare nel payload degli occupanti insieme alle carte estere.
-2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Fatta la prova di lettura su MIDV-500 (sopra). Da fare: rieseguire catturando anche i campi del pack (regola DE/AT, cittadinanza); campioni FR, BE, NL, LU da PRADO (licenza da verificare); il fronte per paese. Eventuale controllo con due letture concordi sulla riga 2.
+1. **Nazionalità.** Fatto l'11 dicembre (sopra). Resta da provare dal telefono il compagno con documento straniero, flusso completo.
+2. **Carte estere.** DE, CH, AT, FR, NL, LU, BE hanno già la regola sul MRZ. Fatta la prova di lettura su MIDV-500 (sopra). Rieseguita con i campi del pack (sopra). Da fare: campioni FR, BE, NL, LU da PRADO (licenza da verificare); il fronte per paese. Eventuale controllo con due letture concordi sulla riga 2.
 3. **Interfaccia staff.** Il francese dello staff è ancora inglese (circa 7.000 chiavi) e il selettore staff non lo offre. In `it.json` mancano 303 chiavi dello staff.
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
