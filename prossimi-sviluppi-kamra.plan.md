@@ -49,10 +49,10 @@ Stato al 9 dicembre 2026, a fine giornata (Europe/Rome). Il ciclo Italia del pre
 
 | Repo | Checkout | Branch | Tip su origin |
 | --- | --- | --- | --- |
-| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `e623d973b` (ultimo commit di codice: il lettore rifiuta un numero lungo senza seguito; prima `774e9bca6` italiano del server, `b482b690b` francese del pre-check-in, `2aa903cf5` italiano dello staff); sopra possono esserci commit dei piani |
-| pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `45605f2` |
+| Kamra (fork `daxv72/kamra-pms`) | `~/GIT/kamra-upstream-286` | `chore/upstream-2.8.8`, uguale a `runtime/main` | `5c86ed41b` (fusione di Kamra 2.8.9 e selettore del tipo documento tradotto; vedi «Aggiornamento a Kamra 2.8.9»). Sopra possono esserci commit dei piani. |
+| pms-italia | `~/GIT/pms-italia` | `feat/precheckin-mrz` | `dc3cbcd` (it.csv con le diciture dei documenti) |
 
-Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.6 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
+Il bench `~/GIT/frappe-bench` (Frappe 16.50.0, sito `kamra.test`) legge questi due alberi via symlink in `apps/`. Kamra è su 2.8.9 upstream più i commit del fork. Il worktree di Kamra è pulito; in pms-italia c'è solo `spikes/` untracked, voluto.
 
 Commit del 9 dicembre sopra il vecchio tip `86470cd56`:
 
@@ -142,6 +142,21 @@ PRADO blocca i client automatici (controllo anti-bot del Consiglio UE): le immag
 - **Difetto trovato e chiuso (tutte le lingue):** `precheckin_mrz_fields` non riceveva la lingua dell'ospite, quindi il tipo documento nel riquadro «Anche compilato dal documento» usciva nella lingua del sito. Ora riceve `lang` (`_labels_in`, solo codici Language installati, lingua della richiesta ripristinata). Check eval `t_mrz_labels_follow_guest_language`; eval 382/383, `pms_italia` 318 ok.
 - I nomi degli Stati dell'Alloggiati (es. «GERMANIA») restano in italiano in ogni lingua: sono le descrizioni della tabella ufficiale.
 
+## Aggiornamento a Kamra 2.8.9 (11 dicembre 2026)
+
+Uscita il 9 dicembre (38 commit su 2.8.8, 129 file di codice). Fatto con le stesse regole della 2.8.8: backup, fusione in un branch di prova, prove, solo dopo l'ok la pubblicazione.
+
+- **Contenuto:** prezzi dei banchetti con imposte incluse e viste «Tutte le strutture»; dotazioni delle camere (conteggio, articoli mancanti, import Excel, addebito a fine soggiorno); limite orario sulle prenotazioni saltabile per i partner con chiave API; strumenti MCP per le tariffe (`set_room_rate` con upsert, `list/save/delete` delle tariffe hurdle); correzioni di conti e imposte (sconto del voucher dopo un nuovo prezzo, conto personale intestato all'ospite, imposte divise o annullate su una notte ricalcolata, account azienda OTA al check-in, carta intestata in stampa); sicurezza (`#859` ambito e modifiche dirette ai record di denaro, collegamento MCP legato alla struttura, controllo contro l'accesso alla rete interna per l'indirizzo dell'assistente AI, pulizia dei testi nelle e-mail dei contatti); indonesiano quasi completo.
+- **Backup:** `backup/runtime-main-2.8.8` su GitHub (`a4f626965`) e database in `sites/kamra.test/private/backups` (prefisso `20261211_155531`, precedente alla migrazione).
+- **Fusione** (`da60908fd`, branch di prova `chore/upstream-2.8.9`): conflitti veri solo in `folio.py` (tenuti entrambi i blocchi: `invoice_company` di upstream e `fiscal_invoicing` del pack), `eval_harness.py` (controlli di entrambe le parti, nessun doppione), `de/es/id.json` (unione chiave per chiave contro la base 2.8.8), `catalog.csv` (rigenerato con `i18n:extract`, ora 7601 chiavi), documentazione (rigenerata: 597 endpoint, 181 strumenti MCP) e build compilata (rigenerata). Nessuna nuova patch, nessun cambio di dipendenze o di versione di Frappe; `bench migrate` per i doctype `Room Asset Item` e `Room Asset Room`, un campo su `Venue`, un'impostazione e un lavoro notturno alle 3:20 (`rates.expire_past_night_prices`).
+- **Verifiche:** eval 394/395 (solo `channel manager`), `pms_italia` 318 ok, 20 moduli di test provati verdi salvo i due casi sotto, `build` e `i18n:check` ok.
+- **Italiano delle chiavi nuove** (`51fb7a657`): 130 chiavi di interfaccia («Room Assets» = «Dotazioni camera») e 78 messaggi del server; `it.json` 7601/7601.
+- **Prove a mano (11 dicembre):** preventivo con imposta di soggiorno su `Hotel Elba Demo` identico alla 2.8.8 (264 euro senza imposta; 12 euro con 3 euro a persona a notte e con il 5% della camera, totale 277,20), in transazione annullata. Pre-check-in completo in italiano con passaporto tedesco: lettura, revisione, «Usa questi dati», firma e invio; prenotazione «Inviata», 2 schede Alloggiati (titolare e compagno). I dati di prova sono stati ripristinati: l'ospite `G-00219` dal backup riga per riga, `RES-2026-00149` riportata a «Non iniziata», le 2 schede cancellate. Il titolare riceve la nazionalità come etichetta Alloggiati («GERMANIA»), come già faceva per Dario («ITALIA»); il codice grezzo resta nella lettura del server.
+- **Selettore del tipo documento** (`5c86ed41b`, `dc3cbcd` in pms-italia): il menu della pagina ospite usciva sempre in inglese e il compagno confermato mostrava l'etichetta della prima richiesta. `precheckin_search_field` ora riceve `lang` (`_in_guest_lang`, condiviso con la lettura del documento), la pagina lo passa e al cambio lingua aggiorna le etichette dei già elencati; `pms_italia/translations/it.csv` dà le diciture leggibili («Passaporto ordinario» e le altre quattro). Provato in italiano e in francese sulla pagina vera.
+- **Non verificato:** il tracciato inviato alla Questura (le 2 schede sono state cancellate prima di leggerle; li coprono i 318 test di `pms_italia`), la camera del telefono, il check-out di un gruppo con conto aperto.
+- **`test_group_checkout_bill`:** fallito una volta su quattro con il bench acceso accanto (test di concorrenza); da ricontrollare a bench spento. Quando fallisce non pulisce i suoi dati: ha lasciato 570 righe di una struttura «UT Race…» in `Kamra Notification`, `Sellable Unit`, `Folio Ledger Entry` e `Property Setting`, che facevano fallire il controllo `ledger backfill` dell'eval; cancellate dal sito locale. Se capita di nuovo: `frappe.db.delete(<tabella>, {"property": ["like", "UT Race%"]})` per quelle quattro tabelle.
+- **Pubblicazione:** `chore/upstream-2.8.8` e `runtime/main` portati a `5c86ed41b` (avanzamento senza riscrittura); `pms-italia` `feat/precheckin-mrz` a `dc3cbcd`. Il branch `chore/upstream-2.8.9` resta solo in locale.
+
 ## Revisione degli endpoint pubblici e dei permessi (10 dicembre 2026)
 
 Scansione AST dei 686 endpoint `@frappe.whitelist()` di `kamra/` (esclusi tests, scripts, patches): 658 per utenti loggati, 28 con `allow_guest`. Dei loggati, 549 usano `require_perm`, 87 `require_roles`, 14 `require_it_admin`; 9 non hanno nessun `require_*`, e 8 di questi sono comunque protetti nel corpo (`frappe.only_for` su `setup_property`, `import_bookings`, `setup_complete`, `initialize_system_settings_and_user`, `send_payment_request`) o servono solo dati propri o pubblici (`my_properties`, `my_apps`, `localization_countries`). Fatto con un parser, non eseguendo il codice: un controllo dentro una funzione di appoggio non si vede.
@@ -168,7 +183,7 @@ Non fatto: i controlli `only_for` nel corpo sono fuori dal modello dichiarato in
 4. **Rifinitura.** Passare `pack_labels` come `known` in `applyRead` (solo estetica).
 5. **Parole da confermare.** fr «Fiche d'arrivée», es «móvil» e «lugar de expedición», de «Ausstellungsort»; forma di cortesia (de «Sie», es «tú», fr «vous»). Le correzioni arrivano per numero di voce da `review-traduzioni.md`.
 6. **Velocità della lettura.** Lo scatto del retro passa per più rotazioni e dimensioni (fino a 12 tentativi). Prima di toccare il motore, misurare dove trova l'MRZ e quanti secondi impiega: serve una riga di diagnostica sul telefono. Possibile miglioramento: «Upload a photo» visibile anche con la camera accesa.
-7. **Upstream.** Fatto il 9 dicembre 2026: il fork è su Kamra 2.8.8 (merge `1e7352a2a`). Resta da fare solo se serve un allineamento successivo; `upstream/develop` è oltre il tag e non si porta. Dettagli e esito in `piano-update-kamra-2.8.8.plan.md`.
+7. **Upstream.** Fatto l'11 dicembre 2026: il fork è su Kamra 2.8.9 (fusione `da60908fd`; prima 2.8.8 con merge `1e7352a2a` il 9 dicembre). Resta da fare solo se serve un allineamento successivo; `upstream/develop` è oltre il tag e non si porta. Dettagli e esito in `piano-update-kamra-2.8.8.plan.md`.
 
 ## Regole per riprendere
 
