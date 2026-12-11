@@ -2483,7 +2483,6 @@ def update_occupants(reservation: str, occupants):
 		validate_occupant_value,
 	)
 	pack = pack_for(doc.property)
-	default_nat = getattr(pack, "DEFAULT_NATIONALITY", "")
 	# pack-declared extra fields installed on the doctype
 	extra_fields = installed_occupant_fields(pack, "Stay Occupant")
 	extra_names = [f["fieldname"] for f in extra_fields]
@@ -2540,7 +2539,7 @@ def update_occupants(reservation: str, occupants):
 			o["id_number"] = prev.get("id_number") or ""
 		if not (o.get("full_name") or "").strip():
 			continue
-		nationality = o.get("nationality") or default_nat
+		nationality = o.get("nationality") or None
 		row = {
 			"full_name": o["full_name"].strip(),
 			"age": o.get("age") or None,
@@ -7875,16 +7874,12 @@ def _find_or_create_guest(guest_name: str, phone: str | None,
 		if existing:
 			return existing
 	parts = guest_name.strip().split(" ", 1)
-	# the likely nationality follows the property's country, not India's
-	from kamra.localization import pack_for
-	nationality = getattr(pack_for(property), "DEFAULT_NATIONALITY", None) \
-		if property else None
+	# no nationality is assumed: it is filled from the person's document or by the desk
 	guest = frappe.get_doc({
 		"doctype": "Guest",
 		"first_name": parts[0],
 		"last_name": parts[1] if len(parts) > 1 else "",
 		"phone": phone or None,
-		"nationality": nationality or None,
 	}).insert(ignore_permissions=True)
 	phone_mod.flag(problem, "Guest", guest.name, property, where)
 	return guest.name
@@ -7905,13 +7900,10 @@ def _guest_for_row(guest_name: str, phone: str | None, property: str | None = No
 			return same
 		if frappe.db.exists("Guest", {"phone": found}):
 			parts = guest_name.strip().split(" ", 1)
-			from kamra.localization import pack_for
-			nationality = getattr(pack_for(property), "DEFAULT_NATIONALITY", None) \
-				if property else None
 			return frappe.get_doc({
 				"doctype": "Guest", "first_name": parts[0],
 				"last_name": parts[1] if len(parts) > 1 else "",
-				"phone": phone, "nationality": nationality or None,
+				"phone": phone,
 			}).insert(ignore_permissions=True).name
 	return _find_or_create_guest(guest_name, phone, property)
 

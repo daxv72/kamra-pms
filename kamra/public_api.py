@@ -173,6 +173,7 @@ def _build_locations(prop, room_types: list[dict]) -> list[dict]:
 
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=1200, seconds=3600)
 def catalog_index(property_slug: str | None = None):
 	"""Entry point for /book — how many properties, sites, or listings to show.
 
@@ -248,6 +249,7 @@ def catalog_index(property_slug: str | None = None):
 
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=1200, seconds=3600)
 def resolve_slug(slug: str):
 	"""Resolve /stay/:slug to a listing or multi-listing site."""
 	return resolve_public_slug(slug)
@@ -337,6 +339,7 @@ def _public_property(prop):
 
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=1200, seconds=3600)
 def showcase(property: str, listing_slug: str | None = None,
              location_slug: str | None = None):
 	"""Everything the public booking page needs to render."""
@@ -739,6 +742,7 @@ def precheckin_info(token: str, lang: str | None = None):
 				"row": o.name, "full_name": o.full_name,
 				"age": o.age or o.get("guest_stated_age") or None,
 				"gender": o.get("gender") or "",
+				"nationality": o.get("nationality") or "",
 				"has_id": bool(o.id_number or o.get("id_file")),
 				"locked": occupant_locked(o),
 				# the pack's register fields already given, never a document
@@ -885,7 +889,6 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 	for k, v in (stay_extra or {}).items():
 		doc.set(k, v)
 	pack = pack_for(doc.property)
-	default_nat = getattr(pack, "DEFAULT_NATIONALITY", "")
 	extra_fields = guest_form_fields(pack, "Stay Occupant")
 	by_row = {o.name: o for o in doc.get("occupants") or []}
 	by_name = {(o.full_name or "").strip().lower(): o for o in doc.get("occupants") or []}
@@ -909,8 +912,7 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 			kept.add(id(row))
 			continue
 		if row is None:
-			row = doc.append("occupants", {"full_name": name, "nationality": default_nat,
-			                               "from_precheckin": 1})
+			row = doc.append("occupants", {"full_name": name, "from_precheckin": 1})
 			by_name[name.lower()] = row
 		else:
 			row.full_name = name
@@ -924,6 +926,11 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 		gender = str(o.get("gender") or "").strip()
 		if gender in ("Male", "Female", "Other"):
 			row.gender = gender
+		# what the person's own document said (or the guest typed); never a guess
+		# from the country of the property
+		nationality = str(o.get("nationality") or "").strip()[:60]
+		if nationality:
+			row.nationality = nationality
 		id_type = str(o.get("id_type") or "").strip()[:60]
 		id_number = str(o.get("id_number") or "").strip()[:40]
 		# the row as it now stands, by the rule the page asked with
@@ -1302,6 +1309,8 @@ GUEST_AGENT = AGENT_EMAIL
 
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=1200, seconds=3600)
+@rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
 def laundry_info(token: str):
 	"""Laundry price list + stay context for the in-stay guest page.
 	Read-only — the guest sees what things cost, never a folio."""
@@ -2013,6 +2022,8 @@ def book(property: str, room_type: str = "", check_in_date: str = "",
 
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=1200, seconds=3600)
+@rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
 def access_info(token: str):
 	"""Guest access instructions when gates pass (precheckin token)."""
 	from kamra.access import guest_access_info

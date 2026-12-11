@@ -176,6 +176,7 @@ interface Info {
    *  row was confirmed by the desk and cannot be changed here. */
   occupants?: {
     row: string; full_name: string; age: number | null; gender?: string | null
+    nationality?: string | null
     has_id: boolean; locked: boolean
     /** the pack's register fields already given */
     values?: Record<string, unknown>
@@ -202,6 +203,8 @@ interface Companion {
   age: string
   /** core Stay Occupant Select — registers (Alloggiati) need it */
   gender: string
+  /** from the person's own document (or typed); never assumed from the country */
+  nationality: string
   id_type: string
   id_number: string
   has_id: boolean
@@ -270,7 +273,7 @@ export default function PublicCheckin() {
         setOthers((i.occupants ?? []).map((o) => ({
           key: o.row, row: o.row, locked: o.locked,
           full_name: o.full_name, age: o.age != null ? String(o.age) : "",
-          gender: o.gender ?? "",
+          gender: o.gender ?? "", nationality: o.nationality ?? "",
           id_type: i.id_types[0] ?? "", id_number: "", has_id: o.has_id,
           needs_id: o.needs_id ?? true, values: textValues(o.values), known: knownValues(o.values, o.labels),
         })))
@@ -347,9 +350,11 @@ export default function PublicCheckin() {
       return
     }
     const name = [v.first_name, v.last_name].map((x) => x.trim()).filter(Boolean).join(" ")
+    const nationality = v.pack_labels?.it_cittadinanza?.trim() || v.nationality.trim()
     setOthers((os) => os.map((o) => (o.key !== who || o.locked ? o : {
       ...o, ...doc,
       full_name: name || o.full_name,
+      nationality: nationality || o.nationality,
       gender: ["Male", "Female", "Other"].includes(v.gender) ? v.gender : o.gender,
       values: fill(occupantFields, o.values),
     })))
@@ -373,7 +378,7 @@ export default function PublicCheckin() {
           others.filter((o) => o.full_name.trim()).map((o) => ({
             row: o.row, full_name: o.full_name.trim(), age: o.age,
             ...(o.locked ? {} : {
-              gender: o.gender,
+              gender: o.gender, nationality: o.nationality,
               ...Object.fromEntries(
                 occupantFields.map((f) => [f.fieldname, o.values[f.fieldname] ?? ""])),
             }),
@@ -650,7 +655,7 @@ export default function PublicCheckin() {
               ))}
               <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
                 onClick={() => setOthers((os) => [...os, {
-                  locked: false, full_name: "", age: "", gender: "",
+                  locked: false, full_name: "", age: "", gender: "", nationality: "",
                   id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
                   needs_id: true, values: {}, known: {}, key: newCardKey(),
                 }])}>

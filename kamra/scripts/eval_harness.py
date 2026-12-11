@@ -14762,6 +14762,70 @@ def t_precheckin_info_rate_limits():
 			frappe.cache.delete(ip_key, tok_key)
 
 
+@check("guest reads: the booking page and the token pages are rate limited per address (1200/h) and per link (120/h)")
+def t_guest_read_rate_limits():
+	from kamra import public_api as pub
+
+	_gname, _res_doc, token = _mrz_stay("Eval ReadRate", "+91 70035 10037", "2037-03-17", "2037-03-19")
+	ip = "10.254.0.43"
+	open_reads = (("showcase", lambda: pub.showcase(P)), ("catalog_index", lambda: pub.catalog_index()),
+	              ("resolve_slug", lambda: pub.resolve_slug("eval-no-such-slug")))
+	token_reads = (("laundry_info", lambda: pub.laundry_info(token)),
+	               ("access_info", lambda: pub.access_info(token)))
+
+	def refused(call):
+		try:
+			call()
+		except frappe.RateLimitExceededError:
+			return True
+		except Exception:  # noqa: BLE001 -- any other answer means the call was let through
+			return False
+		return False
+
+	for name, call in (*open_reads, *token_reads):
+		cmd = f"kamra.public_api.{name}"
+		ip_key = frappe.cache.make_key(f"rl:{cmd}:{ip}") + b":3600"
+		tok_key = frappe.cache.make_key(f"rl:{cmd}:{token}") + b":3600"
+		with _guest_request(cmd, {"token": token}, ip):
+			try:
+				frappe.cache.delete(ip_key, tok_key)
+				assert not refused(call), f"{name} refused its first call"
+				frappe.cache.setex(ip_key, 3600, 1200)  # the 1201st call from one address
+				assert refused(call), f"{name} has no per-address cap"
+				frappe.cache.setex(ip_key, 3600, 1)
+				if (name, call) in token_reads:
+					frappe.cache.setex(tok_key, 3600, 120)  # the 121st call on one link
+					assert refused(call), f"{name} has no per-link cap"
+			finally:
+				frappe.cache.delete(ip_key, tok_key)
+
+
+@check("nationality is never assumed: a new guest or companion has none until a document or the desk gives it")
+def t_no_default_nationality():
+	from kamra import api
+	from kamra.public_api import _merge_precheckin_occupants
+
+	# the property's pack has a home nationality, and still no one is given it unasked
+	out = api.create_booking(P, RT, "2035-04-10", "2035-04-12", "Eval NoNat Party", phone="+91 70000 00651")
+	res = frappe.get_doc("Reservation", out["reservation"])
+	assert not frappe.db.get_value("Guest", res.guest, "nationality"), "a new guest got a nationality"
+	# a companion added by name (desk or guest page), and one that brings the document's own value
+	_merge_precheckin_occupants(res, [{"full_name": "Eval NoNat Mate"},
+	                                  {"full_name": "Eval Doc Mate", "nationality": "DEU"}])
+	res.reload()
+	got = {o.full_name: o.nationality for o in res.occupants}
+	assert not got["Eval NoNat Mate"] and got["Eval Doc Mate"] == "DEU", got
+	# the desk's own save does not fill it either
+	rows = [{"full_name": "Eval Desk Mate", "age": 30}, {"full_name": "Eval Typed Mate", "nationality": "French"}]
+	api.update_occupants(res.name, rows)
+	res.reload()
+	got = {o.full_name: o.nationality for o in res.occupants}
+	assert not got["Eval Desk Mate"] and got["Eval Typed Mate"] == "French", got
+	# a room-list guest sharing a phone with an older profile gets no nationality either
+	shared = api._guest_for_row("Eval Rooming Other", "+91 70000 00651", P)
+	assert not frappe.db.get_value("Guest", shared, "nationality"), shared
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -14846,6 +14910,7 @@ def execute():
 		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs,
 		           t_home_nationality_aliases, t_assistant_status_perm,
 		           t_check_voucher_one_answer, t_precheckin_info_rate_limits,
+		           t_guest_read_rate_limits, t_no_default_nationality,
 		           t_multi_room_booking, t_company_room_levy):
 			fn()
 	finally:

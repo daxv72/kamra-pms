@@ -50,7 +50,6 @@
    "options": "\nMale\nFemale\nOther"
   },
   {
-   "default": "Indian",
    "fieldname": "nationality",
    "fieldtype": "Data",
    "in_list_view": 1,

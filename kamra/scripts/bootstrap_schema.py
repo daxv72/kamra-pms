@@ -168,7 +168,7 @@ def execute():
           options="\nAadhaar\nPassport\nDriving License\nVoter ID\nOther"),
         f("id_number", "Data"),
         f("column_break_b", "Column Break"),
-        f("nationality", "Data", default="Indian"),
+        f("nationality", "Data"),
         f("guest_notes", "Small Text",
           description="Preferences, allergies, history notes"),
     ], naming_rule="Expression", autoname="format:G-{#####}",
