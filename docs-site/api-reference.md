@@ -5,7 +5,7 @@ outline: 2
 # REST API reference
 
 Every endpoint below is a whitelisted function - the same governed layer
-the UI and the AI use. **582 endpoints**, generated from the source
+the UI and the AI use. **597 endpoints**, generated from the source
 (`docs-site/gen_api.py`), so this page always matches the code.
 
 ## Calling convention
@@ -104,7 +104,10 @@ Set the nightly rate for a room type over a date range - bounded by
 the owner's Rate Guardrails (PRD FR-30). This is the Revenue Agent's
 write tool: it can never price outside the rails.
 
-Guardrails still clamp the rate; the change is recorded in the action log.
+Upserts the active Absolute Season this tool wrote earlier for the exact
+same (property, room_type, start_date, end_date, canonical days_of_week) so
+repeated adjustments do not accumulate duplicate rules. A season made by
+hand on the same dates is left as it is.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -1719,6 +1722,11 @@ after the property's credit control: a warning comes back in
 Hotel Admin passes `credit_override_reason` (logged). Agents can't
 override.
 
+The last room of a group in house is refused while the group bill has a
+balance: collect it on the group bill (a company with credit has it moved
+to the city ledger). A Hotel Admin can let the group leave by passing
+`group_bill_override_reason` (logged). Agents can't override.
+
 Leaving before the booked date: pass `early_reason` and the stay is
 first shortened to today with the property's early-departure charge
 (early_departure, below). Without it, a property whose charge is not
@@ -1731,6 +1739,7 @@ under "All Nights" every booked night is billed as before.
 | `credit_override_reason` | no | `None` |
 | `early_reason` | no | `None` |
 | `early_fee` | no | `None` |
+| `group_bill_override_reason` | no | `None` |
 
 ### `kamra.api.early_departure`
 
@@ -1911,7 +1920,10 @@ that type only and beats the property-wide row at the same threshold.
 
 | Param | Required | Default |
 | --- | --- | --- |
-| `name` | yes |  |
+| `name` | no | `None` |
+| `property` | no | `None` |
+| `occupancy_from` | no | `None` |
+| `room_type` | no | `None` |
 
 ### `kamra.api.tape_chart_hourly`
 
@@ -3733,6 +3745,40 @@ rate, and what the voucher would do. Each total is a real quote.
 | `meal_plan` | no | `None` |
 | `voucher_code` | no | `None` |
 
+### `kamra.rates.set_night_prices`
+
+**POST** · permission: `Rate Plan: set_rates` · default roles: `System Manager`, `Hotel Admin`, `Revenue Manager`, `Kamra Agent`
+
+Price one or many nights, each [{room_type, date}], with a Season named
+for the night (setting it again changes it): either one `price` for all of
+them, with the limits of a price typed on New booking (above zero, at most 2
+decimals, below the ceiling), or a `percent` that goes on each night as a
+Percent season, taken from its BAR. At most 400 nights, from the business
+date up to 500 days ahead, inside the Rate Guardrails (and, for a price, the
+hurdle minimum). Every night is checked before any is written. `applies`
+says whether that season is the one pricing the night: a hotel season of the
+same room type with a higher priority still wins.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+| `nights` | yes |  |
+| `price` | no | `None` |
+| `percent` | no | `None` |
+
+### `kamra.rates.clear_night_prices`
+
+**POST** · permission: `Rate Plan: set_rates` · default roles: `System Manager`, `Hotel Admin`, `Revenue Manager`, `Kamra Agent`
+
+Take nights back to what the room type's price and the hotel's own
+seasons say: removes the Seasons set_night_prices made, and only those.
+`cleared` counts the nights.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+| `nights` | yes |  |
+
 
 ## Service tickets (assign, resolve, timeline)
 
@@ -4274,6 +4320,164 @@ cleans completed between the dates (default: the last 30 days).
 | `to_date` | no | `None` |
 
 
+## Room assets (rooms x items sheet, housekeeping counts, missing items at checkout)
+
+> Items carry no price: the desk types the amount when it charges a missing item, and the charge posts through post_stay_charge.
+
+### `kamra.room_assets.asset_sheet`
+
+**GET/POST** · permission: `Housekeeping Task: do_housekeeping` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`
+
+The rooms x items sheet: every item in its group, every room with how
+many of each it holds, and each room's last count (what was short).
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+
+### `kamra.room_assets.save_asset_item`
+
+**POST** · permission: `Property: configure` · default roles: `System Manager`, `Hotel Admin`
+
+Add an item to the hotel's list, or rename it / move it to another
+group, and put `quantity` of it in every room of `room_type` and/or the
+`rooms` listed. Those rooms join the sheet.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+| `item_name` | yes |  |
+| `group_name` | no | `''` |
+| `item` | no | `None` |
+| `quantity` | no | `None` |
+| `rooms` | no | `None` |
+| `room_type` | no | `None` |
+
+### `kamra.room_assets.add_asset_items`
+
+**POST** · permission: `Property: configure` · default roles: `System Manager`, `Hotel Admin`
+
+Add several items at once into the same rooms: items = [{item_name,
+group_name, quantity}]. All or nothing - one bad row (a name already on
+the list, a missing count) saves none of them.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+| `items` | yes |  |
+| `rooms` | no | `None` |
+| `room_type` | no | `None` |
+
+### `kamra.room_assets.remove_asset_item`
+
+**POST** · permission: `Property: configure` · default roles: `System Manager`, `Hotel Admin`
+
+Take an item off the sheet. Past counts keep it.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `item` | yes |  |
+
+### `kamra.room_assets.set_room_assets`
+
+**POST** · permission: `Property: configure` · default roles: `System Manager`, `Hotel Admin`
+
+Save edited cells of the sheet: [{room, item, quantity}].
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+| `changes` | yes |  |
+
+### `kamra.room_assets.remove_asset_room`
+
+**POST** · permission: `Property: configure` · default roles: `System Manager`, `Hotel Admin`
+
+Take a room off the sheet with its counts. Past counts are kept.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `room` | yes |  |
+
+### `kamra.room_assets.import_asset_sheet`
+
+**POST** · permission: `Property: configure` · default roles: `System Manager`, `Hotel Admin`
+
+Fill the sheet from the hotel's own Excel/CSV checklist (the first
+sheet in the file). Items are matched by name; a new name becomes a new
+item. Rooms are matched by room number.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+
+### `kamra.room_assets.rooms_to_count`
+
+**GET/POST** · permission: `Housekeeping Task: do_housekeeping` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`
+
+Today's departures on the sheet, for housekeeping to count.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+
+### `kamra.room_assets.room_asset_list`
+
+**GET/POST** · permission: `Housekeeping Task: do_housekeeping` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`
+
+One room's items in their groups, how many it should hold and what
+the last count found - the list housekeeping counts against.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `room` | yes |  |
+
+### `kamra.room_assets.record_room_count`
+
+**POST** · permission: `Housekeeping Task: do_housekeeping` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`
+
+Housekeeping records what is still in the room after the guest leaves.
+
+counts = {item: how many}. Every item the room holds on the sheet must be
+checked. Fewer than the sheet is a missing item (the desk sees it at
+checkout). The sheet itself is the admin's: a count never changes it, so
+a count above it, or of an item the room does not hold, is refused.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `room` | yes |  |
+| `counts` | yes |  |
+| `task` | no | `None` |
+
+### `kamra.room_assets.stay_asset_check`
+
+**GET/POST** · permission: `Reservation: check_in_out` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`, `Night Auditor`
+
+What housekeeping's count of the room found, for the checkout screen:
+missing items (fewer than before) with what the desk decided on each.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+
+### `kamra.room_assets.settle_missing_item`
+
+**POST** · permission: `Folio: bill` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Finance`, `Kamra Agent`
+
+Decide one missing item at checkout. Charging needs the confirmed
+tick (the desk called the guest and it really is missing) and an amount
+the desk types; it posts as "Stolen / Damaged Items" on the stay's bill.
+Not charging just records the decision.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `count` | yes |  |
+| `line` | yes |  |
+| `charge` | no | `0` |
+| `confirmed` | no | `0` |
+| `amount` | no | `None` |
+
+
 ## Banquets (functions, quotations, event orders)
 
 ### `kamra.banquet.banquet_catalogue`
@@ -4702,8 +4906,12 @@ have to agree on what it was called.
 
 **POST** · permission: `Venue Booking: bill_functions` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`, `Finance`, `Revenue Manager`
 
-Push the chargeable lines onto a bill. A function tied to a group
-rides the group's master folio; otherwise pass one explicitly.
+Push the chargeable lines, the service charge and the money already
+received onto a bill. A function tied to a group rides the group's
+master folio; otherwise pass one explicitly.
+
+The bill must be open and belong to the function's property. The
+response lists the lines posted and the payments copied.
 
 Alcohol is reported back rather than posted when the bill is a company
 or group folio - the same rule the folio itself enforces - so it can be
@@ -8025,6 +8233,24 @@ The desk confirms who pays (OTA, guest, company, group).
 | `payer` | yes |  |
 | `note` | no | `None` |
 
+### `kamra.checkin.bill_room_to_ota_account`
+
+**POST** · permission: `Reservation: guided_check_in` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Night Auditor`
+
+The OTA collected the room: bill the room to the OTA's company account,
+so the room goes to the account at check-out and the guest settles only
+the extras. `company` picks an account that exists; `create` takes the
+OTA's own account, opening it first when there is none (Finance or a Hotel
+Admin). Only for a booking that says the OTA prepaid and has no company -
+what that means for the bill is change_stay_company's job, which this
+calls. Hands back the check-in flow, with Who pays recorded as Company.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+| `company` | no | `None` |
+| `create` | no | `0` |
+
 ### `kamra.checkin.assign_checkin_room`
 
 **POST** · permission: `Reservation: guided_check_in` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Night Auditor`
@@ -8607,6 +8833,7 @@ why a place was refused, e.g. birth_mismatch. Nothing is written.
 | `cf` | no | `''` |
 | `front_text` | no | `''` |
 | `address_text` | no | `''` |
+| `lang` | no | `''` |
 
 ### `kamra.public_api.precheckin_submit` <Badge type='tip' text='public' />
 
@@ -8752,8 +8979,9 @@ Guest access instructions when gates pass (precheckin token).
 
 **GET/POST**
 
-Live promo-code feedback on the booking page. Never throws - returns
-{ok, message, discount_type, value} so the guest sees a friendly note.
+Live promo-code feedback on the booking page. Never throws on a bad code -
+returns {ok, message, discount_type, value}. A code that cannot be used always
+gets the same message, whatever the reason.
 
 | Param | Required | Default |
 | --- | --- | --- |

@@ -253,7 +253,7 @@
         "kamra.api.set_room_rate"
        ]
       },
-      "description": "Set the nightly rate for a room type over a date range - bounded by\nthe owner's Rate Guardrails (PRD FR-30). This is the Revenue Agent's\nwrite tool: it can never price outside the rails.\n\nGuardrails still clamp the rate; the change is recorded in the action log.",
+      "description": "Set the nightly rate for a room type over a date range - bounded by\nthe owner's Rate Guardrails (PRD FR-30). This is the Revenue Agent's\nwrite tool: it can never price outside the rails.\n\nUpserts the active Absolute Season this tool wrote earlier for the exact\nsame (property, room_type, start_date, end_date, canonical days_of_week) so\nrepeated adjustments do not accumulate duplicate rules. A season made by\nhand on the same dates is left as it is.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"property\": \"Your Property\",\n  \"room_type\": \"Your Property-DLX\",\n  \"start_date\": \"2026-08-01\",\n  \"end_date\": \"2026-08-31\",\n  \"rate\": \"<rate>\",\n  \"reason\": \"\"\n}",
@@ -4083,7 +4083,7 @@
         "kamra.api.check_out"
        ]
       },
-      "description": "Check a guest out. What the company pays moves to the city ledger,\nafter the property's credit control: a warning comes back in\n`credit_warnings`; a block refuses (CREDIT_BLOCKED) unless Finance or a\nHotel Admin passes `credit_override_reason` (logged). Agents can't\noverride.\n\nLeaving before the booked date: pass `early_reason` and the stay is\nfirst shortened to today with the property's early-departure charge\n(early_departure, below). Without it, a property whose charge is not\n\"All Nights\" refuses, so unused nights are never billed by accident;\nunder \"All Nights\" every booked night is billed as before.",
+      "description": "Check a guest out. What the company pays moves to the city ledger,\nafter the property's credit control: a warning comes back in\n`credit_warnings`; a block refuses (CREDIT_BLOCKED) unless Finance or a\nHotel Admin passes `credit_override_reason` (logged). Agents can't\noverride.\n\nThe last room of a group in house is refused while the group bill has a\nbalance: collect it on the group bill (a company with credit has it moved\nto the city ledger). A Hotel Admin can let the group leave by passing\n`group_bill_override_reason` (logged). Agents can't override.\n\nLeaving before the booked date: pass `early_reason` and the stay is\nfirst shortened to today with the property's early-departure charge\n(early_departure, below). Without it, a property whose charge is not\n\"All Nights\" refuses, so unused nights are never billed by accident;\nunder \"All Nights\" every booked night is billed as before.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"reservation\": \"RES-2026-00001\"\n}",
@@ -4567,7 +4567,7 @@
       "description": "",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"name\": \"<name>\"\n}",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"room_type\": \"Your Property-DLX\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -8587,6 +8587,80 @@
        }
       }
      }
+    },
+    {
+     "name": "set_night_prices",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.rates.set_night_prices",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.rates.set_night_prices"
+       ]
+      },
+      "description": "Price one or many nights, each [{room_type, date}], with a Season named\nfor the night (setting it again changes it): either one `price` for all of\nthem, with the limits of a price typed on New booking (above zero, at most 2\ndecimals, below the ceiling), or a `percent` that goes on each night as a\nPercent season, taken from its BAR. At most 400 nights, from the business\ndate up to 500 days ahead, inside the Rate Guardrails (and, for a price, the\nhurdle minimum). Every night is checked before any is written. `applies`\nsays whether that season is the one pricing the night: a hotel season of the\nsame room type with a higher priority still wins.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"nights\": \"<nights>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "clear_night_prices",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.rates.clear_night_prices",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.rates.clear_night_prices"
+       ]
+      },
+      "description": "Take nights back to what the room type's price and the hotel's own\nseasons say: removes the Seasons set_night_prices made, and only those.\n`cleared` counts the nights.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"nights\": \"<nights>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
     }
    ]
   },
@@ -10180,6 +10254,455 @@
    ]
   },
   {
+   "name": "Room assets (rooms x items sheet, housekeeping counts, missing items at checkout)",
+   "item": [
+    {
+     "name": "asset_sheet",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.asset_sheet",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.asset_sheet"
+       ]
+      },
+      "description": "The rooms x items sheet: every item in its group, every room with how\nmany of each it holds, and each room's last count (what was short).",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "save_asset_item",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.save_asset_item",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.save_asset_item"
+       ]
+      },
+      "description": "Add an item to the hotel's list, or rename it / move it to another\ngroup, and put `quantity` of it in every room of `room_type` and/or the\n`rooms` listed. Those rooms join the sheet.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"item_name\": \"<item_name>\",\n  \"group_name\": \"\",\n  \"room_type\": \"Your Property-DLX\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "add_asset_items",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.add_asset_items",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.add_asset_items"
+       ]
+      },
+      "description": "Add several items at once into the same rooms: items = [{item_name,\ngroup_name, quantity}]. All or nothing - one bad row (a name already on\nthe list, a missing count) saves none of them.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"items\": \"<items>\",\n  \"room_type\": \"Your Property-DLX\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "remove_asset_item",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.remove_asset_item",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.remove_asset_item"
+       ]
+      },
+      "description": "Take an item off the sheet. Past counts keep it.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"item\": \"<item>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "set_room_assets",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.set_room_assets",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.set_room_assets"
+       ]
+      },
+      "description": "Save edited cells of the sheet: [{room, item, quantity}].",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"changes\": \"<changes>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "remove_asset_room",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.remove_asset_room",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.remove_asset_room"
+       ]
+      },
+      "description": "Take a room off the sheet with its counts. Past counts are kept.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"room\": \"Your Property-101\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "import_asset_sheet",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.import_asset_sheet",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.import_asset_sheet"
+       ]
+      },
+      "description": "Fill the sheet from the hotel's own Excel/CSV checklist (the first\nsheet in the file). Items are matched by name; a new name becomes a new\nitem. Rooms are matched by room number.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "rooms_to_count",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.rooms_to_count",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.rooms_to_count"
+       ]
+      },
+      "description": "Today's departures on the sheet, for housekeeping to count.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "room_asset_list",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.room_asset_list",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.room_asset_list"
+       ]
+      },
+      "description": "One room's items in their groups, how many it should hold and what\nthe last count found - the list housekeeping counts against.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"room\": \"Your Property-101\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "record_room_count",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.record_room_count",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.record_room_count"
+       ]
+      },
+      "description": "Housekeeping records what is still in the room after the guest leaves.\n\ncounts = {item: how many}. Every item the room holds on the sheet must be\nchecked. Fewer than the sheet is a missing item (the desk sees it at\ncheckout). The sheet itself is the admin's: a count never changes it, so\na count above it, or of an item the room does not hold, is refused.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"room\": \"Your Property-101\",\n  \"counts\": \"<counts>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "stay_asset_check",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.stay_asset_check",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.stay_asset_check"
+       ]
+      },
+      "description": "What housekeeping's count of the room found, for the checkout screen:\nmissing items (fewer than before) with what the desk decided on each.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reservation\": \"RES-2026-00001\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "settle_missing_item",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.room_assets.settle_missing_item",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.room_assets.settle_missing_item"
+       ]
+      },
+      "description": "Decide one missing item at checkout. Charging needs the confirmed\ntick (the desk called the guest and it really is missing) and an amount\nthe desk types; it posts as \"Stolen / Damaged Items\" on the stay's bill.\nNot charging just records the decision.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"count\": \"<count>\",\n  \"line\": \"<line>\",\n  \"charge\": 0,\n  \"confirmed\": 0,\n  \"amount\": 1000\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
    "name": "Banquets (functions, quotations, event orders)",
    "item": [
     {
@@ -11280,7 +11803,7 @@
         "kamra.banquet.post_to_folio"
        ]
       },
-      "description": "Push the chargeable lines onto a bill. A function tied to a group\nrides the group's master folio; otherwise pass one explicitly.\n\nAlcohol is reported back rather than posted when the bill is a company\nor group folio - the same rule the folio itself enforces - so it can be\nsettled separately instead of failing the whole post.",
+      "description": "Push the chargeable lines, the service charge and the money already\nreceived onto a bill. A function tied to a group rides the group's\nmaster folio; otherwise pass one explicitly.\n\nThe bill must be open and belong to the function's property. The\nresponse lists the lines posted and the payments copied.\n\nAlcohol is reported back rather than posted when the bill is a company\nor group folio - the same rule the folio itself enforces - so it can be\nsettled separately instead of failing the whole post.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"function\": \"EVT-2026-0001\",\n  \"folio\": \"FOLIO-2026-00001\"\n}",
@@ -19708,6 +20231,43 @@
      }
     },
     {
+     "name": "bill_room_to_ota_account",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.checkin.bill_room_to_ota_account",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.checkin.bill_room_to_ota_account"
+       ]
+      },
+      "description": "The OTA collected the room: bill the room to the OTA's company account,\nso the room goes to the account at check-out and the guest settles only\nthe extras. `company` picks an account that exists; `create` takes the\nOTA's own account, opening it first when there is none (Finance or a Hotel\nAdmin). Only for a booking that says the OTA prepaid and has no company -\nwhat that means for the bill is change_stay_company's job, which this\ncalls. Hands back the check-in flow, with Who pays recorded as Company.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"create\": 0\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
      "name": "assign_checkin_room",
      "request": {
       "method": "POST",
@@ -21222,7 +21782,7 @@
       "description": "The guest's phone read a document's MRZ and sends only its text lines.\nThe server parses them again, checks every check digit and returns the\nvalues to prefill: {core, document, pack}. The guest reviews and edits\nthem on the page. A pure function of the text (and the pack's mapping):\nnothing stored about the stay comes back and nothing is written: a pack\nhook must map ONLY from the parsed document (it also gets the stay for\ncontext such as the property, never to copy stored values). A birth or\nexpiry date the document does not give comes back as \"\" (not None, unlike\nid_scan.parse_mrz_parts); the page fills a field only when it is non-empty.\ncf and front_text are optional text the phone read beside the MRZ (a fiscal\ncode, the front's lines). They are re-checked by the pack. warnings lists\nwhy a place was refused, e.g. birth_mismatch. Nothing is written.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"token\": \"<token>\",\n  \"mrz_text\": \"\",\n  \"cf\": \"\",\n  \"front_text\": \"\",\n  \"address_text\": \"\"\n}",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"mrz_text\": \"\",\n  \"cf\": \"\",\n  \"front_text\": \"\",\n  \"address_text\": \"\",\n  \"lang\": \"\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -21450,7 +22010,7 @@
         "kamra.public_api.check_voucher"
        ]
       },
-      "description": "Live promo-code feedback on the booking page. Never throws - returns\n{ok, message, discount_type, value} so the guest sees a friendly note.",
+      "description": "Live promo-code feedback on the booking page. Never throws on a bad code -\nreturns {ok, message, discount_type, value}. A code that cannot be used always\ngets the same message, whatever the reason.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"property\": \"Your Property\",\n  \"code\": \"<code>\",\n  \"nights\": 1\n}",
