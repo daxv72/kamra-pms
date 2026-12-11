@@ -1031,6 +1031,8 @@ def _holder_extra_changes(pack, holder_extra) -> tuple[dict, dict]:
 MRZ_TEXT_MAX = 200  # three TD1 lines are 92 characters; room for stray spaces
 
 
+ORDINARY_PASSPORT_CODES = ("PP", "PM")
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=60, seconds=3600)
 @rate_limit(key="token", limit=30, seconds=3600, ip_based=False)
@@ -1067,11 +1069,13 @@ def precheckin_mrz_fields(token: str, mrz_text: str = "", cf: str = "", front_te
 	if bad_nationality:
 		parts["nationality"] = ""
 	# the document type on line 1 has no check digit: P< read as PD would file an ordinary passport
-	# as diplomatic. Only the plain "P" is trusted; any other passport code is left for the guest to pick
-	is_passport = parts["document_code"].startswith("P")
-	odd_type = is_passport and len(parts["document_code"]) > 1
-	if odd_type:
-		parts = {**parts, "document_code": ""}
+	# as diplomatic. Only "P" and the ordinary-passport codes states print (PP: Austria, Luxembourg,
+	# Netherlands; PM: Switzerland) are trusted; any other passport code is left for the guest to pick
+	code = parts["document_code"]
+	is_passport = code.startswith("P")
+	odd_type = is_passport and code not in ("P", *ORDINARY_PASSPORT_CODES)
+	if odd_type or code in ORDINARY_PASSPORT_CODES:
+		parts = {**parts, "document_code": "" if odd_type else "P"}
 	pack = pack_for(res.property)
 	shown = {f["fieldname"]: f for f in [*guest_form_fields(pack, "Stay Occupant"),
 	                                     *guest_form_holder_fields(pack)]}

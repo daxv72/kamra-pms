@@ -25,12 +25,13 @@ const KEY = /CheckDigit|birthDate|expirationDate/
 const WIN = 0.24
 const STEP = 0.12
 const TARGET_HS = [30, 40, 22]
+const MARGIN = 1.8
 
 type Lines = string[]
 type Format = 30 | 36 | 44
 interface Group { n: Format; raw: Lines }
 interface Score { format: string; ok: number; total: number; all: boolean; failed: string[] }
-interface Tag { rot?: number; width?: number; strip?: string; mode: string; frames?: number }
+interface Tag { rot?: number; width?: number; strip?: string; mode: string; frames?: number; pad?: boolean }
 interface Hit {
   lines: Lines
   sc: Score
@@ -194,6 +195,18 @@ type Source = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement | ImageBit
 const dims = (s: Source): [number, number] =>
   s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight]
     : s instanceof HTMLImageElement ? [s.naturalWidth, s.naturalHeight] : [s.width, s.height]
+
+/** the photo centred on a grey field. The strips are 24% of the photo's height, so a card cropped to its edges
+ *  (a scan, a screenshot), whose three MRZ lines take over a quarter of it, never fits one strip. */
+export function withMargin(source: Source): HTMLCanvasElement {
+  const [w, h] = dims(source)
+  const c = mk(w * MARGIN, h * MARGIN)
+  const ctx = c.getContext("2d")!
+  ctx.fillStyle = "#808080"
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(source, (c.width - w) / 2, (c.height - h) / 2, w, h)
+  return c
+}
 
 /** source -> grayscale, contrast-stretched canvas `targetW` wide; optional rotation and region of interest (source px) */
 export function toGray(source: Source, targetW: number, rot = 0, roi: Roi | null = null): HTMLCanvasElement {
@@ -515,6 +528,13 @@ export class MrzReader {
         if (hit) return this._result(hit, st)
         const fixed = st.repairTop()
         if (fixed) return this._result(fixed, st)
+        // a first look failed on an upright photo: it may be a card cropped to its edges
+        if (rot === 0 && width === widths[0] && !st.expired()) {
+          const tight = await this._scanGray(toGray(withMargin(source), width), { rot, width, pad: true }, st)
+          if (tight) return this._result(tight, st)
+          const fixedTight = st.repairTop()
+          if (fixedTight) return this._result(fixedTight, st)
+        }
       }
     }
     return this._result(st.repairTop(), st)

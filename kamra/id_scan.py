@@ -76,6 +76,46 @@ def _mrz_lines(text: str) -> list[str] | None:
 	return None
 
 
+def _long_number(number: str, check: str, optional: str) -> tuple[str, str]:
+	"""A document number longer than nine characters (Belgian ID cards: twelve) puts "<" in the check
+	position and carries the rest of the number plus its check digit at the start of the optional data
+	(ICAO 9303). Returns the whole number and the check digit that covers it."""
+	if check == "<" and number.strip("<"):
+		end = optional.find("<")
+		if end >= 2:
+			return number + optional[:end - 1], optional[end - 1]
+	return number, check
+
+
+_AS_DIGIT = str.maketrans("OQDILZSGBT", "0001125687")
+
+
+def _french_id(l1: str, l2: str) -> dict | None:
+	"""The French national ID card before 2021: two lines of 36 that are not TD2. Line 2 starts with the
+	twelve characters of the card number (their check digit follows) and has no expiry date. Every check
+	digit, the composite included, must hold; None when it is not that layout."""
+	if not (l1[0] == "I" and l1[2:5] == "FRA"):
+		return None
+	# the number and the birth date are digits only: a letter there is a camera confusion (B for 8, S for 5)
+	l2 = l2[:12].translate(_AS_DIGIT) + l2[12:27] + l2[27:33].translate(_AS_DIGIT) + l2[33:]
+	number, dob, comp = l2[0:12], l2[27:33], l2[35]
+	if not (_ok(number, l2[12]) and _ok(dob, l2[33]) and comp == _check_digit(l1 + l2[:35])):
+		return None
+	clean = lambda f: " ".join(p for p in f.split("<") if p).title()  # noqa: E731
+	return {
+		"format": "FRENCH_NATIONAL_ID",
+		"document_code": l1[0:2].replace("<", ""),
+		"issuing_state": "FRA",
+		"nationality": "FRA",  # the card is only issued to French citizens and the MRZ has no nationality
+		"document_number": number,
+		"surname": clean(l1[5:30]),
+		"given_names": clean(l2[13:27]),
+		"sex": l2[34] if l2[34] in _SEX else "",
+		"birth_date": _date(dob, future=False),
+		"expiry_date": None,
+	}
+
+
 def _name_parts(field: str) -> tuple[str, str]:
 	surname, _sep, given = field.partition("<<")
 	clean = lambda s: " ".join(p for p in s.split("<") if p).title()  # noqa: E731
@@ -92,7 +132,7 @@ def parse_mrz_parts(text: str) -> dict | None:
 	if len(lines) == 3:  # TD1: number on line 1, dates on line 2, names on line 3
 		fmt = "TD1"
 		l1, l2, l3 = lines
-		number, n_cd = l1[5:14], l1[14]
+		number, n_cd = _long_number(l1[5:14], l1[14], l1[15:30])
 		dob, dob_cd, sex = l2[0:6], l2[6], l2[7]
 		exp, exp_cd, nat = l2[8:14], l2[14], l2[15:18]
 		name = l3
@@ -100,10 +140,13 @@ def parse_mrz_parts(text: str) -> dict | None:
 		l1, l2 = lines
 		fmt = "TD3" if len(l1) == 44 else "TD2"
 		name = l1[5:]
-		number, n_cd, nat = l2[0:9], l2[9], l2[10:13]
+		number, n_cd = _long_number(l2[0:9], l2[9], l2[28:])
+		nat = l2[10:13]
 		dob, dob_cd, sex = l2[13:19], l2[19], l2[20]
 		exp, exp_cd = l2[21:27], l2[27]
 	if not (_ok(number, n_cd) and _ok(dob, dob_cd) and _ok(exp, exp_cd)):
+		if fmt == "TD2" and (french := _french_id(l1, l2)):
+			return french
 		frappe.throw(_("The ID didn't read cleanly. Scan it again."))
 	surname, given = _name_parts(name)
 	return {

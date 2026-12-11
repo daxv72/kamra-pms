@@ -14469,9 +14469,11 @@ def t_guest_form_mrz_fields():
 		# line 1's document type has no check digit: P< read as PD is not trusted, the pack never sees it
 		seen = []
 		pack.mrz_to_fields = lambda parts, res: seen.append(parts["document_code"]) or {}
-		for text in (_MRZ_TD3, _MRZ_TD3.replace("P<UTO", "PDUTO")):
+		for text in (_MRZ_TD3, _MRZ_TD3.replace("P<UTO", "PPUTO"), _MRZ_TD3.replace("P<UTO", "PMUTO"),
+		             _MRZ_TD3.replace("P<UTO", "PDUTO")):
 			got = pub.precheckin_mrz_fields(token, text)
-		assert seen == ["P", ""] and "document_type_uncertain" in got["warnings"], (seen, got["warnings"])
+		# PP (AT, LU, NL) and PM (CH) are ordinary passports; PD/PS or a misread are left to the guest
+		assert seen == ["P", "P", "P", ""] and "document_type_uncertain" in got["warnings"], (seen, got["warnings"])
 		assert got["document"]["id_type"] == "Passport", got
 	assert snap() == before, (snap(), before)
 	# R18: a stored value of the booking never comes back
@@ -14666,6 +14668,35 @@ def t_guest_form_mrz_unexpected_scrubs():
 			frappe.cache.delete(frappe.cache.make_key(f"rl:{cmd}:10.254.0.32") + b":3600")
 	finally:
 		del t_guest_form_mrz_unexpected_scrubs._expect
+
+
+@check("ID scan: a twelve-character card number (Belgium) and the old French ID card read; a wrong digit still does not")
+def t_mrz_long_number_and_french_id():
+	from kamra import id_scan
+
+	# PRADO specimens. Belgian ID: the number runs into the optional data, its check digit last
+	bel = id_scan.parse_mrz_parts("IDBEL600001476<9355<<<<<<<<<<<\n1301014F2311207UTO130101987390\n"
+	                              "SPECIMEN<<SPECIMEN<<<<<<<<<<<<")
+	assert bel["document_number"] == "600001476935" and bel["format"] == "TD1", bel
+	bad = "IDBEL600001476<9356<<<<<<<<<<<\n1301014F2311207UTO130101987390\nSPECIMEN<<SPECIMEN<<<<<<<<<<<<"
+	# French ID before 2021: two lines of 36 that are not TD2, no expiry date, nationality from the issuer
+	fr_text = "IDFRABERTHIER<<<<<<<<<<<<<<<<<<<<<<<\n9409923102BS4CORINNE<<<<<<<6512068F4"
+	fr = id_scan.parse_mrz_parts(fr_text)
+	assert fr["document_number"] == "940992310285" and fr["surname"] == "Berthier", fr
+	assert fr["given_names"] == "Corinne" and fr["nationality"] == "FRA" and fr["expiry_date"] is None, fr
+	assert fr["birth_date"] == "1965-12-06" and fr["sex"] == "F" and fr["document_code"] == "ID", fr
+	# every check digit still has to hold: a changed number, birth date or name line is refused
+	for broken in (bad, fr_text.replace("BS4", "BS5"), fr_text.replace("BS4", "B94"), fr_text.replace("651206", "651207"),
+	               fr_text.replace("BERTHIER", "BERTHIEX")):
+		try:
+			id_scan.parse_mrz_parts(broken)
+		except frappe.ValidationError:
+			frappe.local.message_log = []
+		else:
+			raise AssertionError(broken)
+	# an ordinary TD2 is not taken for the French layout
+	assert id_scan.parse_mrz_parts("I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<\nD231458907UTO7408122F1204159<<<<<<<6"
+	                               )["format"] == "TD2"
 
 
 @check("country pack: a pack's own spellings of its nationality are not foreign")
@@ -14921,7 +14952,7 @@ def execute():
 		           t_guest_form_mrz_rate_limits, t_guest_form_mrz_unexpected_scrubs,
 		           t_home_nationality_aliases, t_assistant_status_perm,
 		           t_check_voucher_one_answer, t_precheckin_info_rate_limits,
-		           t_guest_read_rate_limits, t_no_default_nationality,
+		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id,
 		           t_multi_room_booking, t_company_room_levy):
 			fn()
 	finally:
