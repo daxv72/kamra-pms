@@ -187,9 +187,8 @@ def _voucher_levy_discount(reservation) -> tuple[float, float, str]:
 	pct = float(prop.get("room_levy_percent") or 0)
 	if not pct or not levy_is_percent(prop):
 		return 0.0, 0.0, ""
-	from kamra import localization
-	if localization.room_levy_lines(localization.pack_for(reservation.property), reservation,
-	                                reservation.check_in_date) is not None:
+	from kamra.pricing import pack_bills_levy
+	if pack_bills_levy(reservation.property):
 		return 0.0, 0.0, ""  # the pack bills the levy per guest; a voucher leaves it alone
 	taxed = prop.get("room_levy_taxable")
 	gst = _room_gst(reservation) if (1 if taxed is None else int(taxed)) else 0.0

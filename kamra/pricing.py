@@ -552,13 +552,25 @@ def rates_include_levy(property: str) -> bool:
 	meaningless - when the property charges no levy, or a fixed one."""
 	prop = frappe.get_cached_doc("Property", property)
 	return (bool(prop.get("rates_include_levy")) and levy_is_percent(prop)
-	        and _dec(prop.get("room_levy_percent")) > 0)
+	        and _dec(prop.get("room_levy_percent")) > 0
+	        and not pack_bills_levy(property))
+
+
+def pack_bills_levy(property: str) -> bool:
+	"""Does the country pack bill this property's room levy itself
+	(localization.room_levy_by_pack)? Then the property's own % settings -
+	rates that hold the levy, extras that carry it - have nothing to say."""
+	from kamra import localization
+	return localization.room_levy_by_pack(localization.pack_for(property), property)
 
 
 def levy_extras_percent(prop) -> Decimal:
 	"""The % an extra carries: none for a fixed levy (city tax per person or
-	per night), whatever is left in the percent field."""
-	return _dec(prop.get("room_levy_percent")) if levy_is_percent(prop) else Decimal(0)
+	per night), whatever is left in the percent field - and none when the
+	country pack bills the levy itself."""
+	if not levy_is_percent(prop) or pack_bills_levy(prop.name):
+		return Decimal(0)
+	return _dec(prop.get("room_levy_percent"))
 
 
 def levy_on_extras(property: str) -> bool:
@@ -1176,11 +1188,6 @@ def quote(
 	levy_inside = rates_include_levy(property)
 	# how extras (extra beds, meals, fees) are priced, kept on the quote
 	reading = extra_reading(property, extras_carry_levy)
-	if pack_levy is not None:
-		# the pack bills the levy per guest: the property's % features (rates
-		# that contain it, extras that carry it) have nothing to add to it
-		levy_inside = False
-		reading = {**reading, "levy_on_extras": False, "levy_included": False}
 	bed_levy = reading["levy_on_extras"]
 	small_ok = small_group_allows_stay(rt, check_in_date, check_out_date)
 	# holiday dates can charge a small party the house rate, as a weekend does

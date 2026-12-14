@@ -843,6 +843,16 @@ def room_levy_lines(pack, reservation, night) -> list[dict] | None:
 	         "occupant": str(x.get("occupant") or "")} for x in lines]
 
 
+def room_levy_by_pack(pack, property) -> bool:
+	"""True when the pack bills this property's room levy through
+	room_levy_lines (optional pack hook `bills_room_levy(property)`): the
+	property's own % settings - rates that include the levy, extras that
+	carry it, a voucher's share of it - then do not apply. A pack without
+	the hook leaves the levy to the property."""
+	fn = getattr(pack, "bills_room_levy", None)
+	return bool(fn and fn(property))
+
+
 def room_levy_nights(pack, reservation) -> dict | None:
 	"""{night: amount} of the pack's levy over every night of the stay as it
 	stands (room_levy_lines summed): what the quote charges and the folio will

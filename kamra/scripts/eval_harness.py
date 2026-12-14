@@ -15356,7 +15356,9 @@ def t_levy_per_person():
 
 	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
 	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: True
 	assert localization.room_levy_lines(generic, None, "2037-04-01") is None
+	assert localization.room_levy_by_pack(generic, P) is False
 
 	def levies(name):
 		# the levy lines still standing: neither a reversal nor reversed by one
@@ -15368,7 +15370,8 @@ def t_levy_per_person():
 		return [frappe._dict({k: v for k, v in r.items() if k not in ("name", "reversal_of")})
 		        for r in rows if not r.reversal_of and r.name not in reversed_]
 
-	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable",
+	          "levy_room_only"]
 	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
 	# the property also has a taxed % levy: the pack's lines replace it, untaxed
 	frappe.db.set_value("Property", P, {"room_levy_percent": 5, "room_levy_basis": "Percent of room rate",
@@ -15396,6 +15399,20 @@ def t_levy_per_person():
 			# and the property's % features (extras carrying the levy, rates holding it) stay
 			# out of a levy the pack bills: the quote's levy is the pack's lines alone
 			assert q["levy_on_extras"] is False and q["room_levy"] == 8.0, q
+			# a property that also says "rates include the levy" and "extras carry it": with
+			# the pack billing, neither applies (no division of the rate, no levy on extras)
+			from kamra import pricing
+			frappe.db.set_value("Property", P, {"rates_include_levy": 1, "levy_room_only": 0})
+			frappe.clear_document_cache("Property", P)
+			prop_doc = frappe.get_cached_doc("Property", P)
+			assert not pricing.rates_include_levy(P) and not pricing.levy_on_extras(P)
+			assert pricing.levy_extras_percent(prop_doc) == 0
+			assert pricing.listed_reading(P)["levy_on_extras"] is False
+			with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+				assert pricing.rates_include_levy(P) and pricing.levy_on_extras(P)
+			frappe.db.set_value("Property", P, {"rates_include_levy": 0,
+			                                    "levy_room_only": saved["levy_room_only"]})
+			frappe.clear_document_cache("Property", P)
 
 			assert post_room_night(res, "2037-04-01") is True
 			assert post_room_night(res, "2037-04-01") is False
