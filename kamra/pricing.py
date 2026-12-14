@@ -568,7 +568,8 @@ def levy_extras_percent(prop) -> Decimal:
 	"""The % an extra carries: none for a fixed levy (city tax per person or
 	per night), whatever is left in the percent field - and none when the
 	country pack bills the levy itself."""
-	if not levy_is_percent(prop) or pack_bills_levy(prop.name):
+	if not levy_is_percent(prop) or not _dec(prop.get("room_levy_percent")) \
+			or pack_bills_levy(prop.name):
 		return Decimal(0)
 	return _dec(prop.get("room_levy_percent"))
 
@@ -1188,6 +1189,10 @@ def quote(
 	levy_inside = rates_include_levy(property)
 	# how extras (extra beds, meals, fees) are priced, kept on the quote
 	reading = extra_reading(property, extras_carry_levy)
+	if pack_levy is not None:
+		# a stay sold before the pack took over the levy may still say its extras
+		# carry the property's %: the pack's levy is the only one on this quote
+		reading = {**reading, "levy_on_extras": False, "levy_included": False}
 	bed_levy = reading["levy_on_extras"]
 	small_ok = small_group_allows_stay(rt, check_in_date, check_out_date)
 	# holiday dates can charge a small party the house rate, as a weekend does

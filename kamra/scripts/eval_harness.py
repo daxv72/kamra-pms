@@ -15408,6 +15408,12 @@ def t_levy_per_person():
 			assert not pricing.rates_include_levy(P) and not pricing.levy_on_extras(P)
 			assert pricing.levy_extras_percent(prop_doc) == 0
 			assert pricing.listed_reading(P)["levy_on_extras"] is False
+			# the quote itself: rates are not divided by the levy, and a stay sold when its
+			# extras carried the property's % (snapshot) takes no % on them now
+			assert res.requote()["amount_before_tax"] == q["amount_before_tax"]
+			old = pricing.quote(**res.quote_inputs(), pack_levy=res.pack_levy_nights(),
+			                    extras_carry_levy=True)
+			assert old["levy_on_extras"] is False and old["room_levy"] == 8.0, old
 			with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
 				assert pricing.rates_include_levy(P) and pricing.levy_on_extras(P)
 			frappe.db.set_value("Property", P, {"rates_include_levy": 0,

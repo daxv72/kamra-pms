@@ -32,6 +32,9 @@ Optional withholding taxes a company payer deducts from a bill (#521):
 Optional room levy billed by the pack (per guest, its own exemptions and caps)
 instead of the property's % or fixed levy:
   room_levy_lines(reservation, night) -> list[dict] | None   (room_levy_lines below)
+  bills_room_levy(property) -> bool   (room_levy_by_pack below): MUST agree with
+    room_levy_lines (true when the pack bills that property's levy); while true,
+    the property's own % levy features do not apply
 
 Optional official FX source. Absent means the open market feed
 (kamra.ledger.market_rates):
