@@ -2523,3 +2523,13 @@ Say how many {0} go in each room.,Indica quanti {0} ci sono in ogni camera.
 {0}: this room holds {1} on the Room Assets sheet. Only an admin changes that.,{0}: questa camera ne ha {1} nel foglio Dotazioni camera. Solo un amministratore lo cambia.
 Check every item - {0} is not checked.,Controlla ogni articolo - {0} non è controllato.
 A service account calls /api/method/<name>; the cmd parameter is not accepted.,Un account di servizio chiama /api/method/<name>; il parametro cmd non è accettato.
+Your role can't open {0}.,Il tuo ruolo non può aprire {0}.
+{0} can't do that here.,{0} non può farlo qui.
+{0} couldn't finish. The error was logged for your administrator.,{0} non è riuscito a completare. L'errore è stato registrato per l'amministratore.
+{0} is not valid.,{0} non è valido.
+The page,La pagina
+The password,La password
+The request,La richiesta
+{0} has no action {1}.,{0} non ha l'azione {1}.
+Choose the first and the last day.,Scegli il primo e l'ultimo giorno.
+The last day is before the first.,L'ultimo giorno è prima del primo.

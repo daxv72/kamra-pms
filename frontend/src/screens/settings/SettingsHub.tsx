@@ -33,6 +33,7 @@ import { call, getCurrentProperty } from "../../lib/api"
 import { useT, t as translate } from "../../lib/i18n"
 import { useLocale } from "../../lib/money"
 import { serverError } from "../../lib/resource"
+import type { PanelEntry } from "../../lib/packPanels"
 import { cn } from "../../lib/utils"
 import { ModulesPage, StaffPage } from "./AccessPages"
 import { settingsSchema, setModuleEnabled, type SettingsSchema, type SettingsModule } from "./api"
@@ -54,6 +55,7 @@ import {
 import { LanguagesPage } from "./LanguagesPage"
 import { McpAccessPage } from "./McpAccessPage"
 import { ModulePage, Switch, type OptionSources } from "./ModulePage"
+import { PackPanelPage } from "./PackPanelPage"
 import { UsageReportingPage } from "./UsageReportingPage"
 import { WebhooksPage } from "./WebhooksPage"
 
@@ -125,9 +127,14 @@ const GROUPS: { id: string; label: string }[] = [
   { id: "organisation", label: "Property" },
   { id: "modules", label: "Modules" },
   { id: "access", label: "Access" },
+  { id: "country", label: "Country" },
   { id: "integrations", label: "Integrations" },
   { id: "personal", label: "You" },
 ]
+
+/** A country pack's own settings page (kamra/pack_panels.py) lives at
+ *  /settings/pack-<id>; the server says which this user may open. */
+const PACK_PREFIX = "pack-"
 
 interface NavEntry {
   id: string
@@ -155,6 +162,7 @@ export default function SettingsHub() {
   const property = getCurrentProperty()
 
   const [schema, setSchema] = useState<SettingsSchema | null>(null)
+  const [packPanels, setPackPanels] = useState<PanelEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [countries, setCountries] = useState<string[]>([])
   const [dirty, setDirty] = useState(false)
@@ -168,6 +176,11 @@ export default function SettingsHub() {
   }, [])
   useEffect(() => {
     load()
+    setPackPanels(null)
+    // a pack without pages (or any error) leaves Settings as it was
+    call<PanelEntry[]>("kamra.pack_panels.pack_panels", { property })
+      .then((rows) => setPackPanels(rows ?? []))
+      .catch(() => setPackPanels([]))
     call<{ country: string }[]>("kamra.api.localization_countries")
       .then((cs) => setCountries(cs.map((c) => c.country)))
       .catch(() => setCountries([]))
@@ -210,8 +223,12 @@ export default function SettingsHub() {
       if (p.id === "verify") return verifyOn
       return true
     })
-    return [...mods, ...custom]
-  }, [schema, country, verifyOn])
+    const packs: NavEntry[] = (packPanels ?? []).map((p) => ({
+      id: `${PACK_PREFIX}${p.id}`, title: p.title, description: p.description, group: p.group,
+      icon: p.group === "integrations" ? FileCheck2 : Landmark,
+    }))
+    return [...mods, ...custom, ...packs]
+  }, [schema, country, verifyOn, packPanels])
 
   const sources: OptionSources = useMemo(
     () => ({ countries, timezones: TIMEZONES }),
@@ -238,6 +255,9 @@ export default function SettingsHub() {
     for (const p of CUSTOM_PAGES)
       if (nav.some((n) => n.id === p.id) && has(p.title, p.description, p.keywords))
         out.push({ page: p.id, pageTitle: p.title, label: p.title, sub: p.description })
+    for (const n of nav)
+      if (n.id.startsWith(PACK_PREFIX) && has(n.title, n.description))
+        out.push({ page: n.id, pageTitle: n.title, label: n.title, sub: n.description })
     return out.slice(0, 12)
   }, [q, schema, nav, t])
 
@@ -252,7 +272,7 @@ export default function SettingsHub() {
 
   if (error)
     return <p className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-600">{translate(error)}</p>
-  if (!schema) return <p className="py-10 text-center text-sm text-zinc-400">{t("Loading…")}</p>
+  if (!schema || packPanels === null) return <p className="py-10 text-center text-sm text-zinc-400">{t("Loading…")}</p>
   if (!nav.length)
     return <p className="py-10 text-center text-sm text-zinc-500">{t("Your role has no settings to manage.")}</p>
 
@@ -447,6 +467,13 @@ export default function SettingsHub() {
             {mod.id === "fnb" && <KitchenPrintersCard property={property} />}
             {mod.id === "fnb" && <SpeedCheckCard property={property} />}
           </ModulePage>
+        ) : section.startsWith(PACK_PREFIX) ? (
+          <PackPanelPage
+            key={`${property}:${section}`}
+            property={property}
+            panelId={section.slice(PACK_PREFIX.length)}
+            onDirtyChange={setDirty}
+          />
         ) : (
           <CustomPageBody
             id={section}

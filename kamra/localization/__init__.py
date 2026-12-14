@@ -48,6 +48,38 @@ Optional official FX source. Absent means the open market feed
 (kamra.ledger.market_rates):
   market_rates(home) -> (rates, as_of)
   rates: {ISO code: home-currency units per 1 foreign unit}
+
+Optional settings pages the pack owns (a tourist tax register, the link to a
+national service, a statutory report), listed in Settings for the property.
+A pack without them changes nothing. The SPA reaches them only through
+kamra.pack_panels, which checks the Settings permission, the property scope
+and the panel's roles, passes on only what the page declares and cleans what
+comes back (has_settings_panels below):
+  settings_panels(property) -> [{id, title, description, group, roles?}]
+    id: a slug (a-z, 0-9, -); group: "country" (default) or "integrations";
+    roles: who may open it besides Hotel Admin and IT (e.g. ["Finance"])
+  settings_panel(panel_id, property) -> panel
+  save_settings_panel(panel_id, property, payload) -> panel
+    payload: {fields: {key: value}, tables: {key: [row, ...]}}, only keys the
+    page declares as editable; a password arrives only when one was typed, as
+    a pack_panels.Secret (a str masked in repr). Refuse with frappe.throw
+    (ValidationError): the message reaches the user as it is.
+  run_settings_panel_action(panel_id, property, action, payload)
+    -> {level, message, panel?, result?}; payload {period: {from, to}} (ISO
+    dates, both inclusive) for an action with needs_period
+A panel is:
+  {title, description,
+   status: {level: ok|warn|error, messages: [str]},
+   sections: [{title, description, fields: [{key, label, type, value, hint,
+     options, required, read_only, unit}]}],
+     type: text|number|check|select|date|password|textarea. A password's
+     value is never sent: the SPA gets {configured: bool}.
+   tables: [{key, label, hint, columns: [{key, label, type, options,
+     required}], rows: [{...}]}],
+   actions: [{id, label, kind: primary|default, confirm?, needs_period?,
+     log?}]   (log: write an Activity log row when it runs)
+   result: {columns, rows, totals?, filename?}   (a report-like page)}
+Labels and messages are shown as they come: translate them in the pack.
 """
 
 import importlib
@@ -192,6 +224,12 @@ def field_labels(pack, values: dict) -> dict:
 		if label:
 			out[name] = str(label)
 	return out
+
+
+def has_settings_panels(pack) -> bool:
+	"""Does the pack offer settings pages of its own (settings_panels and settings_panel)? The
+	endpoints are in kamra.pack_panels."""
+	return bool(getattr(pack, "settings_panels", None) and getattr(pack, "settings_panel", None))
 
 
 def home_country_iso3(pack) -> str | None:

@@ -15826,6 +15826,207 @@ def t_levy_exempt_pack_mode():
 		frappe.clear_document_cache("Property", P)
 
 
+def _eval_panel_pack(store: dict):
+	"""A country pack with two settings panels (one for Finance too), kept in `store`."""
+	from types import SimpleNamespace
+
+	from kamra.localization import generic
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	store.setdefault("values", {"code": "A1", "pin": "s3cret-old"})
+	store.setdefault("rows", [{"code": "X", "amount": 1}])
+	store.setdefault("calls", [])
+
+	def panels(property):
+		return [
+			{"id": "eval-tax", "title": "Eval tax", "description": "Tax register", "group": "country"},
+			{"id": "eval-report", "title": "Eval report", "description": "Totals", "group": "country",
+			 "roles": ["Finance"]},
+			{"id": "Bad Id!", "title": "dropped"},  # not a slug: never offered
+		]
+
+	def panel(panel_id, property):
+		if panel_id == "eval-report":
+			return {"title": "Eval report", "actions": [
+				{"id": "run", "label": "Run", "kind": "primary", "needs_period": True}]}
+		return {
+			"title": "Eval tax",
+			"status": {"level": "warn", "messages": ["No tariff"]},
+			"sections": [{"title": "Main", "fields": [
+				{"key": "code", "label": "Code", "type": "text", "value": store["values"]["code"]},
+				{"key": "pin", "label": "PIN", "type": "password", "value": store["values"]["pin"]},
+				{"key": "source", "label": "Source", "type": "text", "value": "Manual", "read_only": True},
+			]}],
+			"tables": [{"key": "rows", "label": "Rows",
+			            "columns": [{"key": "code", "label": "Code", "type": "text", "required": True},
+			                        {"key": "amount", "label": "Amount", "type": "number"}],
+			            "rows": store["rows"]}],
+			"actions": [{"id": "refresh", "label": "Refresh", "confirm": "Sure?", "log": True},
+			            {"id": "boom", "label": "Boom"}],
+		}
+
+	def save(panel_id, property, payload):
+		store["calls"].append(("save", panel_id, payload))
+		if payload["fields"].get("code") == "BAD":
+			frappe.throw("Code BAD is not allowed", frappe.ValidationError)
+		if payload["fields"].get("code") == "CRASH":
+			raise KeyError(f"internal {payload['fields'].get('pin')}")
+		store["values"].update(payload["fields"])
+		if "rows" in payload["tables"]:
+			store["rows"] = payload["tables"]["rows"]
+		return panel(panel_id, property)
+
+	def action(panel_id, property, act, payload):
+		store["calls"].append(("action", panel_id, act, payload))
+		if act == "boom":
+			raise RuntimeError(f"leaked {store['values']['pin']}")
+		if panel_id == "eval-report":
+			return {"level": "ok", "message": "Done", "result": {
+				"columns": [{"key": "day", "label": "Day"}, {"key": "total", "label": "Total"}],
+				"rows": [{"day": payload["period"]["from"], "total": "2.00", "extra": "dropped"}],
+				"totals": {"day": "Total", "total": "2.00"}}}
+		return {"level": "ok", "message": "Refreshed", "panel": panel(panel_id, property)}
+
+	pack.settings_panels = panels
+	pack.settings_panel = panel
+	pack.save_settings_panel = save
+	pack.run_settings_panel_action = action
+	return pack
+
+
+def _eval_user(email: str, *roles: str) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc({"doctype": "User", "email": email, "first_name": email.split("@")[0],
+		                "enabled": 1, "user_type": "System User", "send_welcome_email": 0,
+		                "roles": [{"role": r} for r in roles]}).insert(ignore_permissions=True)
+	frappe.clear_cache(user=email)
+	return email
+
+
+@check("pack settings panels: a pack without the hook offers none and every endpoint refuses")
+def t_pack_panels_no_hook():
+	from unittest import mock
+
+	from kamra import localization, pack_panels
+	from kamra.localization import generic
+
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+		assert pack_panels.pack_panels(P) == []
+		_refused(pack_panels.pack_panel, P, "eval-tax", exc=frappe.DoesNotExistError)
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", "{}", exc=frappe.DoesNotExistError)
+		_refused(pack_panels.run_pack_panel_action, P, "eval-tax", "refresh", "{}",
+		         exc=frappe.DoesNotExistError)
+
+
+@check("pack settings panels: roles, property scope, routing to the pack, passwords never returned")
+def t_pack_panels_routed():
+	from unittest import mock
+
+	from kamra import localization, pack_panels
+
+	store: dict = {}
+	pack = _eval_panel_pack(store)
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		listed = pack_panels.pack_panels(P)
+		assert [p["id"] for p in listed] == ["eval-tax", "eval-report"], listed
+		assert all("roles" not in p for p in listed), listed
+
+		# a password goes out as {configured}, never its value
+		out = pack_panels.pack_panel(P, "eval-tax")
+		assert "s3cret-old" not in frappe.as_json(out), out
+		pin = out["sections"][0]["fields"][1]
+		assert pin["value"] == {"configured": True}, pin
+		assert out["status"] == {"level": "warn", "messages": ["No tariff"]}, out["status"]
+		assert [a["id"] for a in out["actions"]] == ["refresh", "boom"], out["actions"]
+		assert "log" not in out["actions"][0], "internal flags stay on the server"
+
+		# save: routed to the pack; an empty password keeps the old one; the secret reaches the
+		# pack masked in repr (a traceback with variables never shows it)
+		res = pack_panels.save_pack_panel(
+			P, "eval-tax", frappe.as_json({"fields": {"code": "B2"},
+			                               "tables": {"rows": [{"code": "Y", "amount": 3, "junk": 1}]}}),
+			secret=frappe.as_json({"pin": ""}))
+		kind, pid, payload = store["calls"][-1]
+		assert (kind, pid) == ("save", "eval-tax") and "pin" not in payload["fields"], payload
+		assert payload["tables"]["rows"] == [{"code": "Y", "amount": 3}], payload
+		assert store["values"]["pin"] == "s3cret-old" and res["sections"][0]["fields"][0]["value"] == "B2"
+		pack_panels.save_pack_panel(P, "eval-tax", frappe.as_json({"fields": {}}),
+		                            secret=frappe.as_json({"pin": "n3w-pin"}))
+		got = store["calls"][-1][2]["fields"]["pin"]
+		assert got == "n3w-pin" and "n3w-pin" not in repr(got) and "n3w-pin" not in repr(store["calls"][-1]), got
+		log = frappe.get_all("Agent Action Log", filters={"reference_name": P, "action_type": "settings_changed"},
+		                     fields=["rationale", "before_snapshot", "after_snapshot"],
+		                     order_by="creation desc", limit=2)
+		assert log and "Eval tax" in log[0].rationale, log
+		assert all("n3w-pin" not in frappe.as_json(r) and "s3cret" not in frappe.as_json(r) for r in log), log
+
+		# a read-only field, an unknown key and a password in the open payload are refused
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"source": "x"}}),
+		         exc=frappe.ValidationError)
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"nope": 1}}),
+		         exc=frappe.ValidationError)
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"pin": "x"}}),
+		         exc=frappe.ValidationError)
+		# the pack's own validation comes back as it is; a crash as a plain message, logged without
+		# the secret or its traceback variables
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"code": "BAD"}}),
+		         exc=frappe.ValidationError, contains="Code BAD is not allowed")
+		with mock.patch.object(frappe, "log_error") as log_error:
+			msg = _refused(pack_panels.save_pack_panel, P, "eval-tax",
+			               frappe.as_json({"fields": {"code": "CRASH"}}), secret=frappe.as_json({"pin": "zz9"}),
+			               exc=frappe.ValidationError)
+			assert "zz9" not in msg and "internal" not in msg, msg
+			assert log_error.called and "zz9" not in repr(log_error.call_args), log_error.call_args
+			msg = _refused(pack_panels.run_pack_panel_action, P, "eval-tax", "boom", "{}",
+			               exc=frappe.ValidationError)
+			assert "s3cret" not in msg and "s3cret" not in repr(log_error.call_args), log_error.call_args
+		assert store["values"]["code"] == "B2", store["values"]
+
+		# actions: routed, unknown ones refused, the period checked, extra result columns dropped
+		done = pack_panels.run_pack_panel_action(P, "eval-tax", "refresh", "{}")
+		assert done["level"] == "ok" and done["message"] == "Refreshed", done
+		assert done["panel"]["sections"][0]["fields"][1]["value"] == {"configured": True}, done
+		_refused(pack_panels.run_pack_panel_action, P, "eval-tax", "nope", "{}", exc=frappe.ValidationError)
+		_refused(pack_panels.run_pack_panel_action, P, "eval-report", "run",
+		         frappe.as_json({"period": {"from": "2030-01-05", "to": "2030-01-01"}}),
+		         exc=frappe.ValidationError)
+		rep = pack_panels.run_pack_panel_action(
+			P, "eval-report", "run", frappe.as_json({"period": {"from": "2030-01-01", "to": "2030-01-31"}}))
+		assert rep["result"]["rows"] == [{"day": "2030-01-01", "total": "2.00"}], rep
+		assert rep["result"]["totals"] == {"day": "Total", "total": "2.00"}, rep
+
+		# roles: the desk sees no panel; Finance only the one that names it
+		finance = _eval_user("eval.panels.finance@kamra.local", "Finance")
+		with _as_user(FD):
+			assert pack_panels.pack_panels(P) == []
+			_refused(pack_panels.pack_panel, P, "eval-tax", exc=frappe.PermissionError)
+			_refused(pack_panels.save_pack_panel, P, "eval-tax", "{}", exc=frappe.PermissionError)
+		with _as_user(finance):
+			assert [p["id"] for p in pack_panels.pack_panels(P)] == ["eval-report"]
+			_refused(pack_panels.pack_panel, P, "eval-tax", exc=frappe.PermissionError)
+			_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"code": "F"}}),
+			         exc=frappe.PermissionError)
+			assert pack_panels.run_pack_panel_action(
+				P, "eval-report", "run",
+				frappe.as_json({"period": {"from": "2030-01-01", "to": "2030-01-02"}}))["level"] == "ok"
+
+		# property scope: an admin limited to another property is refused here
+		other = "EVAL Panels Other"
+		if not frappe.db.exists("Property", other):
+			frappe.get_doc({"doctype": "Property", "property_name": other}).insert(ignore_permissions=True)
+		admin = _eval_user("eval.panels.admin@kamra.local", "Hotel Admin")
+		frappe.get_doc({"doctype": "User Permission", "user": admin, "allow": "Property",
+		                "for_value": other}).insert(ignore_permissions=True)
+		frappe.clear_cache(user=admin)
+		with _as_user(admin):
+			assert [p["id"] for p in pack_panels.pack_panels(other)] == ["eval-tax", "eval-report"]
+			for fn, args in ((pack_panels.pack_panels, (P,)), (pack_panels.pack_panel, (P, "eval-tax")),
+			                 (pack_panels.save_pack_panel, (P, "eval-tax", "{}")),
+			                 (pack_panels.run_pack_panel_action, (P, "eval-tax", "refresh", "{}"))):
+				_refused(fn, *args, exc=frappe.PermissionError)
+	assert store["values"]["code"] == "B2", "nothing a refused call sent reached the pack"
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -15920,7 +16121,8 @@ def execute():
 		           t_multi_room_booking, t_company_room_levy,
 		           t_group_bill_blocks_last_checkout, t_ota_prepaid_company_account, t_guest_bill_buyer, t_mcp_set_room_rate_upsert,
 		           t_mcp_hurdle_rates, t_levy_per_person, t_levy_estimate_and_refresh,
-		           t_levy_register_refresh, t_levy_exempt_pack_mode):
+		           t_levy_register_refresh, t_levy_exempt_pack_mode,
+		           t_pack_panels_no_hook, t_pack_panels_routed):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
