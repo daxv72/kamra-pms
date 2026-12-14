@@ -375,10 +375,31 @@ def occupant_needs_id(pack, res, row) -> bool | None:
 def on_register_change(pack, reservation: str) -> None:
 	"""Tell the pack a stay's register data (guest details, stay holder
 	fields, occupants) was saved, from its optional on_register_change(name)
-	hook. Those writes fire no document events, so this is the only signal."""
+	hook. Those writes fire no document events, so this is the only signal.
+	A pack that bills the room levy per guest may bill another levy now: the
+	booked total follows it (Reservation.refresh_pack_levy, which never
+	raises). Nothing more for a pack or property that does not."""
 	fn = getattr(pack, "on_register_change", None)
-	if fn:
-		fn(reservation)
+	try:
+		if fn:
+			fn(reservation)
+	finally:
+		_refresh_pack_levy(pack, reservation)
+
+
+def _refresh_pack_levy(pack, reservation: str) -> None:
+	if not getattr(pack, "room_levy_lines", None):
+		return  # no levy billed by the pack: no read, no write
+	try:
+		billed = room_levy_by_pack(pack, frappe.db.get_value("Reservation", reservation, "property"))
+	except Exception:
+		from kamra.privacy import log_error_scrubbed
+		log_error_scrubbed(title="Room levy: booked total not refreshed", message=reservation,
+		                   reference_doctype="Reservation", reference_name=reservation)
+		return
+	if billed:
+		from kamra.kamra.doctype.reservation.reservation import Reservation
+		Reservation.refresh_pack_levy(reservation)
 
 
 def installed_occupant_fields(pack, doctype: str) -> list[dict]:

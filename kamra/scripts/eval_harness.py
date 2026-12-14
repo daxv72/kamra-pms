@@ -15594,6 +15594,153 @@ def t_levy_estimate_and_refresh():
 		frappe.clear_document_cache("Property", P)
 
 
+@check("levy: a register edit saved without a save (set_value) moves the booked total")
+def t_levy_register_refresh():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from frappe.utils import flt
+
+	from kamra import checkin, localization
+	from kamra.folio import post_room_night
+	from kamra.kamra.doctype.reservation.reservation import Reservation
+	from kamra.localization import generic
+
+	# the pack bills 2.00 per paying guest on the first 2 nights. The holder is exempt when the
+	# stay's holder field (asked at the desk's guest-details step) says so; `exempt` holds other
+	# guests it leaves out; `bills` switches the pack's levy off for the property.
+	state = {"exempt": set(), "bills": True}
+
+	def lines(reservation, date):
+		if not state["bills"]:
+			return None
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		out = []
+		for who in ("adult-1", "adult-2"):
+			if who in state["exempt"] or (who == "adult-1" and reservation.get("pickup_note") == "EXEMPT"):
+				continue
+			out.append({"description": f"Per-person levy {who}", "qty": 1, "rate": 2.0, "amount": 2.0,
+			            "occupant": who})
+		return out
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: state["bills"]
+	pack.OCCUPANT_FIELDS = [{"fieldname": "pickup_note", "label": "Levy note", "fieldtype": "Data",
+	                         "options": None, "required": False, "holder": "stay"}]
+
+	def stored(name):
+		return frappe.db.get_value("Reservation", name, [
+			"amount_before_tax", "amount_after_tax", "tax_amount", "quote_snapshot", "rate_lock_key",
+			"modified"], as_dict=True)
+
+	def snap(name):
+		return json.loads(stored(name).quote_snapshot)
+
+	def nights_sum(s):
+		return round(sum(s["pack_levy_nights"].values()), 2)
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	frappe.db.set_value("Property", P, {"room_levy_percent": 0, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			res, _f = _in_house("Eval Levy Register", "+91 70036 10050", "2037-07-01", "2037-07-04",
+			                    _ledger_room("LV04"))
+			was = stored(res.name)
+			assert snap(res.name)["room_levy"] == 8.0, snap(res.name)
+			# the holder's exemption typed at the guest-details step: a set_value, no save
+			checkin.save_guest_details(res.name, extra={"pickup_note": "EXEMPT"})
+			assert frappe.db.get_value("Reservation", res.name, "pickup_note") == "EXEMPT"
+			now = stored(res.name)
+			assert round(flt(was.amount_after_tax) - flt(now.amount_after_tax), 2) == 4.0, (was, now)
+			assert round(flt(was.amount_before_tax) - flt(now.amount_before_tax), 2) == 4.0
+			assert flt(now.tax_amount) == flt(was.tax_amount) and now.rate_lock_key == was.rate_lock_key
+			s = json.loads(now.quote_snapshot)
+			assert s["room_levy"] == 4.0 == nights_sum(s), s
+			# nothing more to move: no write
+			assert Reservation.refresh_pack_levy(res.name) is None
+			assert stored(res.name) == now
+
+			# a booking priced as a whole never moves
+			frappe.db.set_value("Reservation", res.name, "auto_price", 0)
+			state["exempt"].add("adult-2")
+			off = stored(res.name)
+			localization.on_register_change(pack, res.name)
+			assert stored(res.name) == off
+			assert frappe.get_doc("Reservation", res.name).sync_pack_levy() is None
+			frappe.db.set_value("Reservation", res.name, "auto_price", 1)
+			# nor a stay that is over
+			for status in ("Checked Out", "Cancelled", "No Show"):
+				frappe.db.set_value("Reservation", res.name, "status", status)
+				over = stored(res.name)
+				localization.on_register_change(pack, res.name)
+				assert stored(res.name) == over, status
+			frappe.db.set_value("Reservation", res.name, "status", "Checked In")
+			state["exempt"].clear()
+
+			# a pack that bills nothing for the property: no read of the stay, no write
+			state["bills"] = False
+			quiet = stored(res.name)
+			localization.on_register_change(pack, res.name)
+			assert stored(res.name) == quiet
+			state["bills"] = True
+
+			# re-quoted over a charged night: room_levy is the nights as the total holds them
+			assert post_room_night(frappe.get_doc("Reservation", res.name), "2037-07-01") is True
+			frappe.db.set_value("Reservation", res.name, "pickup_note", None)  # the holder pays again
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.check_out_date = "2037-07-05"
+			doc.save(ignore_permissions=True)
+			s = snap(res.name)
+			assert s["pack_levy_nights"] == {"2037-07-01": 2.0, "2037-07-02": 4.0, "2037-07-03": 0.0,
+			                                 "2037-07-04": 0.0}, s["pack_levy_nights"]
+			assert s["room_levy"] == 6.0 == nights_sum(s), s
+			# and stays on them through a later register change
+			state["exempt"].add("adult-2")
+			moved = stored(res.name)
+			localization.on_register_change(pack, res.name)
+			s = snap(res.name)
+			assert s["room_levy"] == 4.0 == nights_sum(s), s
+			assert round(flt(moved.amount_before_tax) - flt(stored(res.name).amount_before_tax), 2) == 2.0
+			state["exempt"].clear()
+
+		# a pack with no levy of its own: on_register_change reads and writes nothing
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+			plain, _f = _in_house("Eval Levy Plain", "+91 70036 10051", "2037-07-10", "2037-07-12",
+			                      _ledger_room("LV05"))
+			# booked before the pack billed: no per-night record on its quote
+			legacy, _f = _in_house("Eval Levy Legacy", "+91 70036 10052", "2037-07-10", "2037-07-12",
+			                       _ledger_room("LV06"))
+		b = stored(plain.name)
+		localization.on_register_change(generic, plain.name)
+		assert stored(plain.name) == b
+		assert "pack_levy_nights" not in snap(legacy.name) and snap(legacy.name)["room_levy"] == 0
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			b = stored(legacy.name)
+			out = Reservation.refresh_pack_levy(legacy.name)
+			assert out and out["delta"] == 8.0, out
+			assert round(flt(stored(legacy.name).amount_before_tax) - flt(b.amount_before_tax), 2) == 8.0
+			assert snap(legacy.name)["room_levy"] == 8.0 == nights_sum(snap(legacy.name))
+		# booked with the property's own (taxed) levy in its total: left alone
+		frappe.db.set_value("Property", P, "room_levy_percent", 5)
+		frappe.clear_document_cache("Property", P)
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+			own, _f = _in_house("Eval Levy Own", "+91 70036 10053", "2037-07-20", "2037-07-22",
+			                    _ledger_room("LV05"))
+		assert snap(own.name)["room_levy"] > 0
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			b = stored(own.name)
+			assert Reservation.refresh_pack_levy(own.name) is None
+			assert stored(own.name) == b
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -15687,7 +15834,8 @@ def execute():
 		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id, t_mrz_labels_follow_guest_language,
 		           t_multi_room_booking, t_company_room_levy,
 		           t_group_bill_blocks_last_checkout, t_ota_prepaid_company_account, t_guest_bill_buyer, t_mcp_set_room_rate_upsert,
-		           t_mcp_hurdle_rates, t_levy_per_person, t_levy_estimate_and_refresh):
+		           t_mcp_hurdle_rates, t_levy_per_person, t_levy_estimate_and_refresh,
+		           t_levy_register_refresh):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

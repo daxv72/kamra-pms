@@ -1098,7 +1098,7 @@ class Reservation(Document):
 			if q.get("pack_levy_nights") is not None:
 				# the pack's levy as the total below holds it, night by night: what
 				# sync_pack_levy later compares with the levy billed then
-				snap["pack_levy_nights"] = self.pack_levy_billed(q["pack_levy_nights"])
+				self._snapshot_pack_levy(snap, self.pack_levy_billed(q["pack_levy_nights"]))
 			self.quote_snapshot = json.dumps(snap, default=str)
 		# nights already charged keep what the folio holds for them (or
 		# get their adjustment lines): the totals follow the same nights
@@ -1132,6 +1132,61 @@ class Reservation(Document):
 			out[night] = float(Decimal(str(value or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 		return out
 
+	@staticmethod
+	def refresh_pack_levy(name: str) -> dict | None:
+		"""sync_pack_levy for a register edit written with set_value (guest
+		details at the desk, the guest's pre-check-in), which fires no save:
+		localization.on_register_change calls it. Only a booking whose rooms
+		are still locked as quoted; writes the levy's fields alone (db_set: a
+		full save would re-run room, overlap and status checks mid check-in).
+		Never raises into the request: a failure is rolled back and logged
+		with the booking's name only."""
+		sp = "kamra_pack_levy_refresh"
+		frappe.db.savepoint(sp)
+		try:
+			doc = frappe.get_doc("Reservation", name)
+			if not doc.get("auto_price") or not doc.room_type or not doc.get("night_rates") \
+					or doc.get("rate_lock_key") != doc.rate_lock_key_for(doc.quote_inputs()):
+				return None
+			out = doc.sync_pack_levy()
+			if not out:
+				return None
+			doc._apply_commission()
+			doc.db_set({"amount_before_tax": doc.amount_before_tax,
+			            "amount_after_tax": doc.amount_after_tax,
+			            "quote_snapshot": doc.quote_snapshot,
+			            "commission_amount": doc.commission_amount})
+			return out
+		except Exception:
+			frappe.db.rollback(save_point=sp)
+			frappe.clear_messages()
+			from kamra.privacy import log_error_scrubbed
+			log_error_scrubbed(title="Room levy: booked total not refreshed", message=name,
+			                   reference_doctype="Reservation", reference_name=name)
+			return None
+
+	def _snapshot_pack_levy(self, snap: dict, billed: dict) -> None:
+		"""Put the pack's levy as the total holds it (`billed`, {night: amount})
+		on a quote snapshot: its per-night record, room_levy as their sum in
+		cents (so it never drifts from the nights after a re-quote over charged
+		nights) and the room_levy line with it."""
+		from decimal import Decimal
+		levy = float(sum((Decimal(str(v)) for v in billed.values()), Decimal(0)))
+		snap["pack_levy_nights"] = billed
+		snap["room_levy"] = levy
+		items = snap.get("line_items") or []
+		item = next((x for x in items if x.get("component") == "room_levy"), None)
+		if abs(levy) >= 0.005:
+			if item is None:
+				item = {"component": "room_levy", "tax_amount": 0.0,
+				        "description": frappe.get_cached_value(
+				            "Property", self.property, "room_levy_label") or "Room levy"}
+				items.append(item)
+			item.update(amount=levy, nights_applied=sum(1 for v in billed.values() if v > 0))
+		elif item is not None:
+			items.remove(item)
+		snap["line_items"] = items
+
 	def sync_pack_levy(self, write: bool = True) -> dict | None:
 		"""Bring a saved booking's total to the levy the country pack bills now.
 
@@ -1150,7 +1205,9 @@ class Reservation(Document):
 		`write=False` only says what a save would do (the amend previews)."""
 		import json
 
-		if self.is_new() or not self.get("quote_snapshot") \
+		# a booking priced as a whole (an OTA total, an amount typed by the
+		# desk) keeps its total, levy or not
+		if self.is_new() or not self.get("auto_price") or not self.get("quote_snapshot") \
 				or self.status in ("Checked Out", "Cancelled", "No Show"):
 			return None
 		try:
@@ -1188,21 +1245,7 @@ class Reservation(Document):
 		if not write:
 			return out
 
-		levy = round(flt(snap.get("room_levy")) + delta, 2)
-		snap["room_levy"] = levy
-		items = snap.get("line_items") or []
-		item = next((x for x in items if x.get("component") == "room_levy"), None)
-		if abs(levy) >= 0.005:
-			if item is None:
-				item = {"component": "room_levy", "tax_amount": 0.0,
-				        "description": frappe.get_cached_value(
-				            "Property", self.property, "room_levy_label") or "Room levy"}
-				items.append(item)
-			item.update(amount=levy, nights_applied=sum(1 for v in billed.values() if v > 0))
-		elif item is not None:
-			items.remove(item)
-		snap["line_items"] = items
-		snap["pack_levy_nights"] = billed
+		self._snapshot_pack_levy(snap, billed)
 		snap["amount_before_tax"] = before
 		snap["amount_after_tax"] = after
 		snap["rounding_adjustment"] = float(rounding_for(self.property, raw))
