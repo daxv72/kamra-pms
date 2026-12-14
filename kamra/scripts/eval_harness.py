@@ -15387,6 +15387,15 @@ def t_levy_per_person():
 				native = res.requote()
 			assert round(q["amount_before_tax"] - native["amount_before_tax"], 2) == round(
 				8.0 - native["room_levy"], 2), (q["amount_before_tax"], native["amount_before_tax"])
+			# what the pack bills never moves the rate lock: a guest register that changes
+			# (exemption, name, regulation refresh) must not re-price a confirmed room
+			key = res.rate_lock_key_for(res.quote_inputs())
+			with mock.patch.object(pack, "room_levy_lines", lambda reservation, date: []):
+				assert res.rate_lock_key_for(res.quote_inputs()) == key
+				assert res.requote()["room_levy"] == 0
+			# and the property's % features (extras carrying the levy, rates holding it) stay
+			# out of a levy the pack bills: the quote's levy is the pack's lines alone
+			assert q["levy_on_extras"] is False and q["room_levy"] == 8.0, q
 
 			assert post_room_night(res, "2037-04-01") is True
 			assert post_room_night(res, "2037-04-01") is False

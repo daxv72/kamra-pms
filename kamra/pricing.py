@@ -1176,6 +1176,11 @@ def quote(
 	levy_inside = rates_include_levy(property)
 	# how extras (extra beds, meals, fees) are priced, kept on the quote
 	reading = extra_reading(property, extras_carry_levy)
+	if pack_levy is not None:
+		# the pack bills the levy per guest: the property's % features (rates
+		# that contain it, extras that carry it) have nothing to add to it
+		levy_inside = False
+		reading = {**reading, "levy_on_extras": False, "levy_included": False}
 	bed_levy = reading["levy_on_extras"]
 	small_ok = small_group_allows_stay(rt, check_in_date, check_out_date)
 	# holiday dates can charge a small party the house rate, as a weekend does

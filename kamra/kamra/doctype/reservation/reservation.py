@@ -716,12 +716,9 @@ class Reservation(Document):
 		# same rule: only when a child is exempt by age
 		if self.levy_free_children():
 			inputs["levy_free_children"] = self.levy_free_children()
-		# same rule: only when the country pack bills the levy itself, night by
-		# night; a change in what it bills (a guest's exemption) re-prices the stay
-		from kamra import localization
-		pack_levy = localization.room_levy_nights(localization.pack_for(self.property), self)
-		if pack_levy is not None:
-			inputs["pack_levy"] = pack_levy
+		# the levy a country pack bills itself (pack_levy_nights) is NOT here: it
+		# changes when the guest register does (pre-check-in, a name, a
+		# regulation refresh), and none of that may re-price a confirmed room
 		# nights the desk priced by hand: only when there are some, so every
 		# other booking's rate-lock key stays the same
 		hand = self.hand_set_prices()
@@ -744,6 +741,14 @@ class Reservation(Document):
 			if check_out:
 				inputs["check_out_time"] = check_out
 		return inputs
+
+	def pack_levy_nights(self) -> dict | None:
+		"""{night: amount} of the levy the country pack bills for this stay as
+		the register stands now, or None when the property's own levy applies.
+		Kept out of quote_inputs on purpose: it feeds a quote, never the rate
+		lock, so a guest's exemption changes the levy without re-pricing rooms."""
+		from kamra import localization
+		return localization.room_levy_nights(localization.pack_for(self.property), self)
 
 	def hand_set_prices(self) -> list[dict]:
 		"""The nights the desk priced by hand that are still inside the stay,
@@ -1035,7 +1040,8 @@ class Reservation(Document):
 			carries = booking_reading(self)["levy_on_extras"]
 		# restrictions are checked in validate_minimum_nights, which knows
 		# whether the stay changed and whether it came from a channel
-		return quote(**self.quote_inputs(), extras_carry_levy=carries,
+		return quote(**self.quote_inputs(), pack_levy=self.pack_levy_nights(),
+		             extras_carry_levy=carries,
 		             check_voucher_limits=check_voucher_limits,
 		             check_restrictions=False,
 		             exclude_reservation=None if self.is_new() else self.name)
@@ -1160,7 +1166,7 @@ class Reservation(Document):
 		so changing them leaves the room price alone."""
 		inputs = self.quote_inputs()
 		for k in ("check_in_date", "check_out_date", "meal_plan", "night_prices",
-		          "pets", "levy_exempt", "levy_free_children", "pack_levy"):
+		          "pets", "levy_exempt", "levy_free_children"):
 			inputs.pop(k, None)
 		return self.rate_lock_key_for(inputs)
 
@@ -1238,10 +1244,10 @@ class Reservation(Document):
 		from kamra.folio import voucher_room_share
 		from kamra.pricing import fixed_levy_night, levy_digits, levy_is_percent
 		# the levy the quote charges for a night; an exempt stay is quoted none.
-		# One the country pack bills (quote_inputs "pack_levy") is its own per
+		# One the country pack bills (pack_levy_nights) is its own per
 		# night, untaxed, and never follows the rate
 		party = self.quote_inputs()
-		pack_levy = party.get("pack_levy")
+		pack_levy = self.pack_levy_nights()
 		percent = levy_is_percent(prop) and pack_levy is None
 		exempt = cint(self.get("levy_exempt"))
 		levy_pct = flt(prop.get("room_levy_percent")) / 100 if percent and not exempt else 0
