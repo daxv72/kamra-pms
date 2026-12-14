@@ -35,6 +35,14 @@ instead of the property's % or fixed levy:
   bills_room_levy(property) -> bool   (room_levy_by_pack below): MUST agree with
     room_levy_lines (true when the pack bills that property's levy); while true,
     the property's own % levy features do not apply
+  room_levy_estimate(property, check_in, check_out, adults, children)
+    -> {night_iso: amount} | None   (room_levy_estimate below): the levy for a party
+    with no booking yet (the booking engine, the desk before saving), flagged as an
+    estimate on the quote; None when the pack cannot tell (the quote then has no levy)
+  The booked total follows the pack's levy as the register changes
+  (Reservation.sync_pack_levy). Not covered: a booking priced as a whole (auto
+  price off: an OTA total, an amount typed by the desk) keeps its total; the
+  folio still posts the pack's lines.
 
 Optional official FX source. Absent means the open market feed
 (kamra.ledger.market_rates):
@@ -854,6 +862,25 @@ def room_levy_by_pack(pack, property) -> bool:
 	the hook leaves the levy to the property."""
 	fn = getattr(pack, "bills_room_levy", None)
 	return bool(fn and fn(property))
+
+
+def room_levy_estimate(pack, property, check_in, check_out, adults, children) -> dict | None:
+	"""{night: amount} of the levy the pack expects from a party of `adults`
+	and `children` (billable) over [check_in, check_out), for a quote with no
+	booking behind it (optional pack hook `room_levy_estimate`). None when the
+	pack has no hook or cannot estimate this stay. A booking never uses it: its
+	quote takes the pack's real lines (room_levy_nights)."""
+	from decimal import ROUND_HALF_UP, Decimal
+
+	fn = getattr(pack, "room_levy_estimate", None)
+	if not fn:
+		return None
+	out = fn(property, str(check_in), str(check_out), int(adults or 0), int(children or 0))
+	if out is None:
+		return None
+	cent = Decimal("0.01")
+	return {str(night): float(Decimal(str(amount or 0)).quantize(cent, rounding=ROUND_HALF_UP))
+	        for night, amount in out.items()}
 
 
 def room_levy_nights(pack, reservation) -> dict | None:

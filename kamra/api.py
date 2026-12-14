@@ -7587,6 +7587,13 @@ def _reprice_preview(res, **changes) -> dict:
 	the nights that changed (Reservation.whole_price_change). One whose price
 	inputs do not change keeps its locked nightly rates."""
 	current = float(res.amount_after_tax or 0)
+	if res.get("auto_price"):
+		# a levy the country pack moved since booking (a guest exempt or added)
+		# is not this change's price: the save brings the total to it anyway
+		# (Reservation.sync_pack_levy), so it counts as where the stay stands
+		synced = res.sync_pack_levy(write=False)
+		if synced:
+			current = synced["amount_after_tax"]
 	old_key = res.get("rate_lock_key")
 	was_in, was_out = res.check_in_date, res.check_out_date
 	for k, v in changes.items():

@@ -15475,6 +15475,125 @@ def t_levy_per_person():
 		frappe.clear_document_cache("Property", P)
 
 
+@check("levy estimate on a quote; the booked total follows the pack's levy")
+def t_levy_estimate_and_refresh():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from frappe.utils import date_diff, flt
+
+	from kamra import api, localization, pricing
+	from kamra.folio import post_room_night
+	from kamra.ledger import booked_total
+	from kamra.localization import generic
+
+	# the pack bills 2.00 per paying guest on the first 2 nights; `exempt` are guests it leaves out
+	# (a register change: an exemption, a guest added). Its estimate for a party with no booking yet
+	# is 3.00 per person, so a quote shows which one it used.
+	exempt = set()
+
+	def lines(reservation, date):
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		return [{"description": f"Per-person levy {who}", "qty": 1, "rate": 2.0, "amount": 2.0,
+		         "occupant": who} for who in ("adult-1", "adult-2") if who not in exempt]
+
+	def estimate(property, check_in, check_out, adults, children):
+		return {str(add_days(check_in, i)): 3.0 * (adults + children) if i < 2 else 0.0
+		        for i in range(date_diff(check_out, check_in))}
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: True
+	pack.room_levy_estimate = estimate
+	assert localization.room_levy_estimate(generic, P, "2037-06-01", "2037-06-04", 2, 0) is None
+
+	def levy_item(q):
+		return next((x for x in q["line_items"] if x["component"] == "room_levy"), None)
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	# the property's own taxed 5% levy never shows once the pack bills
+	frappe.db.set_value("Property", P, {"room_levy_percent": 5, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			# a quote with no booking (desk before saving, booking engine) carries the estimate
+			q = pricing.quote(P, RT, "2037-06-01", "2037-06-04", 2, 1)
+			assert q["room_levy"] == 18.0 and q["room_levy_estimate"] is True, q
+			item = levy_item(q)
+			assert item["amount"] == 18.0 and item["tax_amount"] == 0 and item["nights_applied"] == 2 \
+				and item["room_levy_estimate"] is True, item
+			assert pricing.quote(P, RT, "2037-06-01", "2037-06-04", 2, 1, levy_exempt=True)["room_levy"] == 0
+			desk = api.get_quote(P, RT, "2037-06-01", "2037-06-04", 2, 0)
+			assert desk["room_levy"] == 12.0 and desk["room_levy_estimate"] is True, desk
+			# a pack that cannot estimate (an ambiguous tariff): no levy, never the property's %
+			with mock.patch.object(pack, "room_levy_estimate", lambda *a: None):
+				none = pricing.quote(P, RT, "2037-06-01", "2037-06-04", 2, 0)
+				assert none["room_levy"] == 0 and none["room_levy_estimate"] is False, none
+				assert not levy_item(none) and none["levy_on_extras"] is False, none
+
+			# a booking quotes the pack's real lines, not the estimate
+			res, _f = _in_house("Eval Levy Estimate", "+91 70036 10040", "2037-06-01", "2037-06-04",
+			                    _ledger_room("LV03"))
+			snap = json.loads(res.quote_snapshot)
+			assert snap["room_levy"] == 8.0 and snap["room_levy_estimate"] is False, snap
+			assert res.requote()["room_levy"] == 8.0
+			before, tax = flt(res.amount_before_tax), flt(res.tax_amount)
+			rows = [(str(r.stay_date), flt(r.rate), flt(r.gst_rate)) for r in res.night_rates]
+			key = res.rate_lock_key
+
+			def state(name):
+				d = frappe.get_doc("Reservation", name)
+				return d, json.loads(d.quote_snapshot)
+
+			def check_consistent(d, s, levy):
+				assert flt(d.amount_after_tax) == booked_total(
+					P, round(flt(d.amount_before_tax) + flt(d.tax_amount), 2)), d.amount_after_tax
+				assert [(str(r.stay_date), flt(r.rate), flt(r.gst_rate)) for r in d.night_rates] == rows
+				assert d.rate_lock_key == key and flt(d.tax_amount) == tax
+				assert s["room_levy"] == levy and levy_item(s)["amount"] == levy, s
+				assert s["amount_before_tax"] == flt(d.amount_before_tax), s
+				assert s["amount_after_tax"] == flt(d.amount_after_tax), s
+				assert s["totals"]["total"] == flt(d.amount_after_tax), s
+
+			# a guest becomes exempt after booking: only the levy part of the total moves
+			exempt.add("adult-2")
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.save(ignore_permissions=True)
+			doc, snap = state(res.name)
+			assert round(flt(doc.amount_before_tax) - before, 2) == -4.0, (doc.amount_before_tax, before)
+			check_consistent(doc, snap, 4.0)
+			# saving again changes nothing
+			stamp = (doc.amount_before_tax, doc.amount_after_tax, doc.quote_snapshot)
+			doc.save(ignore_permissions=True)
+			doc, snap = state(res.name)
+			assert (doc.amount_before_tax, doc.amount_after_tax, doc.quote_snapshot) == stamp
+
+			# a charged night keeps what the folio holds (2.00); the nights to come follow the pack
+			assert post_room_night(doc, "2037-06-01") is True
+			exempt.clear()
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.save(ignore_permissions=True)
+			doc, snap = state(res.name)
+			assert round(flt(doc.amount_before_tax) - before, 2) == -2.0, (doc.amount_before_tax, before)
+			check_consistent(doc, snap, 6.0)
+			assert snap["pack_levy_nights"] == {"2037-06-01": 2.0, "2037-06-02": 4.0, "2037-06-03": 0.0}, snap
+
+			# an amend preview does not count a pending levy change as the amend's price change
+			exempt.add("adult-2")  # night 2 drops to 2.00, not saved yet
+			doc = frappe.get_doc("Reservation", res.name)
+			stored_before = flt(doc.amount_before_tax)
+			p = api._reprice_preview(doc, check_out_date="2037-06-05")
+			assert p["current_amount"] == booked_total(P, round(stored_before - 2.0 + tax, 2)), p
+			doc.save(ignore_permissions=True)
+			assert flt(frappe.db.get_value("Reservation", res.name, "amount_after_tax")) == p["new_amount"]
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -15568,7 +15687,7 @@ def execute():
 		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id, t_mrz_labels_follow_guest_language,
 		           t_multi_room_booking, t_company_room_levy,
 		           t_group_bill_blocks_last_checkout, t_ota_prepaid_company_account, t_guest_bill_buyer, t_mcp_set_room_rate_upsert,
-		           t_mcp_hurdle_rates, t_levy_per_person):
+		           t_mcp_hurdle_rates, t_levy_per_person, t_levy_estimate_and_refresh):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False
