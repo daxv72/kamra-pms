@@ -7858,6 +7858,11 @@ def set_levy_exempt(reservation: str, exempt: int, reason: str = "", dry_run: in
 	want = 1 if cint(exempt) else 0
 	if cint(doc.get("levy_exempt")) == want:
 		return {"ok": True, "changed": False}
+	if want:
+		# before any line is voided: a pack that bills per guest takes no
+		# stay-wide exemption (lifting one already stored stays possible)
+		from kamra.kamra.doctype.reservation.reservation import refuse_levy_exempt_by_pack
+		refuse_levy_exempt_by_pack(doc.property)
 	from kamra.folio import post_missing_levy, posted_levy_lines, void_charge
 	lines = posted_levy_lines(doc.name) if want else []
 	if cint(dry_run):

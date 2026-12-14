@@ -213,6 +213,17 @@ def rooms_out_of_sale(room_type: str, dates: list[str]) -> dict[str, int]:
 	        for d in dates}
 
 
+def refuse_levy_exempt_by_pack(property: str) -> None:
+	"""Throw when the country pack bills this property's levy per guest: a
+	stay-wide exemption would zero the bill while the pack's register still
+	counts paying guests. The exemptions belong to each guest there."""
+	from kamra.pricing import pack_bills_levy
+	if pack_bills_levy(property):
+		frappe.throw(_("This property's levy is billed per guest by its country pack. "
+		               "Exempt the guests on the guest register instead of the whole stay."),
+		             title=_("Levy exemption"))
+
+
 class Reservation(Document):
 	def autoname(self):
 		# RES-<year>-00001, the year being the property's financial year, so
@@ -429,12 +440,26 @@ class Reservation(Document):
 		self.validate_villa_lockout()
 		self.validate_type_capacity()
 		self.validate_cancellation_path()
+		self.validate_levy_exempt()
 		self.apply_negotiated_rate_plan()
 		self.keep_hand_set_nights()
 		self.split_held_nights_again()
 		self.follow_new_dates()  # see whole_price_change
 		self.apply_pricing()
 		self.stamp_room_assignment()
+
+	def validate_levy_exempt(self):
+		"""A stay cannot be made exempt as a whole where the country pack bills
+		the levy per guest (pricing.pack_bills_levy): the pack's own register
+		would still count paying guests. Only the change to exempt is refused;
+		a stay already stored exempt keeps it, and lifting it is allowed."""
+		if not cint(self.get("levy_exempt")) or not self.property:
+			return
+		if not self.is_new():
+			before = self.get_doc_before_save()
+			if before is None or cint(before.get("levy_exempt")):
+				return
+		refuse_levy_exempt_by_pack(self.property)
 
 	def stamp_room_assignment(self):
 		"""Who put the guest in this room, and when. Every writer that
@@ -1210,6 +1235,9 @@ class Reservation(Document):
 		if self.is_new() or not self.get("auto_price") or not self.get("quote_snapshot") \
 				or self.status in ("Checked Out", "Cancelled", "No Show"):
 			return None
+		from kamra.pricing import pack_bills_levy
+		if not pack_bills_levy(self.property):
+			return None  # the property's own levy, as quoted: nothing to read
 		try:
 			snap = json.loads(self.quote_snapshot)
 		except (TypeError, ValueError):
@@ -1405,7 +1433,6 @@ class Reservation(Document):
 		# the levy the quote charges for a night; an exempt stay is quoted none.
 		# One the country pack bills (pack_levy_nights) is its own per
 		# night, untaxed, and never follows the rate
-		party = self.quote_inputs()
 		pack_levy = self.pack_levy_nights()
 		percent = levy_is_percent(prop) and pack_levy is None
 		exempt = cint(self.get("levy_exempt"))
@@ -1414,6 +1441,7 @@ class Reservation(Document):
 		# only the party and the number of nights the city taxes
 		fixed, cap = 0.0, cint(prop.get("room_levy_max_nights"))
 		if pack_levy is None and not percent and any(flt(r["rate"]) for r in rows):
+			party = self.quote_inputs()  # only here: it reads the database
 			fixed = float(fixed_levy_night(
 				prop, party["adults"], party["children"], exempt, self.room_type,
 				party.get("levy_free_children", 0)))
