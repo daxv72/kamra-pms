@@ -716,6 +716,12 @@ class Reservation(Document):
 		# same rule: only when a child is exempt by age
 		if self.levy_free_children():
 			inputs["levy_free_children"] = self.levy_free_children()
+		# same rule: only when the country pack bills the levy itself, night by
+		# night; a change in what it bills (a guest's exemption) re-prices the stay
+		from kamra import localization
+		pack_levy = localization.room_levy_nights(localization.pack_for(self.property), self)
+		if pack_levy is not None:
+			inputs["pack_levy"] = pack_levy
 		# nights the desk priced by hand: only when there are some, so every
 		# other booking's rate-lock key stays the same
 		hand = self.hand_set_prices()
@@ -1154,7 +1160,7 @@ class Reservation(Document):
 		so changing them leaves the room price alone."""
 		inputs = self.quote_inputs()
 		for k in ("check_in_date", "check_out_date", "meal_plan", "night_prices",
-		          "pets", "levy_exempt", "levy_free_children"):
+		          "pets", "levy_exempt", "levy_free_children", "pack_levy"):
 			inputs.pop(k, None)
 		return self.rate_lock_key_for(inputs)
 
@@ -1231,20 +1237,25 @@ class Reservation(Document):
 		prop = frappe.get_cached_doc("Property", self.property)
 		from kamra.folio import voucher_room_share
 		from kamra.pricing import fixed_levy_night, levy_digits, levy_is_percent
-		# the levy the quote charges for a night; an exempt stay is quoted none
-		percent = levy_is_percent(prop)
+		# the levy the quote charges for a night; an exempt stay is quoted none.
+		# One the country pack bills (quote_inputs "pack_levy") is its own per
+		# night, untaxed, and never follows the rate
+		party = self.quote_inputs()
+		pack_levy = party.get("pack_levy")
+		percent = levy_is_percent(prop) and pack_levy is None
 		exempt = cint(self.get("levy_exempt"))
 		levy_pct = flt(prop.get("room_levy_percent")) / 100 if percent and not exempt else 0
 		# a fixed levy (city tax per person / night) does not follow the rate,
 		# only the party and the number of nights the city taxes
 		fixed, cap = 0.0, cint(prop.get("room_levy_max_nights"))
-		if not percent and any(flt(r["rate"]) for r in rows):
-			party = self.quote_inputs()
+		if pack_levy is None and not percent and any(flt(r["rate"]) for r in rows):
 			fixed = float(fixed_levy_night(
 				prop, party["adults"], party["children"], exempt, self.room_type,
 				party.get("levy_free_children", 0)))
 
 		def quoted_levy(night, rate):
+			if pack_levy is not None:
+				return 0.0 if exempt else flt(pack_levy.get(night))
 			if percent:
 				return rate * levy_pct
 			return 0.0 if cap and date_diff(night, self.check_in_date) >= cap else fixed
@@ -1257,7 +1268,7 @@ class Reservation(Document):
 			filters={"reservation": self.name, "charge_type": "Room Levy",
 			         "reversal_of": ["is", "not set"]})} if voucher_share else set()
 		levy_taxed = cint(prop.get("room_levy_taxable")
-		                  if prop.get("room_levy_taxable") is not None else 1)
+		                  if prop.get("room_levy_taxable") is not None else 1) and pack_levy is None
 		# the reversal is the exact charged rate; the replacement and the
 		# credit have to use the same decimals or the difference comes back
 		money = f",.{digits}f"

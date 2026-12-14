@@ -1148,10 +1148,13 @@ def quote(
 	levy_exempt: bool = False,
 	levy_free_children: int = 0,
 	voucher_cap: float = 0,
+	pack_levy: dict | None = None,
 ) -> dict:
 	"""`voucher_cap` is this stay's share of a flat voucher that one booking
 	spreads over several rooms; 0 means the whole voucher. A percentage
-	voucher ignores it."""
+	voucher ignores it. `pack_levy` ({night: amount}) is the levy the country
+	pack bills for a booking (Reservation.quote_inputs); it replaces the
+	property's own."""
 	# a stay for a company is priced on the plan the company negotiated,
 	# unless the caller named a plan of its own
 	company_plan = False
@@ -1503,9 +1506,14 @@ def quote(
 	# net of discount, posted per night as its own folio line
 	# - or a fixed amount per person or per room night (city tax), which a
 	# discount does not touch
+	# - or what the country pack bills itself, night by night (`pack_levy`,
+	# localization.room_levy_nights), untaxed, in place of the property's
 	levy_pct = _dec(prop.get("room_levy_percent") or 0) if levy_is_percent(prop) else Decimal(0)
 	levy = levy_tax = Decimal(0)
-	if levy_pct > 0 and room_total and not levy_exempt:
+	if pack_levy is not None:
+		if not levy_exempt:
+			levy = sum((_dec(v) for v in pack_levy.values()), Decimal(0))
+	elif levy_pct > 0 and room_total and not levy_exempt:
 		room_net = room_total * (taxable / subtotal) if subtotal else room_total
 		levy = room_net * levy_pct / Decimal(100)
 	elif room_total:
@@ -1513,7 +1521,8 @@ def quote(
 			prop, adults, children, levy_exempt, room_type, levy_free_children
 		) * fixed_levy_nights(prop, billable_nights)
 	if levy:
-		if cint(prop.get("room_levy_taxable") if prop.get("room_levy_taxable") is not None else 1):
+		if pack_levy is None and cint(
+				prop.get("room_levy_taxable") if prop.get("room_levy_taxable") is not None else 1):
 			avg_gst = room_tax / room_total * Decimal(100)
 			levy_tax = levy * avg_gst / Decimal(100)
 		tax += levy_tax
@@ -1600,7 +1609,9 @@ def quote(
 			"description": prop.get("room_levy_label") or "Room levy",
 			"amount": float(levy),
 			"tax_amount": float(levy_tax),
-			"nights_applied": billable_nights if levy_is_percent(prop)
+			"nights_applied": sum(1 for v in pack_levy.values() if _dec(v) > 0)
+				if pack_levy is not None
+				else billable_nights if levy_is_percent(prop)
 				else fixed_levy_nights(prop, billable_nights),
 		})
 	if extras_levy:

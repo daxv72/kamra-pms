@@ -15335,6 +15335,114 @@ def t_mcp_hurdle_rates():
 				frappe.delete_doc("Hurdle Rate", hname, force=True, ignore_permissions=True)
 
 
+@check("levy per person")
+def t_levy_per_person():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, localization
+	from kamra.folio import charged_nights, post_remaining_nights, post_room_night
+	from kamra.localization import generic
+
+	# a pack that charges each paying guest 2.00 a night for the first 2 nights of the stay; the
+	# third guest is exempt (amount 0: no line). An empty list means "nothing this night", never
+	# the property's own levy.
+	def lines(reservation, date):
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		return [{"description": f"Per-person levy {who}", "qty": 1, "rate": amount,
+		         "amount": amount, "occupant": who}
+		        for who, amount in (("adult-1", 2.0), ("adult-2", 2.0), ("child-1", 0.0))]
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	assert localization.room_levy_lines(generic, None, "2037-04-01") is None
+
+	def levies(name):
+		# the levy lines still standing: neither a reversal nor reversed by one
+		rows = frappe.get_all(
+			"Folio Charge", filters={"reservation": name, "charge_type": "Room Levy"},
+			fields=["name", "reversal_of", "posting_date", "description", "qty", "rate", "amount",
+			        "gst_rate", "auto_posted"], order_by="posting_date, description")
+		reversed_ = {r.reversal_of for r in rows if r.reversal_of}
+		return [frappe._dict({k: v for k, v in r.items() if k not in ("name", "reversal_of")})
+		        for r in rows if not r.reversal_of and r.name not in reversed_]
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	# the property also has a taxed % levy: the pack's lines replace it, untaxed
+	frappe.db.set_value("Property", P, {"room_levy_percent": 5, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			res, _folio = _in_house("Eval Levy Person", "+91 70036 10036", "2037-04-01", "2037-04-04",
+			                        _ledger_room("LV01"))
+			# the quote, hence the booked total, carries what the nights will post
+			q = res.requote()
+			assert q["room_levy"] == 8.0, q["room_levy"]
+			item = next(x for x in q["line_items"] if x["component"] == "room_levy")
+			assert item["amount"] == 8.0 and item["tax_amount"] == 0 and item["nights_applied"] == 2, item
+			with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+				native = res.requote()
+			assert round(q["amount_before_tax"] - native["amount_before_tax"], 2) == round(
+				8.0 - native["room_levy"], 2), (q["amount_before_tax"], native["amount_before_tax"])
+
+			assert post_room_night(res, "2037-04-01") is True
+			assert post_room_night(res, "2037-04-01") is False
+			post_remaining_nights(frappe.get_doc("Reservation", res.name))
+			first = levies(res.name)
+			assert [(str(x.posting_date), x.description, float(x.amount)) for x in first] == [
+				("2037-04-01", "Per-person levy adult-1", 2.0), ("2037-04-01", "Per-person levy adult-2", 2.0),
+				("2037-04-02", "Per-person levy adult-1", 2.0), ("2037-04-02", "Per-person levy adult-2", 2.0),
+			], first
+			assert all(float(x.gst_rate) == 0 and x.auto_posted == 1 and float(x.rate) == 2.0
+			           and float(x.qty) == 1 for x in first), first
+			# night 3 has its room line and no levy (the cap)
+			assert frappe.db.exists("Folio Charge", {"reservation": res.name, "charge_type": "Room",
+			                                         "posting_date": "2037-04-03"})
+			# posting again (night audit and checkout both call it) changes nothing
+			post_remaining_nights(frappe.get_doc("Reservation", res.name))
+			assert levies(res.name) == first
+			# charged_nights counts the per-person lines as the night's levy, and a requote of the
+			# stay in house moves nothing for them
+			cn = charged_nights(res.name)
+			assert cn["2037-04-01"]["levy_base"] == 4.0 and cn["2037-04-01"]["levy_tax"] == 0, cn
+			assert cn["2037-04-03"]["levy_base"] == 0, cn
+			doc = frappe.get_doc("Reservation", res.name)
+			hold = doc.hold_charged_nights(doc.quote_night_rows(doc.requote()))
+			assert hold["base"] == 0 and hold["tax"] == 0 and not hold["lines"], hold
+			# one more night: past the cap, nothing new, the levy in the total stays 8
+			doc.check_out_date = "2037-04-05"
+			doc.save(ignore_permissions=True)
+			post_remaining_nights(frappe.get_doc("Reservation", res.name))
+			assert levies(res.name) == first
+			assert frappe.get_doc("Reservation", res.name).requote()["room_levy"] == 8.0
+			# the stay made exempt: every line voided, nothing in the quote; liable again: reposted
+			before = float(frappe.db.get_value("Reservation", res.name, "amount_before_tax"))
+			out = api.set_levy_exempt(res.name, 1, reason="eval exempt")
+			assert out["voided"] == 4 and not levies(res.name), out
+			after = float(frappe.db.get_value("Reservation", res.name, "amount_before_tax"))
+			assert round(before - after, 2) == 8.0, (before, after)
+			assert frappe.get_doc("Reservation", res.name).requote()["room_levy"] == 0
+			out = api.set_levy_exempt(res.name, 0, reason="eval liable")
+			assert out["posted"] == 4, out
+			assert [(str(x.posting_date), float(x.amount)) for x in levies(res.name)] == [
+				(str(x.posting_date), float(x.amount)) for x in first]
+			again = float(frappe.db.get_value("Reservation", res.name, "amount_before_tax"))
+			assert round(again - after, 2) == 8.0, (again, after)
+		# a pack without the hook (None): the property's own % levy, as before
+		plain, _f = _in_house("Eval Levy Percent", "+91 70036 10037", "2037-04-10", "2037-04-11",
+		                      _ledger_room("LV02"))
+		post_room_night(plain, "2037-04-10")
+		pct = levies(plain.name)
+		assert len(pct) == 1 and pct[0].description.endswith("5%") and float(pct[0].amount) > 0, pct
+		assert plain.requote()["room_levy"] > 0
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -15428,7 +15536,7 @@ def execute():
 		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id, t_mrz_labels_follow_guest_language,
 		           t_multi_room_booking, t_company_room_levy,
 		           t_group_bill_blocks_last_checkout, t_ota_prepaid_company_account, t_guest_bill_buyer, t_mcp_set_room_rate_upsert,
-		           t_mcp_hurdle_rates):
+		           t_mcp_hurdle_rates, t_levy_per_person):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

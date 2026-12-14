@@ -29,6 +29,10 @@ and the accessors refuse rather than fall back to another country's:
 Optional withholding taxes a company payer deducts from a bill (#521):
   WITHHOLDING_TAXES = [{"code", "label", "rates": [...]}]
 
+Optional room levy billed by the pack (per guest, its own exemptions and caps)
+instead of the property's % or fixed levy:
+  room_levy_lines(reservation, night) -> list[dict] | None   (room_levy_lines below)
+
 Optional official FX source. Absent means the open market feed
 (kamra.ledger.market_rates):
   market_rates(home) -> (rates, as_of)
@@ -814,6 +818,52 @@ def _hook(pack, name, *args):
 		frappe.db.rollback(save_point=sp)
 		frappe.log_error(title=f"e-invoicing: {name} failed")
 		return None
+
+
+def room_levy_lines(pack, reservation, night) -> list[dict] | None:
+	"""The room levy a pack bills itself for one night of a stay (a tourist
+	tax per guest, with its own exemptions and caps), as folio lines
+	[{description, qty, rate, amount, occupant}]: amounts before tax and never
+	taxed. None (a pack without `room_levy_lines(reservation, night)`, or one
+	that leaves this stay alone) keeps the property's own levy, a % or a fixed
+	amount. An empty list: nothing is due that night, and nothing else is
+	charged in its place."""
+	from frappe.utils import getdate
+
+	fn = getattr(pack, "room_levy_lines", None)
+	if not fn:
+		return None
+	lines = fn(reservation, getdate(night))
+	if lines is None:
+		return None
+	return [{"description": str(x.get("description") or ""),
+	         "qty": x.get("qty") or 1,
+	         "rate": round(float(x.get("rate") or 0), 2),
+	         "amount": round(float(x.get("amount") or 0), 2),
+	         "occupant": str(x.get("occupant") or "")} for x in lines]
+
+
+def room_levy_nights(pack, reservation) -> dict | None:
+	"""{night: amount} of the pack's levy over every night of the stay as it
+	stands (room_levy_lines summed): what the quote charges and the folio will
+	post. None when the pack leaves the levy to the property."""
+	from decimal import Decimal
+
+	from frappe.utils import add_days, getdate
+
+	if not getattr(pack, "room_levy_lines", None) or not reservation.get("check_in_date") \
+			or not reservation.get("check_out_date"):
+		return None
+	night, end = getdate(reservation.check_in_date), getdate(reservation.check_out_date)
+	end = max(end, getdate(add_days(night, 1)))  # day use bills its one date
+	out = {}
+	while night < end:
+		lines = room_levy_lines(pack, reservation, night)
+		if lines is None:
+			return None
+		out[str(night)] = float(sum((Decimal(str(x["amount"])) for x in lines), Decimal(0)))
+		night = getdate(add_days(night, 1))
+	return out
 
 
 def fiscal_invoicing(pack) -> bool:
