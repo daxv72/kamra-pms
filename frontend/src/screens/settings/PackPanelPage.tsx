@@ -452,7 +452,7 @@ export function PackPanelPage({
 
       {(changed.length > 0 || msg) && (
         <div className="sticky bottom-4 z-30">
-          <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 py-3 ps-4 pe-16 shadow-lg backdrop-blur">
             {changed.length > 0 && (
               <span className="text-sm text-zinc-700">
                 {changed.length === 1 ? t("1 unsaved change") : t("{n} unsaved changes", { n: changed.length })}
