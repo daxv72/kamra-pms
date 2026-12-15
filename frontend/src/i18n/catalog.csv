@@ -5003,6 +5003,7 @@ Passed,Passed,ناجح,Aprobado,Aprovado,通过,Superato,,,translated
 Passport,Passport,جواز سفر,Pasaporte,Passaporte,护照,Passaporto,,,translated
 Passport (photo page),Passport (photo page),,,,,Passaporto (pagina con la foto),,,needs_translation
 Password,Password,كلمة المرور,Contraseña,Senha,密码,Password,screens/Login.tsx,,translated
+Password set,Password set,,,,,Impostata,screens/settings/PackPanelPage.tsx,,needs_translation
 Password updated. Signing you in…,Password updated. Signing you in…,تم تحديث كلمة المرور. جارٍ تسجيل الدخول…,Contraseña actualizada. Iniciando sesión…,Senha atualizada. A iniciar sessão…,密码已更新，正在登录…,Password aggiornata. Accesso in corso…,screens/UpdatePassword.tsx,,translated
 Paste an sk-… key,Paste an sk-… key,الصق مفتاح sk-…,Pegue una clave sk-…,Cole uma chave sk-…,粘贴 sk-… 密钥,Incolla una chiave sk-…,,,translated
 Paste from Excel,Paste from Excel,لصق من Excel,Pegar desde Excel,Colar do Excel,从 Excel 粘贴,Incolla da Excel,components/GroupBookingDialog.tsx; components/GroupControl.tsx,,translated
@@ -6205,7 +6206,7 @@ Session,Session,الجلسة,Sesión,Sessão,会话,Sessione,screens/Banquet.tsx
 Session price,Session price,سعر الجلسة,Precio por sesión,Preço da sessão,场次价格,Prezzo sessione,screens/Recreation.tsx,,translated
 Sessions,Sessions,الجلسات,Sesiones,Sessões,会话,Sessioni,screens/CashierSessions.tsx,,translated
 Sessions opened without choosing a till.,Sessions opened without choosing a till.,جلسات فُتحت دون اختيار صندوق.,Sesiones abiertas sin elegir caja.,Sessões abertas sem seleção de caixa.,未选择钱箱即开班的班次。,Sessioni aperte senza scegliere una cassa.,screens/CashierBoard.tsx,,translated
-Set,Set,تعيين,Establecer,Definir,设置,Imposta,screens/Inventory.tsx; screens/TapeChart.tsx; screens/settings/PackPanelPage.tsx,,translated
+Set,Set,تعيين,Establecer,Definir,设置,Imposta,screens/Inventory.tsx; screens/TapeChart.tsx,,translated
 Set a rate,Set a rate,تحديد سعر,Definir una tarifa,Definir tarifa,设定房价,Imposta una tariffa,screens/UnitOwners.tsx,,translated
 Set by hand,Set by hand,محدد يدويًا,Fijado manualmente,Definido manualmente,手动设定,Impostato a mano,components/StayRates.tsx,,translated
 "Set each room type's base rate, extra adult and child prices.","Set each room type's base rate, extra adult and child prices.",حدّد السعر الأساسي لكل نوع غرفة وأسعار البالغ والطفل الإضافيين.,Configure la tarifa base de cada tipo de habitación y los precios de adultos y menores adicionales.,"Defina a tarifa base de cada tipo de quarto, preços extras para adultos e crianças.",设置各房型基础房价、额外成人及儿童加人价。,"Imposta tariffa base, prezzo adulto extra e bambino per ogni tipologia camera.",,,translated

@@ -87,7 +87,7 @@ function FieldControl({
           placeholder={set ? t("Saved - type to replace") : t("Not set")}
           onChange={(e) => onSecret(e.target.value)}
         />
-        <Badge tone={set ? "green" : "zinc"}>{set ? t("Set") : t("Not set")}</Badge>
+        <Badge tone={set ? "green" : "zinc"}>{set ? t("Password set") : t("Not set")}</Badge>
       </div>
     )
   }

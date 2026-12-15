@@ -11,6 +11,8 @@ Passwords: a password field goes out as {"configured": bool}, never its value. A
 apart from the payload, in the `secret` argument (Frappe masks a request argument and a variable of that
 name in its logs), and reaches the pack as a `Secret`: a str whose repr is masked, so a traceback with
 variables never shows it. An empty one is dropped, so saving leaves the stored password as it was.
+Not covered: Frappe's Recorder (System Console > Recorder), while it runs, stores every request's
+form_dict as sent, `secret` included, in the cache. Keep the Recorder off in production.
 """
 
 import json
