@@ -793,7 +793,8 @@ def _system_prompt(property: str, settings, lang: str | None = None) -> str:
 	symbol = (frappe.db.get_value("Currency", currency, "symbol") or "").strip() if currency else ""
 	inclusive = bool(prop.get("rates_include_tax"))
 	tax_mode = "rates include taxes" if inclusive else "rates exclude taxes"
-	if prop.get("rates_include_levy") and float(prop.get("room_levy_percent") or 0) > 0:
+	from kamra.pricing import rates_include_levy
+	if rates_include_levy(property, prop):
 		tax_mode += ", and the displayed rates already include the room levy"
 	today = getdate(nowdate())
 	week = ", ".join(f"{d:%A} {d}" for d in (add_days(today, i) for i in range(1, 8)))
@@ -816,9 +817,8 @@ def assistant_status(property: str):
 	# Never return the key - only a masked tail so admins can confirm one is set,
 	# and only to whoever may configure the assistant (the help panel and the
 	# copilot read just "enabled"; ask_help is held by housekeeping too).
-	key_hint = ("••••" + key[-4:]) if (
-		key and len(key) >= 4 and frappe.has_permission(
-			"Copilot Conversation", "configure", ignore_share_permissions=True)) else None
+	can_configure = frappe.has_permission("Copilot Conversation", "configure", ignore_share_permissions=True)
+	key_hint = ("••••" + key[-4:]) if (key and len(key) >= 4 and can_configure) else None
 	base = (s.base_url if s else None) or "https://api.openai.com/v1"
 	return {
 		"enabled": bool(s and s.enabled and key),

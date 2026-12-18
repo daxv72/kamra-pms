@@ -213,6 +213,17 @@ def rooms_out_of_sale(room_type: str, dates: list[str]) -> dict[str, int]:
 	        for d in dates}
 
 
+def refuse_levy_exempt_by_pack(property: str) -> None:
+	"""Throw when the country pack bills this property's levy per guest: a
+	stay-wide exemption would zero the bill while the pack's register still
+	counts paying guests. The exemptions belong to each guest there."""
+	from kamra.pricing import pack_bills_levy
+	if pack_bills_levy(property):
+		frappe.throw(_("This property's levy is billed per guest by its country pack. "
+		               "Exempt the guests on the guest register instead of the whole stay."),
+		             title=_("Levy exemption"))
+
+
 class Reservation(Document):
 	def autoname(self):
 		# RES-<year>-00001, the year being the property's financial year, so
@@ -429,12 +440,26 @@ class Reservation(Document):
 		self.validate_villa_lockout()
 		self.validate_type_capacity()
 		self.validate_cancellation_path()
+		self.validate_levy_exempt()
 		self.apply_negotiated_rate_plan()
 		self.keep_hand_set_nights()
 		self.split_held_nights_again()
 		self.follow_new_dates()  # see whole_price_change
 		self.apply_pricing()
 		self.stamp_room_assignment()
+
+	def validate_levy_exempt(self):
+		"""A stay cannot be made exempt as a whole where the country pack bills
+		the levy per guest (pricing.pack_bills_levy): the pack's own register
+		would still count paying guests. Only the change to exempt is refused;
+		a stay already stored exempt keeps it, and lifting it is allowed."""
+		if not cint(self.get("levy_exempt")) or not self.property:
+			return
+		if not self.is_new():
+			before = self.get_doc_before_save()
+			if before is None or cint(before.get("levy_exempt")):
+				return
+		refuse_levy_exempt_by_pack(self.property)
 
 	def stamp_room_assignment(self):
 		"""Who put the guest in this room, and when. Every writer that
@@ -716,6 +741,9 @@ class Reservation(Document):
 		# same rule: only when a child is exempt by age
 		if self.levy_free_children():
 			inputs["levy_free_children"] = self.levy_free_children()
+		# the levy a country pack bills itself (pack_levy_nights) is NOT here: it
+		# changes when the guest register does (pre-check-in, a name, a
+		# regulation refresh), and none of that may re-price a confirmed room
 		# nights the desk priced by hand: only when there are some, so every
 		# other booking's rate-lock key stays the same
 		hand = self.hand_set_prices()
@@ -738,6 +766,14 @@ class Reservation(Document):
 			if check_out:
 				inputs["check_out_time"] = check_out
 		return inputs
+
+	def pack_levy_nights(self) -> dict | None:
+		"""{night: amount} of the levy the country pack bills for this stay as
+		the register stands now, or None when the property's own levy applies.
+		Kept out of quote_inputs on purpose: it feeds a quote, never the rate
+		lock, so a guest's exemption changes the levy without re-pricing rooms."""
+		from kamra import localization
+		return localization.room_levy_nights(localization.pack_for(self.property), self)
 
 	def hand_set_prices(self) -> list[dict]:
 		"""The nights the desk priced by hand that are still inside the stay,
@@ -1029,7 +1065,11 @@ class Reservation(Document):
 			carries = booking_reading(self)["levy_on_extras"]
 		# restrictions are checked in validate_minimum_nights, which knows
 		# whether the stay changed and whether it came from a channel
-		return quote(**self.quote_inputs(), extras_carry_levy=carries,
+		# a booking's levy is the pack's lines for its guests, never the estimate
+		# a quote with no booking gets
+		return quote(**self.quote_inputs(), pack_levy=self.pack_levy_nights(),
+		             levy_estimate=False,
+		             extras_carry_levy=carries,
 		             check_voucher_limits=check_voucher_limits,
 		             check_restrictions=False,
 		             exclude_reservation=None if self.is_new() else self.name)
@@ -1055,6 +1095,8 @@ class Reservation(Document):
 		if (not self.is_new() and self.get("night_rates")
 				and self.get("rate_lock_key") == key
 				and not self.has_value_changed("auto_price")):
+			# the rooms keep their price; the levy the pack bills may have moved
+			self.sync_pack_levy()
 			self._apply_commission()
 			return
 
@@ -1078,6 +1120,10 @@ class Reservation(Document):
 			import json
 			snap = dict(q)
 			snap["idempotency_key"] = getattr(self, "idempotency_key", None)
+			if q.get("pack_levy_nights") is not None:
+				# the pack's levy as the total below holds it, night by night: what
+				# sync_pack_levy later compares with the levy billed then
+				self._snapshot_pack_levy(snap, self.pack_levy_billed(q["pack_levy_nights"]))
 			self.quote_snapshot = json.dumps(snap, default=str)
 		# nights already charged keep what the folio holds for them (or
 		# get their adjustment lines): the totals follow the same nights
@@ -1090,6 +1136,159 @@ class Reservation(Document):
 				flt(self.amount_before_tax) + flt(self.tax_amount), 2))
 		self.rate_lock_key = key
 		self._apply_commission()
+
+	def pack_levy_billed(self, pack_levy: dict) -> dict:
+		"""{night: levy the booked total holds for it}, from the pack's levy
+		`pack_levy` ({night: amount}): a night already charged counts what its
+		folio holds (charged_nights: a voided line no longer does), any other
+		what the pack bills now, nothing on an exempt stay. The same split
+		hold_charged_nights makes when the stay is re-quoted."""
+		from decimal import ROUND_HALF_UP, Decimal
+		charged = {}
+		if not self.is_new():
+			from kamra.folio import charged_nights
+			from kamra.pricing import room_rate_digits
+			charged = charged_nights(self.name, room_rate_digits(self.property))
+		exempt = cint(self.get("levy_exempt"))
+		out = {}
+		for night, amount in pack_levy.items():
+			night = str(night)
+			value = charged[night]["levy_base"] if night in charged else 0 if exempt else amount
+			out[night] = float(Decimal(str(value or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+		return out
+
+	@staticmethod
+	def refresh_pack_levy(name: str) -> dict | None:
+		"""sync_pack_levy for a register edit written with set_value (guest
+		details at the desk, the guest's pre-check-in), which fires no save:
+		localization.on_register_change calls it. Only a booking whose rooms
+		are still locked as quoted; writes the levy's fields alone (db_set: a
+		full save would re-run room, overlap and status checks mid check-in).
+		Never raises into the request: a failure is rolled back and logged
+		with the booking's name only."""
+		sp = "kamra_pack_levy_refresh"
+		frappe.db.savepoint(sp)
+		try:
+			doc = frappe.get_doc("Reservation", name)
+			if not doc.get("auto_price") or not doc.room_type or not doc.get("night_rates") \
+					or doc.get("rate_lock_key") != doc.rate_lock_key_for(doc.quote_inputs()):
+				return None
+			out = doc.sync_pack_levy()
+			if not out:
+				return None
+			doc._apply_commission()
+			doc.db_set({"amount_before_tax": doc.amount_before_tax,
+			            "amount_after_tax": doc.amount_after_tax,
+			            "quote_snapshot": doc.quote_snapshot,
+			            "commission_amount": doc.commission_amount})
+			return out
+		except Exception:
+			frappe.db.rollback(save_point=sp)
+			frappe.clear_messages()
+			from kamra.privacy import log_error_scrubbed
+			log_error_scrubbed(title="Room levy: booked total not refreshed", message=name,
+			                   reference_doctype="Reservation", reference_name=name)
+			return None
+
+	def _snapshot_pack_levy(self, snap: dict, billed: dict) -> None:
+		"""Put the pack's levy as the total holds it (`billed`, {night: amount})
+		on a quote snapshot: its per-night record, room_levy as their sum in
+		cents (so it never drifts from the nights after a re-quote over charged
+		nights) and the room_levy line with it."""
+		from decimal import Decimal
+		levy = float(sum((Decimal(str(v)) for v in billed.values()), Decimal(0)))
+		snap["pack_levy_nights"] = billed
+		snap["room_levy"] = levy
+		items = snap.get("line_items") or []
+		item = next((x for x in items if x.get("component") == "room_levy"), None)
+		if abs(levy) >= 0.005:
+			if item is None:
+				item = {"component": "room_levy", "tax_amount": 0.0,
+				        "description": frappe.get_cached_value(
+				            "Property", self.property, "room_levy_label") or "Room levy"}
+				items.append(item)
+			item.update(amount=levy, nights_applied=sum(1 for v in billed.values() if v > 0))
+		elif item is not None:
+			items.remove(item)
+		snap["line_items"] = items
+
+	def sync_pack_levy(self, write: bool = True) -> dict | None:
+		"""Bring a saved booking's total to the levy the country pack bills now.
+
+		The pack's levy stays out of the rate lock (quote_inputs), so a guest who
+		becomes exempt or joins the register never re-prices the rooms; this moves
+		only the levy part of the total: amount_before_tax by the difference
+		between the levy billed now (pack_levy_billed) and the one the quote
+		snapshot records, amount_after_tax through the bill's rounding (as
+		apply_quote), and the snapshot's levy, its line and totals with them.
+		Tax (the pack's levy is untaxed), night_rates and rate_lock_key stay.
+
+		Nothing for a booking whose levy the pack does not bill, a stay that is
+		over (checked out, cancelled, no-show), or one whose snapshot carried
+		the property's own levy (its tax could not follow). Idempotent. Returns
+		{delta, amount_before_tax, amount_after_tax}, or None when nothing moves;
+		`write=False` only says what a save would do (the amend previews)."""
+		import json
+
+		# a booking priced as a whole (an OTA total, an amount typed by the
+		# desk) keeps its total, levy or not
+		if self.is_new() or not self.get("auto_price") or not self.get("quote_snapshot") \
+				or self.status in ("Checked Out", "Cancelled", "No Show"):
+			return None
+		from kamra.pricing import pack_bills_levy
+		if not pack_bills_levy(self.property):
+			return None  # the property's own levy, as quoted: nothing to read
+		try:
+			snap = json.loads(self.quote_snapshot)
+		except (TypeError, ValueError):
+			return None
+		if not isinstance(snap, dict):
+			return None
+		pack_levy = self.pack_levy_nights()
+		if pack_levy is None:
+			return None  # the property's own levy, as quoted
+		recorded = snap.get("pack_levy_nights")
+		if recorded is None:
+			# quoted before the pack billed: it takes the pack's levy only when the
+			# total held no levy of the property's own
+			if flt(snap.get("room_levy")) or flt(snap.get("extras_levy")):
+				return None
+			recorded = {}
+		billed = self.pack_levy_billed(pack_levy)
+		if billed == {str(k): flt(v) for k, v in recorded.items()}:
+			return None
+		from decimal import Decimal
+
+		from kamra.ledger import booked_total, rounding_for
+		from kamra.pricing import advance_amount
+
+		def cents(values):
+			return sum((Decimal(str(v)) for v in values), Decimal(0))
+
+		delta = float(cents(billed.values()) - cents(recorded.values()))
+		before = round(flt(self.amount_before_tax) + delta, 2)
+		raw = round(before + flt(self.tax_amount), 2)
+		after = booked_total(self.property, raw)
+		out = {"delta": delta, "amount_before_tax": before, "amount_after_tax": after}
+		if not write:
+			return out
+
+		self._snapshot_pack_levy(snap, billed)
+		snap["amount_before_tax"] = before
+		snap["amount_after_tax"] = after
+		snap["rounding_adjustment"] = float(rounding_for(self.property, raw))
+		snap["tax_percent"] = round(flt(self.tax_amount) / before * 100, 2) if before else 0
+		totals = snap.get("totals")
+		if isinstance(totals, dict):
+			totals["subtotal"] = round(flt(totals.get("subtotal")) + delta, 2)
+			totals["total"] = after
+		advance = snap.get("advance")
+		if isinstance(advance, dict) and advance.get("percent") is not None:
+			advance["amount"] = advance_amount(self.property, after, advance.get("percent"))
+		self.quote_snapshot = json.dumps(snap, default=str)
+		self.amount_before_tax = before
+		self.amount_after_tax = after
+		return out
 
 	def set_night_rates(self, q: dict) -> tuple[float, float]:
 		"""Lock the quote's nights on the booking - the rates the folio bills.
@@ -1231,20 +1430,25 @@ class Reservation(Document):
 		prop = frappe.get_cached_doc("Property", self.property)
 		from kamra.folio import voucher_room_share
 		from kamra.pricing import fixed_levy_night, levy_digits, levy_is_percent
-		# the levy the quote charges for a night; an exempt stay is quoted none
-		percent = levy_is_percent(prop)
+		# the levy the quote charges for a night; an exempt stay is quoted none.
+		# One the country pack bills (pack_levy_nights) is its own per
+		# night, untaxed, and never follows the rate
+		pack_levy = self.pack_levy_nights()
+		percent = levy_is_percent(prop) and pack_levy is None
 		exempt = cint(self.get("levy_exempt"))
 		levy_pct = flt(prop.get("room_levy_percent")) / 100 if percent and not exempt else 0
 		# a fixed levy (city tax per person / night) does not follow the rate,
 		# only the party and the number of nights the city taxes
 		fixed, cap = 0.0, cint(prop.get("room_levy_max_nights"))
-		if not percent and any(flt(r["rate"]) for r in rows):
-			party = self.quote_inputs()
+		if pack_levy is None and not percent and any(flt(r["rate"]) for r in rows):
+			party = self.quote_inputs()  # only here: it reads the database
 			fixed = float(fixed_levy_night(
 				prop, party["adults"], party["children"], exempt, self.room_type,
 				party.get("levy_free_children", 0)))
 
 		def quoted_levy(night, rate):
+			if pack_levy is not None:
+				return 0.0 if exempt else flt(pack_levy.get(night))
 			if percent:
 				return rate * levy_pct
 			return 0.0 if cap and date_diff(night, self.check_in_date) >= cap else fixed
@@ -1257,7 +1461,7 @@ class Reservation(Document):
 			filters={"reservation": self.name, "charge_type": "Room Levy",
 			         "reversal_of": ["is", "not set"]})} if voucher_share else set()
 		levy_taxed = cint(prop.get("room_levy_taxable")
-		                  if prop.get("room_levy_taxable") is not None else 1)
+		                  if prop.get("room_levy_taxable") is not None else 1) and pack_levy is None
 		# the reversal is the exact charged rate; the replacement and the
 		# credit have to use the same decimals or the difference comes back
 		money = f",.{digits}f"

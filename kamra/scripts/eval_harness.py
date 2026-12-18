@@ -14945,7 +14945,10 @@ def t_guest_form_mrz_rate_limits():
 		try:
 			frappe.cache.delete(ip_key, tok_key)
 			assert call()["document"]["id_number"] == "L898902C3"
-			assert int(frappe.cache.get(ip_key)) == 1 and int(frappe.cache.get(tok_key)) == 1
+			# Frappe's rate limiter writes raw keys; make_key above already prefixes them with the site.
+			ip_hits = frappe.cache.get(ip_key)  # nosemgrep: frappe-cache-breaks-multitenancy
+			tok_hits = frappe.cache.get(tok_key)  # nosemgrep: frappe-cache-breaks-multitenancy
+			assert int(ip_hits) == 1 and int(tok_hits) == 1
 			frappe.cache.setex(tok_key, 3600, 30)  # the 31st call on one link
 			_refused(call, exc=frappe.RateLimitExceededError)
 			frappe.cache.setex(tok_key, 3600, 1)
@@ -15335,6 +15338,698 @@ def t_mcp_hurdle_rates():
 				frappe.delete_doc("Hurdle Rate", hname, force=True, ignore_permissions=True)
 
 
+@check("levy per person")
+def t_levy_per_person():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, localization
+	from kamra.folio import charged_nights, post_remaining_nights, post_room_night
+	from kamra.localization import generic
+
+	# a pack that charges each paying guest 2.00 a night for the first 2 nights of the stay; the
+	# third guest is exempt (amount 0: no line). An empty list means "nothing this night", never
+	# the property's own levy.
+	def lines(reservation, date):
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		return [{"description": f"Per-person levy {who}", "qty": 1, "rate": amount,
+		         "amount": amount, "occupant": who}
+		        for who, amount in (("adult-1", 2.0), ("adult-2", 2.0), ("child-1", 0.0))]
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: True
+	assert localization.room_levy_lines(generic, None, "2037-04-01") is None
+	assert localization.room_levy_by_pack(generic, P) is False
+
+	def levies(name):
+		# the levy lines still standing: neither a reversal nor reversed by one
+		rows = frappe.get_all(
+			"Folio Charge", filters={"reservation": name, "charge_type": "Room Levy"},
+			fields=["name", "reversal_of", "posting_date", "description", "qty", "rate", "amount",
+			        "gst_rate", "auto_posted"], order_by="posting_date, description")
+		reversed_ = {r.reversal_of for r in rows if r.reversal_of}
+		return [frappe._dict({k: v for k, v in r.items() if k not in ("name", "reversal_of")})
+		        for r in rows if not r.reversal_of and r.name not in reversed_]
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable",
+	          "levy_room_only"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	# the property also has a taxed % levy: the pack's lines replace it, untaxed
+	frappe.db.set_value("Property", P, {"room_levy_percent": 5, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			res, _folio = _in_house("Eval Levy Person", "+91 70036 10036", "2037-04-01", "2037-04-04",
+			                        _ledger_room("LV01"))
+			# the quote, hence the booked total, carries what the nights will post
+			q = res.requote()
+			assert q["room_levy"] == 8.0, q["room_levy"]
+			item = next(x for x in q["line_items"] if x["component"] == "room_levy")
+			assert item["amount"] == 8.0 and item["tax_amount"] == 0 and item["nights_applied"] == 2, item
+			with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+				native = res.requote()
+			assert round(q["amount_before_tax"] - native["amount_before_tax"], 2) == round(
+				8.0 - native["room_levy"], 2), (q["amount_before_tax"], native["amount_before_tax"])
+			# what the pack bills never moves the rate lock: a guest register that changes
+			# (exemption, name, regulation refresh) must not re-price a confirmed room
+			key = res.rate_lock_key_for(res.quote_inputs())
+			with mock.patch.object(pack, "room_levy_lines", lambda reservation, date: []):
+				assert res.rate_lock_key_for(res.quote_inputs()) == key
+				assert res.requote()["room_levy"] == 0
+			# and the property's % features (extras carrying the levy, rates holding it) stay
+			# out of a levy the pack bills: the quote's levy is the pack's lines alone
+			assert q["levy_on_extras"] is False and q["room_levy"] == 8.0, q
+			# a property that also says "rates include the levy" and "extras carry it": with
+			# the pack billing, neither applies (no division of the rate, no levy on extras)
+			from kamra import pricing
+			frappe.db.set_value("Property", P, {"rates_include_levy": 1, "levy_room_only": 0})
+			frappe.clear_document_cache("Property", P)
+			prop_doc = frappe.get_cached_doc("Property", P)
+			assert not pricing.rates_include_levy(P) and not pricing.levy_on_extras(P)
+			assert pricing.levy_extras_percent(prop_doc) == 0
+			assert pricing.listed_reading(P)["levy_on_extras"] is False
+			# the quote itself: rates are not divided by the levy, and a stay sold when its
+			# extras carried the property's % (snapshot) takes no % on them now
+			assert res.requote()["amount_before_tax"] == q["amount_before_tax"]
+			old = pricing.quote(**res.quote_inputs(), pack_levy=res.pack_levy_nights(),
+			                    extras_carry_levy=True)
+			assert old["levy_on_extras"] is False and old["room_levy"] == 8.0, old
+			with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+				assert pricing.rates_include_levy(P) and pricing.levy_on_extras(P)
+			frappe.db.set_value("Property", P, {"rates_include_levy": 0,
+			                                    "levy_room_only": saved["levy_room_only"]})
+			frappe.clear_document_cache("Property", P)
+
+			assert post_room_night(res, "2037-04-01") is True
+			assert post_room_night(res, "2037-04-01") is False
+			post_remaining_nights(frappe.get_doc("Reservation", res.name))
+			first = levies(res.name)
+			assert [(str(x.posting_date), x.description, float(x.amount)) for x in first] == [
+				("2037-04-01", "Per-person levy adult-1", 2.0), ("2037-04-01", "Per-person levy adult-2", 2.0),
+				("2037-04-02", "Per-person levy adult-1", 2.0), ("2037-04-02", "Per-person levy adult-2", 2.0),
+			], first
+			assert all(float(x.gst_rate) == 0 and x.auto_posted == 1 and float(x.rate) == 2.0
+			           and float(x.qty) == 1 for x in first), first
+			# night 3 has its room line and no levy (the cap)
+			assert frappe.db.exists("Folio Charge", {"reservation": res.name, "charge_type": "Room",
+			                                         "posting_date": "2037-04-03"})
+			# posting again (night audit and checkout both call it) changes nothing
+			post_remaining_nights(frappe.get_doc("Reservation", res.name))
+			assert levies(res.name) == first
+			# charged_nights counts the per-person lines as the night's levy, and a requote of the
+			# stay in house moves nothing for them
+			cn = charged_nights(res.name)
+			assert cn["2037-04-01"]["levy_base"] == 4.0 and cn["2037-04-01"]["levy_tax"] == 0, cn
+			assert cn["2037-04-03"]["levy_base"] == 0, cn
+			doc = frappe.get_doc("Reservation", res.name)
+			hold = doc.hold_charged_nights(doc.quote_night_rows(doc.requote()))
+			assert hold["base"] == 0 and hold["tax"] == 0 and not hold["lines"], hold
+			# one more night: past the cap, nothing new, the levy in the total stays 8
+			doc.check_out_date = "2037-04-05"
+			doc.save(ignore_permissions=True)
+			post_remaining_nights(frappe.get_doc("Reservation", res.name))
+			assert levies(res.name) == first
+			assert frappe.get_doc("Reservation", res.name).requote()["room_levy"] == 8.0
+			# a stay-wide exemption is refused while the pack bills per guest (t_levy_exempt_pack_mode).
+			# One stored before the pack took the levy over (made here with the pack not yet billing):
+			# every line voided, nothing in the quote; liable again: reposted
+			before = float(frappe.db.get_value("Reservation", res.name, "amount_before_tax"))
+			with mock.patch.object(pack, "bills_room_levy", lambda property: False):
+				out = api.set_levy_exempt(res.name, 1, reason="eval exempt")
+			assert out["voided"] == 4 and not levies(res.name), out
+			after = float(frappe.db.get_value("Reservation", res.name, "amount_before_tax"))
+			assert round(before - after, 2) == 8.0, (before, after)
+			assert frappe.get_doc("Reservation", res.name).requote()["room_levy"] == 0
+			out = api.set_levy_exempt(res.name, 0, reason="eval liable")
+			assert out["posted"] == 4, out
+			assert [(str(x.posting_date), float(x.amount)) for x in levies(res.name)] == [
+				(str(x.posting_date), float(x.amount)) for x in first]
+			again = float(frappe.db.get_value("Reservation", res.name, "amount_before_tax"))
+			assert round(again - after, 2) == 8.0, (again, after)
+		# a pack without the hook (None): the property's own % levy, as before
+		plain, _f = _in_house("Eval Levy Percent", "+91 70036 10037", "2037-04-10", "2037-04-11",
+		                      _ledger_room("LV02"))
+		post_room_night(plain, "2037-04-10")
+		pct = levies(plain.name)
+		assert len(pct) == 1 and pct[0].description.endswith("5%") and float(pct[0].amount) > 0, pct
+		assert plain.requote()["room_levy"] > 0
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
+@check("levy estimate on a quote; the booked total follows the pack's levy")
+def t_levy_estimate_and_refresh():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from frappe.utils import date_diff, flt
+
+	from kamra import api, localization, pricing
+	from kamra.folio import post_room_night
+	from kamra.ledger import booked_total
+	from kamra.localization import generic
+
+	# the pack bills 2.00 per paying guest on the first 2 nights; `exempt` are guests it leaves out
+	# (a register change: an exemption, a guest added). Its estimate for a party with no booking yet
+	# is 3.00 per person, so a quote shows which one it used.
+	exempt = set()
+
+	def lines(reservation, date):
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		return [{"description": f"Per-person levy {who}", "qty": 1, "rate": 2.0, "amount": 2.0,
+		         "occupant": who} for who in ("adult-1", "adult-2") if who not in exempt]
+
+	def estimate(property, check_in, check_out, adults, children):
+		return {str(add_days(check_in, i)): 3.0 * (adults + children) if i < 2 else 0.0
+		        for i in range(date_diff(check_out, check_in))}
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: True
+	pack.room_levy_estimate = estimate
+	assert localization.room_levy_estimate(generic, P, "2037-06-01", "2037-06-04", 2, 0) is None
+
+	def levy_item(q):
+		return next((x for x in q["line_items"] if x["component"] == "room_levy"), None)
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	# the property's own taxed 5% levy never shows once the pack bills
+	frappe.db.set_value("Property", P, {"room_levy_percent": 5, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			# a quote with no booking (desk before saving, booking engine) carries the estimate
+			q = pricing.quote(P, RT, "2037-06-01", "2037-06-04", 2, 1)
+			assert q["room_levy"] == 18.0 and q["room_levy_estimate"] is True, q
+			item = levy_item(q)
+			assert item["amount"] == 18.0 and item["tax_amount"] == 0 and item["nights_applied"] == 2 \
+				and item["room_levy_estimate"] is True, item
+			assert pricing.quote(P, RT, "2037-06-01", "2037-06-04", 2, 1, levy_exempt=True)["room_levy"] == 0
+			desk = api.get_quote(P, RT, "2037-06-01", "2037-06-04", 2, 0)
+			assert desk["room_levy"] == 12.0 and desk["room_levy_estimate"] is True, desk
+			# a pack that cannot estimate (an ambiguous tariff): no levy, never the property's %
+			with mock.patch.object(pack, "room_levy_estimate", lambda *a: None):
+				none = pricing.quote(P, RT, "2037-06-01", "2037-06-04", 2, 0)
+				assert none["room_levy"] == 0 and none["room_levy_estimate"] is False, none
+				assert not levy_item(none) and none["levy_on_extras"] is False, none
+
+			# a booking quotes the pack's real lines, not the estimate
+			res, _f = _in_house("Eval Levy Estimate", "+91 70036 10040", "2037-06-01", "2037-06-04",
+			                    _ledger_room("LV03"))
+			snap = json.loads(res.quote_snapshot)
+			assert snap["room_levy"] == 8.0 and snap["room_levy_estimate"] is False, snap
+			assert res.requote()["room_levy"] == 8.0
+			before, tax = flt(res.amount_before_tax), flt(res.tax_amount)
+			rows = [(str(r.stay_date), flt(r.rate), flt(r.gst_rate)) for r in res.night_rates]
+			key = res.rate_lock_key
+
+			def state(name):
+				d = frappe.get_doc("Reservation", name)
+				return d, json.loads(d.quote_snapshot)
+
+			def check_consistent(d, s, levy):
+				assert flt(d.amount_after_tax) == booked_total(
+					P, round(flt(d.amount_before_tax) + flt(d.tax_amount), 2)), d.amount_after_tax
+				assert [(str(r.stay_date), flt(r.rate), flt(r.gst_rate)) for r in d.night_rates] == rows
+				assert d.rate_lock_key == key and flt(d.tax_amount) == tax
+				assert s["room_levy"] == levy and levy_item(s)["amount"] == levy, s
+				assert s["amount_before_tax"] == flt(d.amount_before_tax), s
+				assert s["amount_after_tax"] == flt(d.amount_after_tax), s
+				assert s["totals"]["total"] == flt(d.amount_after_tax), s
+
+			# a guest becomes exempt after booking: only the levy part of the total moves
+			exempt.add("adult-2")
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.save(ignore_permissions=True)
+			doc, snap = state(res.name)
+			assert round(flt(doc.amount_before_tax) - before, 2) == -4.0, (doc.amount_before_tax, before)
+			check_consistent(doc, snap, 4.0)
+			# saving again changes nothing
+			stamp = (doc.amount_before_tax, doc.amount_after_tax, doc.quote_snapshot)
+			doc.save(ignore_permissions=True)
+			doc, snap = state(res.name)
+			assert (doc.amount_before_tax, doc.amount_after_tax, doc.quote_snapshot) == stamp
+
+			# a charged night keeps what the folio holds (2.00); the nights to come follow the pack
+			assert post_room_night(doc, "2037-06-01") is True
+			exempt.clear()
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.save(ignore_permissions=True)
+			doc, snap = state(res.name)
+			assert round(flt(doc.amount_before_tax) - before, 2) == -2.0, (doc.amount_before_tax, before)
+			check_consistent(doc, snap, 6.0)
+			assert snap["pack_levy_nights"] == {"2037-06-01": 2.0, "2037-06-02": 4.0, "2037-06-03": 0.0}, snap
+
+			# an amend preview does not count a pending levy change as the amend's price change
+			exempt.add("adult-2")  # night 2 drops to 2.00, not saved yet
+			doc = frappe.get_doc("Reservation", res.name)
+			stored_before = flt(doc.amount_before_tax)
+			p = api._reprice_preview(doc, check_out_date="2037-06-05")
+			assert p["current_amount"] == booked_total(P, round(stored_before - 2.0 + tax, 2)), p
+			doc.save(ignore_permissions=True)
+			assert flt(frappe.db.get_value("Reservation", res.name, "amount_after_tax")) == p["new_amount"]
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
+@check("levy: a register edit saved without a save (set_value) moves the booked total")
+def t_levy_register_refresh():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from frappe.utils import flt
+
+	from kamra import checkin, localization
+	from kamra.folio import post_room_night
+	from kamra.kamra.doctype.reservation.reservation import Reservation
+	from kamra.localization import generic
+
+	# the pack bills 2.00 per paying guest on the first 2 nights. The holder is exempt when the
+	# stay's holder field (asked at the desk's guest-details step) says so; `exempt` holds other
+	# guests it leaves out; `bills` switches the pack's levy off for the property.
+	state = {"exempt": set(), "bills": True}
+
+	def lines(reservation, date):
+		if not state["bills"]:
+			return None
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		out = []
+		for who in ("adult-1", "adult-2"):
+			if who in state["exempt"] or (who == "adult-1" and reservation.get("pickup_note") == "EXEMPT"):
+				continue
+			out.append({"description": f"Per-person levy {who}", "qty": 1, "rate": 2.0, "amount": 2.0,
+			            "occupant": who})
+		return out
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: state["bills"]
+	pack.OCCUPANT_FIELDS = [{"fieldname": "pickup_note", "label": "Levy note", "fieldtype": "Data",
+	                         "options": None, "required": False, "holder": "stay"}]
+
+	def stored(name):
+		return frappe.db.get_value("Reservation", name, [
+			"amount_before_tax", "amount_after_tax", "tax_amount", "quote_snapshot", "rate_lock_key",
+			"modified"], as_dict=True)
+
+	def snap(name):
+		return json.loads(stored(name).quote_snapshot)
+
+	def nights_sum(s):
+		return round(sum(s["pack_levy_nights"].values()), 2)
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	frappe.db.set_value("Property", P, {"room_levy_percent": 0, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			res, _f = _in_house("Eval Levy Register", "+91 70036 10050", "2037-07-01", "2037-07-04",
+			                    _ledger_room("LV04"))
+			was = stored(res.name)
+			assert snap(res.name)["room_levy"] == 8.0, snap(res.name)
+			# the holder's exemption typed at the guest-details step: a set_value, no save
+			checkin.save_guest_details(res.name, extra={"pickup_note": "EXEMPT"})
+			assert frappe.db.get_value("Reservation", res.name, "pickup_note") == "EXEMPT"
+			now = stored(res.name)
+			assert round(flt(was.amount_after_tax) - flt(now.amount_after_tax), 2) == 4.0, (was, now)
+			assert round(flt(was.amount_before_tax) - flt(now.amount_before_tax), 2) == 4.0
+			assert flt(now.tax_amount) == flt(was.tax_amount) and now.rate_lock_key == was.rate_lock_key
+			s = json.loads(now.quote_snapshot)
+			assert s["room_levy"] == 4.0 == nights_sum(s), s
+			# nothing more to move: no write
+			assert Reservation.refresh_pack_levy(res.name) is None
+			assert stored(res.name) == now
+
+			# a booking priced as a whole never moves
+			frappe.db.set_value("Reservation", res.name, "auto_price", 0)
+			state["exempt"].add("adult-2")
+			off = stored(res.name)
+			localization.on_register_change(pack, res.name)
+			assert stored(res.name) == off
+			assert frappe.get_doc("Reservation", res.name).sync_pack_levy() is None
+			frappe.db.set_value("Reservation", res.name, "auto_price", 1)
+			# nor a stay that is over
+			for status in ("Checked Out", "Cancelled", "No Show"):
+				frappe.db.set_value("Reservation", res.name, "status", status)
+				over = stored(res.name)
+				localization.on_register_change(pack, res.name)
+				assert stored(res.name) == over, status
+			frappe.db.set_value("Reservation", res.name, "status", "Checked In")
+			state["exempt"].clear()
+
+			# a pack that bills nothing for the property: no read of the stay, no write
+			state["bills"] = False
+			quiet = stored(res.name)
+			localization.on_register_change(pack, res.name)
+			assert stored(res.name) == quiet
+			state["bills"] = True
+
+			# re-quoted over a charged night: room_levy is the nights as the total holds them
+			assert post_room_night(frappe.get_doc("Reservation", res.name), "2037-07-01") is True
+			frappe.db.set_value("Reservation", res.name, "pickup_note", None)  # the holder pays again
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.check_out_date = "2037-07-05"
+			doc.save(ignore_permissions=True)
+			s = snap(res.name)
+			assert s["pack_levy_nights"] == {"2037-07-01": 2.0, "2037-07-02": 4.0, "2037-07-03": 0.0,
+			                                 "2037-07-04": 0.0}, s["pack_levy_nights"]
+			assert s["room_levy"] == 6.0 == nights_sum(s), s
+			# and stays on them through a later register change
+			state["exempt"].add("adult-2")
+			moved = stored(res.name)
+			localization.on_register_change(pack, res.name)
+			s = snap(res.name)
+			assert s["room_levy"] == 4.0 == nights_sum(s), s
+			assert round(flt(moved.amount_before_tax) - flt(stored(res.name).amount_before_tax), 2) == 2.0
+			state["exempt"].clear()
+
+		# a pack with no levy of its own: on_register_change reads and writes nothing
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+			plain, _f = _in_house("Eval Levy Plain", "+91 70036 10051", "2037-07-10", "2037-07-12",
+			                      _ledger_room("LV05"))
+			# booked before the pack billed: no per-night record on its quote
+			legacy, _f = _in_house("Eval Levy Legacy", "+91 70036 10052", "2037-07-10", "2037-07-12",
+			                       _ledger_room("LV06"))
+		b = stored(plain.name)
+		localization.on_register_change(generic, plain.name)
+		assert stored(plain.name) == b
+		assert "pack_levy_nights" not in snap(legacy.name) and snap(legacy.name)["room_levy"] == 0
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			b = stored(legacy.name)
+			out = Reservation.refresh_pack_levy(legacy.name)
+			assert out and out["delta"] == 8.0, out
+			assert round(flt(stored(legacy.name).amount_before_tax) - flt(b.amount_before_tax), 2) == 8.0
+			assert snap(legacy.name)["room_levy"] == 8.0 == nights_sum(snap(legacy.name))
+		# booked with the property's own (taxed) levy in its total: left alone
+		frappe.db.set_value("Property", P, "room_levy_percent", 5)
+		frappe.clear_document_cache("Property", P)
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+			own, _f = _in_house("Eval Levy Own", "+91 70036 10053", "2037-07-20", "2037-07-22",
+			                    _ledger_room("LV05"))
+		assert snap(own.name)["room_levy"] > 0
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			b = stored(own.name)
+			assert Reservation.refresh_pack_levy(own.name) is None
+			assert stored(own.name) == b
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
+@check("levy: no stay-wide exemption where the pack bills the levy per guest")
+def t_levy_exempt_pack_mode():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, localization
+	from kamra.folio import post_room_night
+	from kamra.localization import generic
+
+	def lines(reservation, date):
+		if (getdate(date) - getdate(reservation.check_in_date)).days >= 2:
+			return []
+		return [{"description": f"Per-person levy {who}", "qty": 1, "rate": 2.0, "amount": 2.0,
+		         "occupant": who} for who in ("adult-1", "adult-2")]
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.room_levy_lines = lines
+	pack.bills_room_levy = lambda property: True
+
+	def standing_levy(name):
+		return frappe.get_all("Folio Charge", filters={
+			"reservation": name, "charge_type": "Room Levy"}, fields=["name", "amount", "reversal_of"])
+
+	def refused(fn):
+		try:
+			fn()
+		except frappe.ValidationError as e:
+			assert "per guest" in str(e), e
+			frappe.clear_messages()
+			return True
+		return False
+
+	fields = ["room_levy_percent", "room_levy_basis", "rates_include_levy", "room_levy_taxable"]
+	saved = frappe.db.get_value("Property", P, fields, as_dict=True)
+	frappe.db.set_value("Property", P, {"room_levy_percent": 0, "room_levy_basis": "Percent of room rate",
+	                                    "rates_include_levy": 0, "room_levy_taxable": 1})
+	frappe.clear_document_cache("Property", P)
+	try:
+		# a property without the pack: a stay is made exempt and liable as before
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+			plain, _f = _in_house("Eval Exempt Plain", "+91 70036 10060", "2037-08-01", "2037-08-03",
+			                      _ledger_room("LV07"))
+			assert api.set_levy_exempt(plain.name, 1, reason="eval exempt")["changed"] is True
+			assert frappe.db.get_value("Reservation", plain.name, "levy_exempt") == 1
+			# a stay exempt before the pack took over the levy
+			old, _f = _in_house("Eval Exempt Old", "+91 70036 10061", "2037-08-01", "2037-08-03",
+			                    _ledger_room("LV08"))
+			api.set_levy_exempt(old.name, 1, reason="eval exempt")
+		with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+			res, _f = _in_house("Eval Exempt Pack", "+91 70036 10062", "2037-08-01", "2037-08-04",
+			                    _ledger_room("LV09"))
+			assert post_room_night(res, "2037-08-01") is True
+			posted = standing_levy(res.name)
+			assert len(posted) == 2, posted
+			# the desk endpoint refuses, before voiding anything
+			assert refused(lambda: api.set_levy_exempt(res.name, 1, reason="eval exempt"))
+			assert frappe.db.get_value("Reservation", res.name, "levy_exempt") == 0
+			assert standing_levy(res.name) == posted
+			# so does any save that turns it on, and a new booking that asks for it
+			doc = frappe.get_doc("Reservation", res.name)
+			doc.levy_exempt = 1
+			assert refused(lambda: doc.save(ignore_permissions=True))
+			assert frappe.db.get_value("Reservation", res.name, "levy_exempt") == 0
+			new = frappe.get_doc({"doctype": "Reservation", "property": P, "guest": res.guest,
+			                      "room_type": RT, "check_in_date": "2037-08-10",
+			                      "check_out_date": "2037-08-12", "adults": 2, "auto_price": 1,
+			                      "levy_exempt": 1})
+			assert refused(lambda: new.insert(ignore_permissions=True))
+			# a stay already exempt keeps it through a save, quotes no levy, and can be made liable
+			doc = frappe.get_doc("Reservation", old.name)
+			doc.special_requests = "eval: saved again"
+			doc.save(ignore_permissions=True)
+			assert frappe.db.get_value("Reservation", old.name, "levy_exempt") == 1
+			assert doc.requote()["room_levy"] == 0
+			assert api.set_levy_exempt(old.name, 0, reason="eval liable")["changed"] is True
+			assert frappe.db.get_value("Reservation", old.name, "levy_exempt") == 0
+			assert frappe.get_doc("Reservation", old.name).requote()["room_levy"] == 8.0
+	finally:
+		frappe.db.set_value("Property", P, {k: saved[k] for k in fields})
+		frappe.clear_document_cache("Property", P)
+
+
+def _eval_panel_pack(store: dict):
+	"""A country pack with two settings panels (one for Finance too), kept in `store`."""
+	from types import SimpleNamespace
+
+	from kamra.localization import generic
+
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	store.setdefault("values", {"code": "A1", "pin": "s3cret-old"})
+	store.setdefault("rows", [{"code": "X", "amount": 1}])
+	store.setdefault("calls", [])
+
+	def panels(property):
+		return [
+			{"id": "eval-tax", "title": "Eval tax", "description": "Tax register", "group": "country"},
+			{"id": "eval-report", "title": "Eval report", "description": "Totals", "group": "country",
+			 "roles": ["Finance"]},
+			{"id": "Bad Id!", "title": "dropped"},  # not a slug: never offered
+		]
+
+	def panel(panel_id, property):
+		if panel_id == "eval-report":
+			return {"title": "Eval report", "actions": [
+				{"id": "run", "label": "Run", "kind": "primary", "needs_period": True}]}
+		return {
+			"title": "Eval tax",
+			"status": {"level": "warn", "messages": ["No tariff"]},
+			"sections": [{"title": "Main", "fields": [
+				{"key": "code", "label": "Code", "type": "text", "value": store["values"]["code"]},
+				{"key": "pin", "label": "PIN", "type": "password", "value": store["values"]["pin"]},
+				{"key": "source", "label": "Source", "type": "text", "value": "Manual", "read_only": True},
+			]}],
+			"tables": [{"key": "rows", "label": "Rows",
+			            "columns": [{"key": "code", "label": "Code", "type": "text", "required": True},
+			                        {"key": "amount", "label": "Amount", "type": "number"}],
+			            "rows": store["rows"]}],
+			"actions": [{"id": "refresh", "label": "Refresh", "confirm": "Sure?", "log": True},
+			            {"id": "boom", "label": "Boom"}],
+		}
+
+	def save(panel_id, property, payload):
+		store["calls"].append(("save", panel_id, payload))
+		if payload["fields"].get("code") == "BAD":
+			frappe.throw("Code BAD is not allowed", frappe.ValidationError)
+		if payload["fields"].get("code") == "CRASH":
+			raise KeyError(f"internal {payload['fields'].get('pin')}")
+		store["values"].update(payload["fields"])
+		if "rows" in payload["tables"]:
+			store["rows"] = payload["tables"]["rows"]
+		return panel(panel_id, property)
+
+	def action(panel_id, property, act, payload):
+		store["calls"].append(("action", panel_id, act, payload))
+		if act == "boom":
+			raise RuntimeError(f"leaked {store['values']['pin']}")
+		if panel_id == "eval-report":
+			return {"level": "ok", "message": "Done", "result": {
+				"columns": [{"key": "day", "label": "Day"}, {"key": "total", "label": "Total"}],
+				"rows": [{"day": payload["period"]["from"], "total": "2.00", "extra": "dropped"}],
+				"totals": {"day": "Total", "total": "2.00"}}}
+		return {"level": "ok", "message": "Refreshed", "panel": panel(panel_id, property)}
+
+	pack.settings_panels = panels
+	pack.settings_panel = panel
+	pack.save_settings_panel = save
+	pack.run_settings_panel_action = action
+	return pack
+
+
+def _eval_user(email: str, *roles: str) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc({"doctype": "User", "email": email, "first_name": email.split("@")[0],
+		                "enabled": 1, "user_type": "System User", "send_welcome_email": 0,
+		                "roles": [{"role": r} for r in roles]}).insert(ignore_permissions=True)
+	frappe.clear_cache(user=email)
+	return email
+
+
+@check("pack settings panels: a pack without the hook offers none and every endpoint refuses")
+def t_pack_panels_no_hook():
+	from unittest import mock
+
+	from kamra import localization, pack_panels
+	from kamra.localization import generic
+
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: generic):
+		assert pack_panels.pack_panels(P) == []
+		_refused(pack_panels.pack_panel, P, "eval-tax", exc=frappe.DoesNotExistError)
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", "{}", exc=frappe.DoesNotExistError)
+		_refused(pack_panels.run_pack_panel_action, P, "eval-tax", "refresh", "{}",
+		         exc=frappe.DoesNotExistError)
+
+
+@check("pack settings panels: roles, property scope, routing to the pack, passwords never returned")
+def t_pack_panels_routed():
+	from unittest import mock
+
+	from kamra import localization, pack_panels
+
+	store: dict = {}
+	pack = _eval_panel_pack(store)
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		listed = pack_panels.pack_panels(P)
+		assert [p["id"] for p in listed] == ["eval-tax", "eval-report"], listed
+		assert all("roles" not in p for p in listed), listed
+
+		# a password goes out as {configured}, never its value
+		out = pack_panels.pack_panel(P, "eval-tax")
+		assert "s3cret-old" not in frappe.as_json(out), out
+		pin = out["sections"][0]["fields"][1]
+		assert pin["value"] == {"configured": True}, pin
+		assert out["status"] == {"level": "warn", "messages": ["No tariff"]}, out["status"]
+		assert [a["id"] for a in out["actions"]] == ["refresh", "boom"], out["actions"]
+		assert "log" not in out["actions"][0], "internal flags stay on the server"
+
+		# save: routed to the pack; an empty password keeps the old one; the secret reaches the
+		# pack masked in repr (a traceback with variables never shows it)
+		res = pack_panels.save_pack_panel(
+			P, "eval-tax", frappe.as_json({"fields": {"code": "B2"},
+			                               "tables": {"rows": [{"code": "Y", "amount": 3, "junk": 1}]}}),
+			secret=frappe.as_json({"pin": ""}))
+		kind, pid, payload = store["calls"][-1]
+		assert (kind, pid) == ("save", "eval-tax") and "pin" not in payload["fields"], payload
+		assert payload["tables"]["rows"] == [{"code": "Y", "amount": 3}], payload
+		assert store["values"]["pin"] == "s3cret-old" and res["sections"][0]["fields"][0]["value"] == "B2"
+		pack_panels.save_pack_panel(P, "eval-tax", frappe.as_json({"fields": {}}),
+		                            secret=frappe.as_json({"pin": "n3w-pin"}))
+		got = store["calls"][-1][2]["fields"]["pin"]
+		assert got == "n3w-pin" and "n3w-pin" not in repr(got) and "n3w-pin" not in repr(store["calls"][-1]), got
+		log = frappe.get_all("Agent Action Log", filters={"reference_name": P, "action_type": "settings_changed"},
+		                     fields=["rationale", "before_snapshot", "after_snapshot"],
+		                     order_by="creation desc", limit=2)
+		assert log and "Eval tax" in log[0].rationale, log
+		assert all("n3w-pin" not in frappe.as_json(r) and "s3cret" not in frappe.as_json(r) for r in log), log
+
+		# a read-only field, an unknown key and a password in the open payload are refused
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"source": "x"}}),
+		         exc=frappe.ValidationError)
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"nope": 1}}),
+		         exc=frappe.ValidationError)
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"pin": "x"}}),
+		         exc=frappe.ValidationError)
+		# the pack's own validation comes back as it is; a crash as a plain message, logged without
+		# the secret or its traceback variables
+		_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"code": "BAD"}}),
+		         exc=frappe.ValidationError, contains="Code BAD is not allowed")
+		with mock.patch.object(frappe, "log_error") as log_error:
+			msg = _refused(pack_panels.save_pack_panel, P, "eval-tax",
+			               frappe.as_json({"fields": {"code": "CRASH"}}), secret=frappe.as_json({"pin": "zz9"}),
+			               exc=frappe.ValidationError)
+			assert "zz9" not in msg and "internal" not in msg, msg
+			assert log_error.called and "zz9" not in repr(log_error.call_args), log_error.call_args
+			msg = _refused(pack_panels.run_pack_panel_action, P, "eval-tax", "boom", "{}",
+			               exc=frappe.ValidationError)
+			assert "s3cret" not in msg and "s3cret" not in repr(log_error.call_args), log_error.call_args
+		assert store["values"]["code"] == "B2", store["values"]
+
+		# actions: routed, unknown ones refused, the period checked, extra result columns dropped
+		done = pack_panels.run_pack_panel_action(P, "eval-tax", "refresh", "{}")
+		assert done["level"] == "ok" and done["message"] == "Refreshed", done
+		assert done["panel"]["sections"][0]["fields"][1]["value"] == {"configured": True}, done
+		_refused(pack_panels.run_pack_panel_action, P, "eval-tax", "nope", "{}", exc=frappe.ValidationError)
+		_refused(pack_panels.run_pack_panel_action, P, "eval-report", "run",
+		         frappe.as_json({"period": {"from": "2030-01-05", "to": "2030-01-01"}}),
+		         exc=frappe.ValidationError)
+		rep = pack_panels.run_pack_panel_action(
+			P, "eval-report", "run", frappe.as_json({"period": {"from": "2030-01-01", "to": "2030-01-31"}}))
+		assert rep["result"]["rows"] == [{"day": "2030-01-01", "total": "2.00"}], rep
+		assert rep["result"]["totals"] == {"day": "Total", "total": "2.00"}, rep
+
+		# roles: the desk sees no panel; Finance only the one that names it
+		finance = _eval_user("eval.panels.finance@kamra.local", "Finance")
+		with _as_user(FD):
+			assert pack_panels.pack_panels(P) == []
+			_refused(pack_panels.pack_panel, P, "eval-tax", exc=frappe.PermissionError)
+			_refused(pack_panels.save_pack_panel, P, "eval-tax", "{}", exc=frappe.PermissionError)
+		with _as_user(finance):
+			assert [p["id"] for p in pack_panels.pack_panels(P)] == ["eval-report"]
+			_refused(pack_panels.pack_panel, P, "eval-tax", exc=frappe.PermissionError)
+			_refused(pack_panels.save_pack_panel, P, "eval-tax", frappe.as_json({"fields": {"code": "F"}}),
+			         exc=frappe.PermissionError)
+			assert pack_panels.run_pack_panel_action(
+				P, "eval-report", "run",
+				frappe.as_json({"period": {"from": "2030-01-01", "to": "2030-01-02"}}))["level"] == "ok"
+
+		# property scope: an admin limited to another property is refused here
+		other = "EVAL Panels Other"
+		if not frappe.db.exists("Property", other):
+			frappe.get_doc({"doctype": "Property", "property_name": other}).insert(ignore_permissions=True)
+		admin = _eval_user("eval.panels.admin@kamra.local", "Hotel Admin")
+		frappe.get_doc({"doctype": "User Permission", "user": admin, "allow": "Property",
+		                "for_value": other}).insert(ignore_permissions=True)
+		frappe.clear_cache(user=admin)
+		with _as_user(admin):
+			assert [p["id"] for p in pack_panels.pack_panels(other)] == ["eval-tax", "eval-report"]
+			for fn, args in ((pack_panels.pack_panels, (P,)), (pack_panels.pack_panel, (P, "eval-tax")),
+			                 (pack_panels.save_pack_panel, (P, "eval-tax", "{}")),
+			                 (pack_panels.run_pack_panel_action, (P, "eval-tax", "refresh", "{}"))):
+				_refused(fn, *args, exc=frappe.PermissionError)
+	assert store["values"]["code"] == "B2", "nothing a refused call sent reached the pack"
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -15428,7 +16123,9 @@ def execute():
 		           t_guest_read_rate_limits, t_no_default_nationality, t_mrz_long_number_and_french_id, t_mrz_labels_follow_guest_language,
 		           t_multi_room_booking, t_company_room_levy,
 		           t_group_bill_blocks_last_checkout, t_ota_prepaid_company_account, t_guest_bill_buyer, t_mcp_set_room_rate_upsert,
-		           t_mcp_hurdle_rates):
+		           t_mcp_hurdle_rates, t_levy_per_person, t_levy_estimate_and_refresh,
+		           t_levy_register_refresh, t_levy_exempt_pack_mode,
+		           t_pack_panels_no_hook, t_pack_panels_routed):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

@@ -29,10 +29,57 @@ and the accessors refuse rather than fall back to another country's:
 Optional withholding taxes a company payer deducts from a bill (#521):
   WITHHOLDING_TAXES = [{"code", "label", "rates": [...]}]
 
+Optional room levy billed by the pack (per guest, its own exemptions and caps)
+instead of the property's % or fixed levy:
+  room_levy_lines(reservation, night) -> list[dict] | None   (room_levy_lines below)
+  bills_room_levy(property) -> bool   (room_levy_by_pack below): MUST agree with
+    room_levy_lines (true when the pack bills that property's levy); while true,
+    the property's own % levy features do not apply
+  room_levy_estimate(property, check_in, check_out, adults, children)
+    -> {night_iso: amount} | None   (room_levy_estimate below): the levy for a party
+    with no booking yet (the booking engine, the desk before saving), flagged as an
+    estimate on the quote; None when the pack cannot tell (the quote then has no levy)
+  The booked total follows the pack's levy as the register changes
+  (Reservation.sync_pack_levy). Not covered: a booking priced as a whole (auto
+  price off: an OTA total, an amount typed by the desk) keeps its total; the
+  folio still posts the pack's lines.
+
 Optional official FX source. Absent means the open market feed
 (kamra.ledger.market_rates):
   market_rates(home) -> (rates, as_of)
   rates: {ISO code: home-currency units per 1 foreign unit}
+
+Optional settings pages the pack owns (a tourist tax register, the link to a
+national service, a statutory report), listed in Settings for the property.
+A pack without them changes nothing. The SPA reaches them only through
+kamra.pack_panels, which checks the Settings permission, the property scope
+and the panel's roles, passes on only what the page declares and cleans what
+comes back (has_settings_panels below):
+  settings_panels(property) -> [{id, title, description, group, roles?}]
+    id: a slug (a-z, 0-9, -); group: "country" (default) or "integrations";
+    roles: who may open it besides Hotel Admin and IT (e.g. ["Finance"])
+  settings_panel(panel_id, property) -> panel
+  save_settings_panel(panel_id, property, payload) -> panel
+    payload: {fields: {key: value}, tables: {key: [row, ...]}}, only keys the
+    page declares as editable; a password arrives only when one was typed, as
+    a pack_panels.Secret (a str masked in repr). Refuse with frappe.throw
+    (ValidationError): the message reaches the user as it is.
+  run_settings_panel_action(panel_id, property, action, payload)
+    -> {level, message, panel?, result?}; payload {period: {from, to}} (ISO
+    dates, both inclusive) for an action with needs_period
+A panel is:
+  {title, description,
+   status: {level: ok|warn|error, messages: [str]},
+   sections: [{title, description, fields: [{key, label, type, value, hint,
+     options, required, read_only, unit}]}],
+     type: text|number|check|select|date|password|textarea. A password's
+     value is never sent: the SPA gets {configured: bool}.
+   tables: [{key, label, hint, columns: [{key, label, type, options,
+     required}], rows: [{...}]}],
+   actions: [{id, label, kind: primary|default, confirm?, needs_period?,
+     log?}]   (log: write an Activity log row when it runs)
+   result: {columns, rows, totals?, filename?}   (a report-like page)}
+Labels and messages are shown as they come: translate them in the pack.
 """
 
 import importlib
@@ -177,6 +224,12 @@ def field_labels(pack, values: dict) -> dict:
 		if label:
 			out[name] = str(label)
 	return out
+
+
+def has_settings_panels(pack) -> bool:
+	"""Does the pack offer settings pages of its own (settings_panels and settings_panel)? The
+	endpoints are in kamra.pack_panels."""
+	return bool(getattr(pack, "settings_panels", None) and getattr(pack, "settings_panel", None))
 
 
 def home_country_iso3(pack) -> str | None:
@@ -360,10 +413,31 @@ def occupant_needs_id(pack, res, row) -> bool | None:
 def on_register_change(pack, reservation: str) -> None:
 	"""Tell the pack a stay's register data (guest details, stay holder
 	fields, occupants) was saved, from its optional on_register_change(name)
-	hook. Those writes fire no document events, so this is the only signal."""
+	hook. Those writes fire no document events, so this is the only signal.
+	A pack that bills the room levy per guest may bill another levy now: the
+	booked total follows it (Reservation.refresh_pack_levy, which never
+	raises). Nothing more for a pack or property that does not."""
 	fn = getattr(pack, "on_register_change", None)
-	if fn:
-		fn(reservation)
+	try:
+		if fn:
+			fn(reservation)
+	finally:
+		_refresh_pack_levy(pack, reservation)
+
+
+def _refresh_pack_levy(pack, reservation: str) -> None:
+	if not getattr(pack, "room_levy_lines", None):
+		return  # no levy billed by the pack: no read, no write
+	try:
+		billed = room_levy_by_pack(pack, frappe.db.get_value("Reservation", reservation, "property"))
+	except Exception:
+		from kamra.privacy import log_error_scrubbed
+		log_error_scrubbed(title="Room levy: booked total not refreshed", message=reservation,
+		                   reference_doctype="Reservation", reference_name=reservation)
+		return
+	if billed:
+		from kamra.kamra.doctype.reservation.reservation import Reservation
+		Reservation.refresh_pack_levy(reservation)
 
 
 def installed_occupant_fields(pack, doctype: str) -> list[dict]:
@@ -814,6 +888,81 @@ def _hook(pack, name, *args):
 		frappe.db.rollback(save_point=sp)
 		frappe.log_error(title=f"e-invoicing: {name} failed")
 		return None
+
+
+def room_levy_lines(pack, reservation, night) -> list[dict] | None:
+	"""The room levy a pack bills itself for one night of a stay (a tourist
+	tax per guest, with its own exemptions and caps), as folio lines
+	[{description, qty, rate, amount, occupant}]: amounts before tax and never
+	taxed. None (a pack without `room_levy_lines(reservation, night)`, or one
+	that leaves this stay alone) keeps the property's own levy, a % or a fixed
+	amount. An empty list: nothing is due that night, and nothing else is
+	charged in its place."""
+	from frappe.utils import getdate
+
+	fn = getattr(pack, "room_levy_lines", None)
+	if not fn:
+		return None
+	lines = fn(reservation, getdate(night))
+	if lines is None:
+		return None
+	return [{"description": str(x.get("description") or ""),
+	         "qty": x.get("qty") or 1,
+	         "rate": round(float(x.get("rate") or 0), 2),
+	         "amount": round(float(x.get("amount") or 0), 2),
+	         "occupant": str(x.get("occupant") or "")} for x in lines]
+
+
+def room_levy_by_pack(pack, property) -> bool:
+	"""True when the pack bills this property's room levy through
+	room_levy_lines (optional pack hook `bills_room_levy(property)`): the
+	property's own % settings - rates that include the levy, extras that
+	carry it, a voucher's share of it - then do not apply. A pack without
+	the hook leaves the levy to the property."""
+	fn = getattr(pack, "bills_room_levy", None)
+	return bool(fn and fn(property))
+
+
+def room_levy_estimate(pack, property, check_in, check_out, adults, children) -> dict | None:
+	"""{night: amount} of the levy the pack expects from a party of `adults`
+	and `children` (billable) over [check_in, check_out), for a quote with no
+	booking behind it (optional pack hook `room_levy_estimate`). None when the
+	pack has no hook or cannot estimate this stay. A booking never uses it: its
+	quote takes the pack's real lines (room_levy_nights)."""
+	from decimal import ROUND_HALF_UP, Decimal
+
+	fn = getattr(pack, "room_levy_estimate", None)
+	if not fn:
+		return None
+	out = fn(property, str(check_in), str(check_out), int(adults or 0), int(children or 0))
+	if out is None:
+		return None
+	cent = Decimal("0.01")
+	return {str(night): float(Decimal(str(amount or 0)).quantize(cent, rounding=ROUND_HALF_UP))
+	        for night, amount in out.items()}
+
+
+def room_levy_nights(pack, reservation) -> dict | None:
+	"""{night: amount} of the pack's levy over every night of the stay as it
+	stands (room_levy_lines summed): what the quote charges and the folio will
+	post. None when the pack leaves the levy to the property."""
+	from decimal import Decimal
+
+	from frappe.utils import add_days, getdate
+
+	if not getattr(pack, "room_levy_lines", None) or not reservation.get("check_in_date") \
+			or not reservation.get("check_out_date"):
+		return None
+	night, end = getdate(reservation.check_in_date), getdate(reservation.check_out_date)
+	end = max(end, getdate(add_days(night, 1)))  # day use bills its one date
+	out = {}
+	while night < end:
+		lines = room_levy_lines(pack, reservation, night)
+		if lines is None:
+			return None
+		out[str(night)] = float(sum((Decimal(str(x["amount"])) for x in lines), Decimal(0)))
+		night = getdate(add_days(night, 1))
+	return out
 
 
 def fiscal_invoicing(pack) -> bool:

@@ -187,6 +187,9 @@ def _voucher_levy_discount(reservation) -> tuple[float, float, str]:
 	pct = float(prop.get("room_levy_percent") or 0)
 	if not pct or not levy_is_percent(prop):
 		return 0.0, 0.0, ""
+	from kamra.pricing import pack_bills_levy
+	if pack_bills_levy(reservation.property):
+		return 0.0, 0.0, ""  # the pack bills the levy per guest; a voucher leaves it alone
 	taxed = prop.get("room_levy_taxable")
 	gst = _room_gst(reservation) if (1 if taxed is None else int(taxed)) else 0.0
 	label = (prop.get("room_levy_label") or "Room levy").lower()
@@ -1093,6 +1096,27 @@ def _post_room_levy(folios, reservation, date, night_rate):
 	from kamra.pricing import fixed_levy_night, levy_digits, levy_is_percent, levy_people
 	if reservation.get("levy_exempt"):
 		return  # quoted without it, a % levy as much as a fixed one
+	from kamra import localization
+	lines = localization.room_levy_lines(
+		localization.pack_for(reservation.property), reservation, date)
+	if lines is not None:
+		# the pack bills the levy itself (localization.room_levy_lines): its lines
+		# replace the property's, untaxed; an empty list means nothing tonight
+		if not _charge_posted(reservation.name, "Room Levy", date):
+			for line in lines:
+				if line["amount"]:
+					_append_charge(folios, reservation, "Room Levy", {
+						"posting_date": date,
+						"charge_type": "Room Levy",
+						"reservation": reservation.name,
+						"description": line["description"],
+						"qty": line["qty"],
+						"rate": line["rate"],
+						"amount": line["amount"],
+						"gst_rate": 0,
+						"auto_posted": 1,
+					})
+		return
 	prop = frappe.get_cached_doc("Property", reservation.property)
 	label = prop.get("room_levy_label") or "Room levy"
 	if levy_is_percent(prop):

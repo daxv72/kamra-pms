@@ -7587,6 +7587,13 @@ def _reprice_preview(res, **changes) -> dict:
 	the nights that changed (Reservation.whole_price_change). One whose price
 	inputs do not change keeps its locked nightly rates."""
 	current = float(res.amount_after_tax or 0)
+	if res.get("auto_price"):
+		# a levy the country pack moved since booking (a guest exempt or added)
+		# is not this change's price: the save brings the total to it anyway
+		# (Reservation.sync_pack_levy), so it counts as where the stay stands
+		synced = res.sync_pack_levy(write=False)
+		if synced:
+			current = synced["amount_after_tax"]
 	old_key = res.get("rate_lock_key")
 	was_in, was_out = res.check_in_date, res.check_out_date
 	for k, v in changes.items():
@@ -7851,6 +7858,11 @@ def set_levy_exempt(reservation: str, exempt: int, reason: str = "", dry_run: in
 	want = 1 if cint(exempt) else 0
 	if cint(doc.get("levy_exempt")) == want:
 		return {"ok": True, "changed": False}
+	if want:
+		# before any line is voided: a pack that bills per guest takes no
+		# stay-wide exemption (lifting one already stored stays possible)
+		from kamra.kamra.doctype.reservation.reservation import refuse_levy_exempt_by_pack
+		refuse_levy_exempt_by_pack(doc.property)
 	from kamra.folio import post_missing_levy, posted_levy_lines, void_charge
 	lines = posted_levy_lines(doc.name) if want else []
 	if cint(dry_run):

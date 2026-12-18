@@ -547,18 +547,32 @@ def fixed_levy_nights(prop, nights: int) -> int:
 	return min(nights, cap) if cap > 0 else nights
 
 
-def rates_include_levy(property: str) -> bool:
+def rates_include_levy(property: str, prop=None) -> bool:
 	"""Do the displayed room prices already contain the room levy? Off - and
-	meaningless - when the property charges no levy, or a fixed one."""
-	prop = frappe.get_cached_doc("Property", property)
+	meaningless - when the property charges no levy, or a fixed one. Pass
+	`prop` when the caller already holds the Property."""
+	prop = prop or frappe.get_cached_doc("Property", property)
 	return (bool(prop.get("rates_include_levy")) and levy_is_percent(prop)
-	        and _dec(prop.get("room_levy_percent")) > 0)
+	        and _dec(prop.get("room_levy_percent")) > 0
+	        and not pack_bills_levy(property))
+
+
+def pack_bills_levy(property: str) -> bool:
+	"""Does the country pack bill this property's room levy itself
+	(localization.room_levy_by_pack)? Then the property's own % settings -
+	rates that hold the levy, extras that carry it - have nothing to say."""
+	from kamra import localization
+	return localization.room_levy_by_pack(localization.pack_for(property), property)
 
 
 def levy_extras_percent(prop) -> Decimal:
 	"""The % an extra carries: none for a fixed levy (city tax per person or
-	per night), whatever is left in the percent field."""
-	return _dec(prop.get("room_levy_percent")) if levy_is_percent(prop) else Decimal(0)
+	per night), whatever is left in the percent field - and none when the
+	country pack bills the levy itself."""
+	if not levy_is_percent(prop) or not _dec(prop.get("room_levy_percent")) \
+			or pack_bills_levy(prop.name):
+		return Decimal(0)
+	return _dec(prop.get("room_levy_percent"))
 
 
 def levy_on_extras(property: str) -> bool:
@@ -1148,10 +1162,18 @@ def quote(
 	levy_exempt: bool = False,
 	levy_free_children: int = 0,
 	voucher_cap: float = 0,
+	pack_levy: dict | None = None,
+	levy_estimate: bool = True,
 ) -> dict:
 	"""`voucher_cap` is this stay's share of a flat voucher that one booking
 	spreads over several rooms; 0 means the whole voucher. A percentage
-	voucher ignores it."""
+	voucher ignores it. `pack_levy` ({night: amount}) is the levy the country
+	pack bills for a booking (Reservation.requote); it replaces the
+	property's own. Without it, a pack that bills the levy gives its estimate
+	for the party (localization.room_levy_estimate), flagged
+	`room_levy_estimate` on the quote, or no levy when it cannot estimate;
+	`levy_estimate=False` (a booking's own quote) leaves the levy to the
+	property as before."""
 	# a stay for a company is priced on the plan the company negotiated,
 	# unless the caller named a plan of its own
 	company_plan = False
@@ -1173,6 +1195,21 @@ def quote(
 	levy_inside = rates_include_levy(property)
 	# how extras (extra beds, meals, fees) are priced, kept on the quote
 	reading = extra_reading(property, extras_carry_levy)
+	# no booking behind the quote (the booking engine, the desk before saving):
+	# a pack that bills the levy itself estimates it for the party, and the
+	# property's own levy never shows
+	levy_estimated, booking_levy = False, pack_levy is not None
+	if pack_levy is None and levy_estimate and pack_bills_levy(property):
+		from kamra import localization
+		estimate = localization.room_levy_estimate(
+			localization.pack_for(property), property, check_in_date, check_out_date,
+			adults, children)
+		levy_estimated = estimate is not None
+		pack_levy = estimate if levy_estimated else {}
+	if pack_levy is not None:
+		# a stay sold before the pack took over the levy may still say its extras
+		# carry the property's %: the pack's levy is the only one on this quote
+		reading = {**reading, "levy_on_extras": False, "levy_included": False}
 	bed_levy = reading["levy_on_extras"]
 	small_ok = small_group_allows_stay(rt, check_in_date, check_out_date)
 	# holiday dates can charge a small party the house rate, as a weekend does
@@ -1503,9 +1540,14 @@ def quote(
 	# net of discount, posted per night as its own folio line
 	# - or a fixed amount per person or per room night (city tax), which a
 	# discount does not touch
+	# - or what the country pack bills itself, night by night (`pack_levy`,
+	# localization.room_levy_nights), untaxed, in place of the property's
 	levy_pct = _dec(prop.get("room_levy_percent") or 0) if levy_is_percent(prop) else Decimal(0)
 	levy = levy_tax = Decimal(0)
-	if levy_pct > 0 and room_total and not levy_exempt:
+	if pack_levy is not None:
+		if not levy_exempt:
+			levy = sum((_dec(v) for v in pack_levy.values()), Decimal(0))
+	elif levy_pct > 0 and room_total and not levy_exempt:
 		room_net = room_total * (taxable / subtotal) if subtotal else room_total
 		levy = room_net * levy_pct / Decimal(100)
 	elif room_total:
@@ -1513,7 +1555,8 @@ def quote(
 			prop, adults, children, levy_exempt, room_type, levy_free_children
 		) * fixed_levy_nights(prop, billable_nights)
 	if levy:
-		if cint(prop.get("room_levy_taxable") if prop.get("room_levy_taxable") is not None else 1):
+		if pack_levy is None and cint(
+				prop.get("room_levy_taxable") if prop.get("room_levy_taxable") is not None else 1):
 			avg_gst = room_tax / room_total * Decimal(100)
 			levy_tax = levy * avg_gst / Decimal(100)
 		tax += levy_tax
@@ -1600,9 +1643,13 @@ def quote(
 			"description": prop.get("room_levy_label") or "Room levy",
 			"amount": float(levy),
 			"tax_amount": float(levy_tax),
-			"nights_applied": billable_nights if levy_is_percent(prop)
+			"nights_applied": sum(1 for v in pack_levy.values() if _dec(v) > 0)
+				if pack_levy is not None
+				else billable_nights if levy_is_percent(prop)
 				else fixed_levy_nights(prop, billable_nights),
 		})
+		if levy_estimated:
+			line_items[-1]["room_levy_estimate"] = True
 	if extras_levy:
 		line_items.append({
 			"component": "extras_levy",
@@ -1635,6 +1682,8 @@ def quote(
 		"pets": pets,
 		"pet_charge": float(pet_fee),
 		"room_levy": float(levy),
+		# the levy is the pack's estimate for the party, not a booking's guests
+		"room_levy_estimate": levy_estimated,
 		"extras_levy": float(extras_levy),
 		"levy_label": prop.get("room_levy_label")
 		              or ("Levy" if reading["levy_on_extras"] else "Room levy"),
@@ -1686,6 +1735,11 @@ def quote(
 		"is_holiday": stay_rules["is_holiday"],
 		"quoted_at": str(now_datetime()),
 	}
+	if booking_levy:
+		# a booking's levy night by night, as the pack bills it: what the folio
+		# posts and Reservation.sync_pack_levy keeps the booked total on
+		out["pack_levy_nights"] = {str(n): 0.0 if levy_exempt else float(_dec(v))
+		                           for n, v in pack_levy.items()}
 	if day_use_meta:
 		out["day_use_billing"] = {
 			"billing_basis": day_use_meta["billing_basis"],

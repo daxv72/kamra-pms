@@ -7599,5 +7599,14 @@
   "Yes, bill the room": "Sì, addebita la camera",
   "You can change single rooms on the sheet afterwards.": "Potrai modificare le camere singole nel foglio più tardi.",
   "{amount} stays open on the group bill: you are letting {group} leave without paying it. This is logged with your name.": "{amount} restano aperti sul conto di gruppo: stai lasciando partire {group} senza pagarli. Viene registrato con il tuo nome.",
-  "{change} set here": "{change} impostato qui"
+  "{change} set here": "{change} impostato qui",
+  "Add row": "Aggiungi riga",
+  "Choose the first and the last day.": "Scegli il primo e l'ultimo giorno.",
+  "Fill in: {fields}": "Compila: {fields}",
+  "No rows yet.": "Ancora nessuna riga.",
+  "Not set": "Non impostata",
+  "Password set": "Impostata",
+  "Remove row {n}": "Rimuovi riga {n}",
+  "Save your changes first.": "Salva prima le modifiche.",
+  "Saved - type to replace": "Salvata - digita per sostituirla"
 }
