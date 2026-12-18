@@ -14945,7 +14945,10 @@ def t_guest_form_mrz_rate_limits():
 		try:
 			frappe.cache.delete(ip_key, tok_key)
 			assert call()["document"]["id_number"] == "L898902C3"
-			assert int(frappe.cache.get(ip_key)) == 1 and int(frappe.cache.get(tok_key)) == 1
+			# Frappe's rate limiter writes raw keys; make_key above already prefixes them with the site.
+			ip_hits = frappe.cache.get(ip_key)  # nosemgrep: frappe-cache-breaks-multitenancy
+			tok_hits = frappe.cache.get(tok_key)  # nosemgrep: frappe-cache-breaks-multitenancy
+			assert int(ip_hits) == 1 and int(tok_hits) == 1
 			frappe.cache.setex(tok_key, 3600, 30)  # the 31st call on one link
 			_refused(call, exc=frappe.RateLimitExceededError)
 			frappe.cache.setex(tok_key, 3600, 1)
