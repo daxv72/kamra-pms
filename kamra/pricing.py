@@ -547,10 +547,11 @@ def fixed_levy_nights(prop, nights: int) -> int:
 	return min(nights, cap) if cap > 0 else nights
 
 
-def rates_include_levy(property: str) -> bool:
+def rates_include_levy(property: str, prop=None) -> bool:
 	"""Do the displayed room prices already contain the room levy? Off - and
-	meaningless - when the property charges no levy, or a fixed one."""
-	prop = frappe.get_cached_doc("Property", property)
+	meaningless - when the property charges no levy, or a fixed one. Pass
+	`prop` when the caller already holds the Property."""
+	prop = prop or frappe.get_cached_doc("Property", property)
 	return (bool(prop.get("rates_include_levy")) and levy_is_percent(prop)
 	        and _dec(prop.get("room_levy_percent")) > 0
 	        and not pack_bills_levy(property))

@@ -794,7 +794,7 @@ def _system_prompt(property: str, settings, lang: str | None = None) -> str:
 	inclusive = bool(prop.get("rates_include_tax"))
 	tax_mode = "rates include taxes" if inclusive else "rates exclude taxes"
 	from kamra.pricing import rates_include_levy
-	if rates_include_levy(property):
+	if rates_include_levy(property, prop):
 		tax_mode += ", and the displayed rates already include the room levy"
 	today = getdate(nowdate())
 	week = ", ".join(f"{d:%A} {d}" for d in (add_days(today, i) for i in range(1, 8)))
