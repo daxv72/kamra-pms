@@ -177,6 +177,11 @@ interface StayResult extends StayFit {
     discount: number
     cleaning_fee?: number
     pet_charge?: number
+    room_levy?: number
+    room_levy_estimate?: boolean
+    extras_levy?: number
+    levy_on_extras?: boolean
+    levy_label?: string
     totals?: { deposit_required?: number }
     stay_rules?: { non_refundable?: boolean }
     /** Server-computed from the property's payment policy - never derived here. */
@@ -217,6 +222,36 @@ function plansOf(r?: StayResult): Plan[] {
 
 const imagesOf = (media: { media_type: string; url: string; caption: string | null }[]) =>
   media.filter((m) => m.url && (!m.media_type || m.media_type === "Image"))
+
+function LevySummary({ quote }: { quote?: StayResult["quote"] }) {
+  const { t } = useT()
+  if (!quote) return null
+  if (quote.levy_on_extras) {
+    const amount = (quote.room_levy ?? 0) + (quote.extras_levy ?? 0)
+    if (amount <= 0) return null
+    return (
+      <div className="mb-2 flex justify-between text-sm text-zinc-600">
+        <span>{quote.levy_label}</span>
+        <span className="tabular-nums">{money(amount)}</span>
+      </div>
+    )
+  }
+  if ((quote.room_levy ?? 0) <= 0) return null
+  return (
+    <div className="mb-2">
+      <div className="flex justify-between text-sm text-zinc-600">
+        <span>
+          {quote.levy_label}
+          {quote.room_levy_estimate ? ` (${t("estimate")})` : ""}
+        </span>
+        <span className="tabular-nums">{money(quote.room_levy ?? 0)}</span>
+      </div>
+      {quote.room_levy_estimate && (
+        <p className="text-xs text-zinc-400">{t("Calculated on the guests at check-in")}</p>
+      )}
+    </div>
+  )
+}
 
 interface PropertyCard {
   name: string
@@ -1313,6 +1348,10 @@ export default function PublicBooking() {
             </dl>
           )}
           <div className={compact ? "" : "mt-4 border-t border-zinc-100 pt-4"}>
+            {selectedRoomsList.map(([idx, roomSel]) => {
+              const q = multiRoomResults?.rooms[Number(idx)]?.find((r) => r.room_type === roomSel.room_type)?.quote
+              return <LevySummary key={idx} quote={q} />
+            })}
             <div className="flex items-baseline justify-between gap-3">
               <span className={compact ? "truncate text-sm font-medium text-zinc-700" : "text-sm text-zinc-500"}>
                 {compact ? `${selectedRoomsList.length}/${totalRooms} ${t("rooms selected")}` : tn(nights, "Total for {n} night", "Total for {n} nights")}
@@ -1355,6 +1394,7 @@ export default function PublicBooking() {
           </dl>
         )}
         <div className={compact ? "" : "mt-4 border-t border-zinc-100 pt-4"}>
+          <LevySummary quote={selected ? results[selected.room_type]?.quote : null} />
           <div className="flex items-baseline justify-between gap-3">
             <span className={compact ? "truncate text-sm font-medium text-zinc-700" : "text-sm text-zinc-500"}>
               {compact ? sel.room_type_name : tn(nights, "Total for {n} night", "Total for {n} nights")}

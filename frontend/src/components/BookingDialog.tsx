@@ -2593,6 +2593,23 @@ export function BookingDialog(props: {
                         </span>
                       </div>
                     )}
+                    {!quote.levy_on_extras && (quote.room_levy ?? 0) > 0 && (
+                      <div>
+                        <div className="flex justify-between text-zinc-600">
+                          <span>
+                            {quote.levy_label}
+                            {quote.room_levy_estimate ? ` (${t("estimate")})` : ""}
+                          </span>
+                          <span className="tabular-nums">
+                            {cur()}
+                            {inr(quote.room_levy ?? 0)}
+                          </span>
+                        </div>
+                        {quote.room_levy_estimate && (
+                          <p className="text-xs text-zinc-400">{t("Calculated on the guests at check-in")}</p>
+                        )}
+                      </div>
+                    )}
                     {quote.discount > 0 && (
                       <div className="flex justify-between font-medium text-emerald-700">
                         <span>{t("Voucher")}</span>

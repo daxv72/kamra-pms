@@ -533,6 +533,8 @@ export interface Quote {
   pet_charge?: number
   /** the levy on the room, and on the extras where they carry it */
   room_levy?: number
+  /** the room levy is the pack's estimate for the party, not a saved booking's guests */
+  room_levy_estimate?: boolean
   extras_levy?: number
   levy_on_extras?: boolean
   levy_label?: string

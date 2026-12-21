@@ -1517,6 +1517,7 @@ By the agreement you may charge about {v0} for the unused rooms.,By the agreemen
 By travel agent,By travel agent,حسب وكيل السفر,Por agencia de viajes,Por agente de viagens,按旅行社,Per agente di viaggio,,,translated
 By week,By week,حسب الأسبوع,Por semana,Por semana,按周,Per settimana,screens/Today.tsx,,translated
 Calculate,Calculate,احسب,Calcular,Calcular,计算,Calcola,screens/CurrencyDesk.tsx,,translated
+Calculated on the guests at check-in,Calculated on the guests at check-in,,,,,Calcolata sugli ospiti al check-in,components/BookingDialog.tsx; screens/PublicBooking.tsx,,translated
 Calculator,Calculator,الآلة الحاسبة,Calculadora,Calculadora,计算器,Calcolatrice,screens/CurrencyDesk.tsx,,translated
 Calendar,Calendar,التقويم,Calendario,Calendário,日历,Calendario,screens/AllProperties.tsx,,translated
 Call caretaker,Call caretaker,اتصل بالمشرف,Llamar al encargado,Chame o zelador,联系管家,Chiama il custode,screens/PublicListing.tsx,,translated
@@ -2650,6 +2651,7 @@ Erase guest data after,Erase guest data after,حذف بيانات الضيوف �
 "Erases name, contact, ID photos, signatures, messages and change history; stays and bills stay on the books. For data-erasure requests.","Erases name, contact, ID photos, signatures, messages and change history; stays and bills stay on the books. For data-erasure requests.",يحذف الاسم وبيانات الاتصال وصور الهوية والتواقيع والرسائل وسجل التغييرات، وتبقى الإقامات والفواتير في السجلات. لطلبات حذف البيانات.,"Elimina nombre, contacto, fotos de identidad, firmas, mensajes e historial de cambios; conserva las estancias y cuentas en la contabilidad. Para solicitudes de supresión de datos.","Apaga nome, contato, fotos de documentos, assinaturas, mensagens e histórico; estadias e faturas permanecem nos registros contábeis para conformidade fiscal.",删除姓名、联系方式、证件照片、签名、消息与变更历史；住宿与账单仍保留在账册中。用于数据删除请求。,"Cancella nome, contatti, foto dei documenti, firme, messaggi e cronologia delle modifiche; soggiorni e conti restano in contabilità. Per le richieste di cancellazione dei dati.",screens/GuestJourney.tsx,,translated
 Error,Error,خطأ,Error,Erro,错误,Errore,,,translated
 es,es,es,s,é,西,es,screens/banquet/Economics.tsx; screens/banquet/MenuComposer.tsx,,translated
+estimate,estimate,,,,,stima,components/BookingDialog.tsx; screens/PublicBooking.tsx,,translated
 ETA,ETA,وقت الوصول المتوقع,Hora prevista de llegada,Hora prevista de chegada,预计到店时间,Arrivo previsto,screens/ReservationDetail.tsx,,translated
 ETA {eta},ETA {eta},الوصول المتوقع {eta},ETA {eta},HEC {eta},预计到店 {eta},Arrivo previsto {eta},components/RoomDrawer.tsx,eta,translated
 European Plan,European Plan,الخطة الأوروبية (غرفة فقط),Solo Alojamiento,Somente Hospedagem,欧式计划（仅住宿）,Solo pernottamento (EP),,,translated
