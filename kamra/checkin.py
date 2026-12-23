@@ -840,10 +840,16 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
 			validate_id_type(res.property, id_type)
 		changes["id_type"] = id_type
+	from kamra.localization import apply_replaced_core, pack_for
+	derived = apply_replaced_core(pack_for(res.property), dict(changes))
+	if derived.get("id_type") and derived.get("id_type") != changes.get("id_type"):
+		validate_id_type(res.property, derived["id_type"])
+	changes.update({k: derived[k] for k in ("id_type", "nationality") if k in derived})
 	if id_number is not None and id_number.strip():
 		from kamra import localization as loc
 		stored = loc.store_id_number(loc.pack_for(res.property),
-		                           id_type or frappe.db.get_value("Guest", res.guest, "id_type"),
+		                           changes.get("id_type") or id_type
+		                           or frappe.db.get_value("Guest", res.guest, "id_type"),
 		                           id_number)
 		if stored is not None:
 			changes["id_number"] = stored

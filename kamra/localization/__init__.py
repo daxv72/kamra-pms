@@ -413,8 +413,38 @@ def occupant_fields(pack) -> list[dict]:
 	context lists the fieldnames whose current values the screen sends along.
 	"from_core": "first_name" marks a register field that repeats a core Guest
 	field: when the guest reads a document on the pre-check-in page, the reviewed
-	value is copied into it too (first_name, last_name, date_of_birth)."""
-	return [dict(f) for f in getattr(pack, "OCCUPANT_FIELDS", None) or []]
+	value is copied into it too (first_name, last_name, date_of_birth).
+	"replaces": "id_type" or "nationality" hides that core field: the desk fills
+	only the pack field, and pack.core_value writes the core value."""
+	from frappe import _
+	out = []
+	for f in getattr(pack, "OCCUPANT_FIELDS", None) or []:
+		f = dict(f)
+		rep = f.get("replaces")
+		if rep and rep not in ("id_type", "nationality"):
+			frappe.throw(_("A pack field can only replace ID type or nationality."))
+		out.append(f)
+	return out
+
+
+def replaced_fields(pack) -> dict:
+	"""{core field: pack fieldname} for fields that replace a core guest field."""
+	return {f["replaces"]: f["fieldname"] for f in occupant_fields(pack) if f.get("replaces")}
+
+
+def apply_replaced_core(pack, row: dict) -> dict:
+	"""When a pack field that replaces a core field is filled, write the core
+	value from pack.core_value and ignore whatever the client sent."""
+	fn = getattr(pack, "core_value", None)
+	if not fn:
+		return row
+	for core, pack_field in replaced_fields(pack).items():
+		value = row.get(pack_field)
+		if value:
+			derived = fn(pack_field, value)
+			if derived:
+				row[core] = derived
+	return row
 
 
 def checkin_hard_steps(pack) -> tuple[str, ...]:

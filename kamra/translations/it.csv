@@ -21,6 +21,7 @@ A guest,Un ospite
 A hotel admin has blocked {0} for AI clients at {1}.,Un amministratore della struttura ha bloccato {0} per i client AI in {1}.
 A new allowance request is always Pending.,Una nuova richiesta di abbuono è sempre In sospeso.
 A new company payment request is always Pending.,Una nuova richiesta di pagamento aziendale è sempre In sospeso.
+A pack field can only replace ID type or nationality.,Un campo del pacchetto può sostituire solo tipo documento o nazionalità.
 A paid bill needs its payment mode.,Un conto pagato richiede la modalità di pagamento.
 A plate price can't be negative.,Il prezzo del piatto non può essere negativo.
 A printer can't be its own fallback.,Una stampante non può essere il proprio ripiego.

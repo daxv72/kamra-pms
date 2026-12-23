@@ -548,11 +548,13 @@ export default function PublicCheckin() {
                 <input className={inputCls} type="email" value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </label>
+              {!holderFields.some((f) => f.replaces === "nationality") && (
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Nationality")}</span>
                 <input className={inputCls} value={form.nationality}
                   onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
               </label>
+              )}
             </div>
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Address")}</span>

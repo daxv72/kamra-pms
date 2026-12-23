@@ -31,6 +31,8 @@ export interface OccupantField {
   /** a register field that repeats a core Guest field (first_name, last_name,
    *  date_of_birth): the guest page copies the reviewed document value into it */
   from_core?: string
+  /** core field this pack field replaces (id_type, nationality): the desk fills only this one */
+  replaces?: string
 }
 
 /** A holder field with where it is stored. */
@@ -68,6 +70,8 @@ interface Locale {
   occupant_fields: OccupantField[]
   /** Occupant fieldname of the pack's birth date; age is then computed, not typed. */
   birth_date_field?: string | null
+  /** {core field: pack fieldname} when a pack field replaces a core guest field */
+  replaced_fields?: Record<string, string>
   /** Fields asked once for the booking holder (Guest or Reservation). */
   holder_fields: HolderField[]
   /** Country integrations this property has - India: Razorpay/Cashfree,

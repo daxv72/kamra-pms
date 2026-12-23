@@ -851,7 +851,8 @@ export default function CheckInDialog(props: {
                     ["email", t("Email"), "email"],
                     ["nationality", t("Nationality"), "text"],
                   ] as const
-                ).map(([k, label, type]) => (
+                ).filter(([k]) => k !== "nationality" || !loc.replaced_fields?.nationality)
+                .map(([k, label, type]) => (
                   <label key={k} className="block">
                     <span className="mb-1 block text-xs font-medium text-zinc-500">{translateUI(label)}</span>
                     <input
@@ -876,6 +877,7 @@ export default function CheckInDialog(props: {
                   </label>
                 ))}
                 <NationalityList id="checkin-nationalities" />
+                {!loc.replaced_fields?.id_type && (
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-zinc-500">{t("ID type")}</span>
                   <select
@@ -892,6 +894,7 @@ export default function CheckInDialog(props: {
                     ))}
                   </select>
                 </label>
+                )}
                 <label className="block sm:col-span-2">
                   <span className="mb-1 block text-xs font-medium text-zinc-500">
                     {flow.guest.id_number ? t("New ID number (leave empty to keep)") : t("ID number")}

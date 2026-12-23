@@ -877,6 +877,7 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 	unsaved, for a caller that validates other things first."""
 	from kamra.localization import (
 		age_from_birth,
+		apply_replaced_core,
 		birth_date_field,
 		guest_form_fields,
 		occupant_id_needed,
@@ -942,6 +943,14 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 			row.nationality = nationality
 		id_type = str(o.get("id_type") or "").strip()[:60]
 		id_number = str(o.get("id_number") or "").strip()[:40]
+		derived = apply_replaced_core(pack, {
+			"nationality": row.nationality, "id_type": id_type or row.id_type,
+			**{f["fieldname"]: row.get(f["fieldname"]) for f in extra_fields},
+		})
+		if derived.get("nationality"):
+			row.nationality = derived["nationality"]
+		if derived.get("id_type"):
+			id_type = derived["id_type"]
 		# the row as it now stands, by the rule the page asked with
 		if not occupant_id_needed(pack, doc, row):
 			id_type = id_number = ""
@@ -1241,6 +1250,10 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 			**({"address_proof_file": addr_file} if addr_file else {}),
 			**guest_extra,
 		}
+		from kamra.localization import apply_replaced_core
+		apply_replaced_core(pack, guest_changes)
+		if guest_changes.get("id_type"):
+			validate_id_type(res.property, guest_changes["id_type"])
 		if "first_name" in guest_extra or "last_name" in guest_extra:
 			# set_value skips Guest.before_save, which builds the full name
 			names = frappe.db.get_value("Guest", res.guest, ["first_name", "last_name"], as_dict=True)

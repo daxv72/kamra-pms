@@ -2682,6 +2682,7 @@ def update_occupants(reservation: str, occupants):
 	doc = frappe.get_doc("Reservation", reservation)
 	from kamra.localization import (
 		age_from_birth,
+		apply_replaced_core,
 		birth_date_field,
 		installed_occupant_fields,
 		is_minor,
@@ -2773,6 +2774,7 @@ def update_occupants(reservation: str, occupants):
 		if born_field and row.get(born_field):
 			# the pack asked for a birth date: age is that date on arrival day
 			row["age"] = age_from_birth(row[born_field], doc.check_in_date)
+		apply_replaced_core(pack, row)
 		row.update(_occupant_times(
 			o, existing_times.get(o.get("row"))
 			or times_by_name.get(row["full_name"].casefold()), in_house_now))
@@ -10509,6 +10511,7 @@ def property_locale(property: str):
 		installed_occupant_fields,
 		integrations,
 		pack_for,
+		replaced_fields,
 	)
 	from kamra.pricing import levy_for_screen
 	from kamra.settings import get_setting
@@ -10519,6 +10522,7 @@ def property_locale(property: str):
 	        "occupant_fields": installed_occupant_fields(pack, "Stay Occupant"),
 	        "holder_fields": holder_fields(pack),
 	        "birth_date_field": birth_date_field(pack),
+	        "replaced_fields": replaced_fields(pack),
 	        # the rate the server puts on any food & beverage charge, whatever
 	        # rate the caller picked (_resolve_charge_gst) - so the folio's
 	        # charge form shows the rate that will apply instead of a choice

@@ -287,21 +287,25 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
               </p>
             ) : (
               <>
-                <select className={inputCls} value={d.id_type} onChange={(e) => set(i, { id_type: e.target.value })}
-                  aria-label={t("ID type")}>
-                  <option value="">{t("ID type")}</option>
-                  {idTypes.map((x) => <option key={x} value={x}>{translate(x)}</option>)}
-                </select>
+                {!loc.replaced_fields?.id_type && (
+                  <select className={inputCls} value={d.id_type} onChange={(e) => set(i, { id_type: e.target.value })}
+                    aria-label={t("ID type")}>
+                    <option value="">{t("ID type")}</option>
+                    {idTypes.map((x) => <option key={x} value={x}>{translate(x)}</option>)}
+                  </select>
+                )}
                 <input className={inputCls} placeholder={t("ID number")} value={d.id_number} autoComplete="off"
                   onChange={(e) => set(i, { id_number: e.target.value })} />
-                <input className={cn(inputCls, "col-span-2")} placeholder={t("Nationality")} value={d.nationality}
-                  list="checkin-guest-nationalities" autoComplete="off"
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => set(i, { nationality: e.target.value })}
-                  onBlur={(e) => {
-                    const tidy = normalizeNationality(e.target.value)
-                    if (tidy !== e.target.value) set(i, { nationality: tidy })
-                  }} />
+                {!loc.replaced_fields?.nationality && (
+                  <input className={cn(inputCls, "col-span-2")} placeholder={t("Nationality")} value={d.nationality}
+                    list="checkin-guest-nationalities" autoComplete="off"
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => set(i, { nationality: e.target.value })}
+                    onBlur={(e) => {
+                      const tidy = normalizeNationality(e.target.value)
+                      if (tidy !== e.target.value) set(i, { nationality: tidy })
+                    }} />
+                )}
               </>
             )}
             {(!noId(d) || bornField) && loc.occupant_fields.map((f) => (
