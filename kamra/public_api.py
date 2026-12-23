@@ -638,7 +638,7 @@ def _form_values(doc, fields) -> dict:
 
 
 def _link_labels(fields, values: dict) -> dict:
-	"""{fieldname: label} for the stored Link values of these fields, so the
+	"""{fieldname: label} for the stored values of fields that have a search, so the
 	page shows "ROMA (RM)" for a stored code without searching on load. The
 	label comes from the field's own search (the one the page picks from),
 	looked up by the stored value with no context - a context filter such as
@@ -648,7 +648,7 @@ def _link_labels(fields, values: dict) -> dict:
 	out = {}
 	for f in fields:
 		value = values.get(f["fieldname"])
-		if f.get("fieldtype") != "Link" or not f.get("search") or value in (None, ""):
+		if not f.get("search") or value in (None, ""):
 			continue
 		try:
 			found = frappe.get_attr(f["search"])(str(value)[:60], {}, 20) or []
@@ -829,7 +829,7 @@ def precheckin_info(token: str, lang: str | None = None):
 @rate_limit(limit=1200, seconds=3600)
 @rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
 def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: str = "", lang: str = ""):
-	"""Suggestions for a pack Link field on the pre-check-in page: the same
+	"""Suggestions for a pack field with a search on the pre-check-in page: the same
 	search the desk uses (kamra.api.search_occupant_field), but behind the
 	stay's link, only for a field the page shows, with a short query and only
 	the context values the pack asked for. [{value, label}], at most 20."""
@@ -840,7 +840,7 @@ def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: 
 	pack = pack_for(res.property)
 	field = next((f for f in [*guest_form_fields(pack, "Stay Occupant"), *guest_form_holder_fields(pack)]
 	              if f["fieldname"] == fieldname), None)
-	if not field or field.get("fieldtype") != "Link" or not field.get("search"):
+	if not field or not field.get("search"):
 		frappe.throw(_("This field has no search."))
 	try:
 		ctx = frappe.parse_json(context[:4000]) if (context or "").strip() else {}

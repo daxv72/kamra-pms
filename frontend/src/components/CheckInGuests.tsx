@@ -474,7 +474,8 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 }
 
 /** One pack-declared field: Data is text, Date a date picker, Select a list,
- *  Link a text box that suggests values from the pack's search. */
+ *  Link a text box that suggests values from the pack's search. A Data field
+ *  that names a search is the same box: the stored value is the code. */
 export function OccupantFieldInput({ field, value, onChange, labelled, context, search, inputClassName,
   invalid, disabled, known }: {
   field: OccupantField
@@ -501,7 +502,7 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context, 
   const optionLabel = (o: string) => field.option_labels?.[o] ?? translate(o)
   const cls = cn(inputClassName ?? inputCls, invalid && "border-amber-500! bg-amber-50!",
     disabled && "bg-zinc-100! text-zinc-500")
-  const control = field.fieldtype === "Link" ? (
+  const control = field.fieldtype === "Link" || field.search ? (
     <LinkInput field={field} value={value} onChange={onChange} label={label} context={context}
       search={search ?? deskSearch} className={cls} disabled={disabled} invalid={invalid} known={known} />
   ) : field.fieldtype === "Select" ? (

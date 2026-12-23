@@ -24,9 +24,9 @@ export interface OccupantField {
   holder: boolean | "stay"
   /** false: desk-only; "with_companions": guest page shows only with companions */
   guest_form?: boolean | "with_companions"
-  /** Link: the pack's search takes the typed text, with this field's context */
+  /** Link, or Data that is a code: the pack's search takes the typed text */
   search?: string | boolean
-  /** Link: fieldnames whose current values are sent along with each search */
+  /** fieldnames whose current values are sent along with each search */
   context?: string[]
   /** a register field that repeats a core Guest field (first_name, last_name,
    *  date_of_birth): the guest page copies the reviewed document value into it */

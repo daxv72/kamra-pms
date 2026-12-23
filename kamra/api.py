@@ -2665,17 +2665,21 @@ def _occupant_extra(field: dict, value, stored, validate) -> str:
 @require_perm("Reservation", "handle_stays")
 def search_occupant_field(property: str, fieldname: str, txt: str = "",
                           context: dict | str | None = None):
-	"""Suggestions for a pack occupant field of type Link, from the search
-	function its country pack names: [{value, label}]. context: the current
-	values of the fields the pack asked to see (a dict or JSON)."""
+	"""Suggestions for a pack occupant field that names a search function,
+	whether it is a Link or a Data code: [{value, label}]. context: the current
+	values of the fields the pack asked to see (a dict or JSON). The property
+	is added so a search that depends on the hotel (a local regulation) can
+	read it."""
 	from kamra.localization import occupant_fields, pack_for
 	if isinstance(context, str):
 		context = frappe.parse_json(context) if context.strip() else {}
 	field = next((f for f in occupant_fields(pack_for(property))
 	              if f["fieldname"] == fieldname), None)
-	if not field or field.get("fieldtype") != "Link" or not field.get("search"):
+	if not field or not field.get("search"):
 		frappe.throw(_("This field has no search."))
-	return frappe.get_attr(field["search"])((txt or "").strip(), context or {}, 20)
+	ctx = dict(context or {})
+	ctx.setdefault("property", property)
+	return frappe.get_attr(field["search"])((txt or "").strip(), ctx, 20)
 
 
 def _norm_register_name(name) -> str:
