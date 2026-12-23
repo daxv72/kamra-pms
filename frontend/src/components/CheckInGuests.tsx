@@ -56,6 +56,11 @@ interface Draft {
   left_at: string | null
 }
 
+/** Trim, casefold, collapse repeated spaces: how two register names match. */
+export function normRegisterName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase()
+}
+
 /** Occupant name: pack first+last when those fields replace full_name. */
 export function occupantName(fullName: string, extra: Record<string, string>, fields: OccupantField[]): string {
   const first = fields.find((f) => f.replaces === "full_name" && f.replaces_part === "first")
@@ -243,19 +248,26 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
     })
   }
 
-  const total = 1 + rows.length
+  const namedRows = rows.filter((d) => nameOf(d).trim()).length
+  const pax = (adults || 1) + (children || 0)
+  const holderKey = normRegisterName(guestName)
 
   return (
     <section className="space-y-3">
       <NationalityList id="checkin-guest-nationalities" />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-sm font-semibold text-zinc-800">
-          {hideHolder ? t("Other guests ({n})", { n: rows.length }) : t("Everyone staying ({n})", { n: total })}
+          {t("Other guests (besides the holder {name})", { name: guestName })}
         </h4>
         <span className="text-xs text-zinc-500">
           {t("{adults} adults, {children} children on the booking", { adults: adults || 1, children: children || 0 })}
         </span>
       </div>
+      {1 + namedRows > pax && (
+        <p className="text-xs font-medium text-amber-700">
+          {t("More people than the booking ({n} of {pax}).", { n: 1 + namedRows, pax })}
+        </p>
+      )}
 
       {/* main guest: the details form above edits them; here the photo and scan */}
       {!hideHolder && (
@@ -383,6 +395,11 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
           {d.age === "" && d.stated != null && (
             <p className="mt-1 text-xs text-amber-700">
               {t("guest says age {v0}, not confirmed", { v0: String(d.stated) })}
+            </p>
+          )}
+          {holderKey && normRegisterName(nameOf(d)) === holderKey && (
+            <p className="mt-1 text-xs font-medium text-amber-700">
+              {t("This person is the holder: they are already on the register, remove this row.")}
             </p>
           )}
           {showTimes && (

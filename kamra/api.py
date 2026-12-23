@@ -2678,6 +2678,35 @@ def search_occupant_field(property: str, fieldname: str, txt: str = "",
 	return frappe.get_attr(field["search"])((txt or "").strip(), context or {}, 20)
 
 
+def _norm_register_name(name) -> str:
+	"""Trim, casefold, collapse repeated spaces: how two register names match."""
+	return " ".join((name or "").split()).casefold()
+
+
+def _norm_id_number(value) -> str:
+	return "".join((value or "").split()).casefold()
+
+
+def _holder_listed_again(holder, row, born_field) -> bool:
+	"""True when this occupant row is the booking holder: same name and
+	either the same ID number or, when the pack asks for it, the same birth date.
+	Same name alone is not enough: families share names."""
+	if not holder:
+		return False
+	if _norm_register_name(row.get("full_name")) != _norm_register_name(
+			holder.get("full_name") or ""):
+		return False
+	hid, rid = _norm_id_number(holder.get("id_number")), _norm_id_number(row.get("id_number"))
+	if hid and rid and hid == rid:
+		return True
+	if born_field:
+		hb = str(holder.get("date_of_birth") or "")[:10]
+		rb = str(row.get(born_field) or "")[:10]
+		if hb and rb and hb == rb:
+			return True
+	return False
+
+
 @frappe.whitelist()
 @require_perm("Reservation", "handle_stays")
 def update_occupants(reservation: str, occupants):
@@ -2704,6 +2733,7 @@ def update_occupants(reservation: str, occupants):
 		validate_occupant_value,
 	)
 	pack = pack_for(doc.property)
+	holder = frappe.get_doc("Guest", doc.guest) if doc.guest else None
 	# pack-declared extra fields installed on the doctype
 	extra_fields = installed_occupant_fields(pack, "Stay Occupant")
 	born_field = birth_date_field(pack)
@@ -2787,6 +2817,8 @@ def update_occupants(reservation: str, occupants):
 			# the pack asked for a birth date: age is that date on arrival day
 			row["age"] = age_from_birth(row[born_field], doc.check_in_date)
 		apply_replaced_core(pack, row)
+		if _holder_listed_again(holder, row, born_field):
+			frappe.throw(_("This occupant is the booking holder. Remove that row: the holder is already on the register."))
 		row.update(_occupant_times(
 			o, existing_times.get(o.get("row"))
 			or times_by_name.get(row["full_name"].casefold()), in_house_now))
