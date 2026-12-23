@@ -838,9 +838,9 @@ KOT #,厨房单号
 KOT Fired,厨房单已起菜
 KOT no,厨房单号
 KOT on send,送厨时打印厨房单
-{product} Verify isn't available yet.,{product} Verify 暂不可用。
+Kamra Verify isn't available yet.,Kamra Verify 暂不可用。
 "{product} can't read this ID's code. Type the details in, and take a picture of the ID.",{product} 无法读取该证件的编码。请手工录入信息，并拍摄证件照片。
-Kamra front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Kamra 前端尚未构建。请运行 <code>cd apps/kamra/frontend && yarn install && yarn build</code>（Frappe Cloud 部署时会自动执行）。
+{product} front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,{product} 前端尚未构建。请运行 <code>cd apps/kamra/frontend && yarn install && yarn build</code>（Frappe Cloud 部署时会自动执行）。
 Key Card Numbers,房卡号
 Key ID,密钥 ID
 Key Secret,密钥
@@ -1984,7 +1984,7 @@ You don't have access to {0}.,你没有 {0} 的访问权限。
 You recorded this payment; another Finance user confirms it.,该付款由你记录，需由其他财务人员确认。
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,你将通过 WhatsApp 收到来自 {0} 的优惠。可随时回复 STOP 退订。
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,你将不再收到来自 {0} 的优惠。预订与住宿消息仍会发送。回复 START 可重新订阅。
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.",你的 AI 提供商将以 {0} 的身份、在你的角色范围内操作。价格、税费与可售房始终由 Kamra 计算。所有操作都以你的名义记入活动日志。
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.",你的 AI 提供商将以 {0} 的身份、在你的角色范围内操作。价格、税费与可售房始终由 {product} 计算。所有操作都以你的名义记入活动日志。
 Your booking request at {0},您在 {0} 的预订请求
 Your role can settle the bill but not check the guest out. Ask Front Desk or a Hotel Admin to press Check out.,你的角色可结清账单但无法办理退房。请让前台或酒店管理员点击「退房」。
 Your role can't change {0} settings.,你的角色不能更改 {0} 设置。
@@ -2049,7 +2049,7 @@ this bill,本账单
 {0} has collected the room. Extras are paid by the guest.,{0} 已支付房费。额外消费由宾客支付。
 {0} has no billing contact email. Add one on the corporate account or type an address.,{0} 没有账单联系人邮箱。请在企业账户中添加，或直接输入邮箱。
 {0} has no checked-in guest to post to. Take payment at the outlet to close it.,{0} 没有在住宾客可挂房账。请在营业点收款后关闭。
-"{0} has no rooms of its own and the property has other villa types, so Kamra can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.",{0} 没有自己的客房，而该酒店还有其他别墅房型，因此 Kamra 无法判断它包含哪些客房。请在 {0} 下添加客房记录，或在入住前分配客房。
+"{0} has no rooms of its own and the property has other villa types, so {product} can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.",{0} 没有自己的客房，而该酒店还有其他别墅房型，因此 {product} 无法判断它包含哪些客房。请在 {0} 下添加客房记录，或在入住前分配客房。
 "{0} is a guest account, not staff.",{0} 是宾客账户，不是员工。
 "{0} is already confirmed for {1} on {2}{3}.{4} Move one of them, or use a different hall.",{0} 已于 {2}{3} 确认为 {1}。{4} 请移动其中一个，或改用其他场地。
 {0} is already connected. Disconnect it first.,{0} 已连接。请先断开。

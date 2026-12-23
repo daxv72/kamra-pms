@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,Este hóspede não aceitou rece
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,Você receberá ofertas de {0} pelo WhatsApp. Responda SAIR a qualquer momento para cancelar.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Você não receberá mais ofertas de {0}. As mensagens de reserva e estadia continuam. Responda START para voltar a receber.
 AI Provider,Provedor de IA
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Seu provedor de IA atuará como {0}, com as permissões da sua função. Preços, impostos e disponibilidade continuam no Kamra. Cada ação é registrada com seu nome no registro de Atividade."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","Seu provedor de IA atuará como {0}, com as permissões da sua função. Preços, impostos e disponibilidade continuam no {product}. Cada ação é registrada com seu nome no registro de Atividade."
 {0} bill from {1},Fatura de {0} de {1}
 {0} to {1},{0} a {1}
 Billed this month,Faturado neste mês

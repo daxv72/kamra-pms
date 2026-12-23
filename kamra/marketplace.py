@@ -41,14 +41,14 @@ def registry(property: str):
 
 	return [
 		{
-			"category": "Kamra apps",
+			"category": "{product} apps",
 			"blurb": "The rooms of your PMS - every app is open and included.",
 			"cards": [
 				_module("Front Desk", "Reservations, arrivals, the desk."),
 				_module("Housekeeping", "Room board and the phone app."),
 				_module("Operations", "Guest requests and shifts."),
 				_module("Finance", "Folios, invoices, night audit."),
-				_module("Kamra Agent",
+				_module("{product} Agent",
 				        "The in-app agent, with your own AI key "
 				        "(OpenAI, Gemini, Groq, OpenRouter…)."),
 				_module("Events & Groups", "Banquets, blocks and pickup."),
@@ -67,7 +67,7 @@ def registry(property: str):
 				        "Booking confirmations, self check-in links, payment "
 				        "requests and a desk-side guest thread on your own "
 				        "WhatsApp Business number. Meta bills you directly "
-				        "per conversation; Kamra adds nothing.",
+				        "per conversation; {product} adds nothing.",
 				        detail="Included - bring your own number"),
 			],
 		},
@@ -95,7 +95,7 @@ def registry(property: str):
 		},
 		{
 			"category": "Bring your own AI",
-			"blurb": "Kamra ships the governed tools + MCP; you bring the "
+			"blurb": "{product} ships the governed tools + MCP; you bring the "
 			         "intelligence. Connect Claude Desktop over MCP, or power "
 			         "the in-app Agent with any OpenAI-compatible key "
 			         "(OpenAI, Gemini, Groq, OpenRouter, Ollama…).",
@@ -108,7 +108,7 @@ def registry(property: str):
 				           status="connected" if has_key else "available",
 				           detail="Your connector" if has_key else None),
 				_connector("Bring your own model", "openai",
-				           "In-app Kamra Agent: pick OpenAI, Gemini, Groq, "
+				           "In-app {product} Agent: pick OpenAI, Gemini, Groq, "
 				           "OpenRouter or Ollama, paste a key, Test connection.",
 				           action="route", route="/settings",
 				           status="connected" if ai else "configure"),
@@ -134,7 +134,7 @@ def registry(property: str):
 		},
 		{
 			"category": "Accounting",
-			"blurb": "Push closed folios to your books - Kamra keeps the "
+			"blurb": "Push closed folios to your books - {product} keeps the "
 			         "front office, your ledger keeps compliance.",
 			"cards": [
 				_connector("Accounting export", "export",

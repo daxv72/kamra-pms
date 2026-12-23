@@ -842,9 +842,9 @@ KOT #,KOT #
 KOT Fired,KOT inviato
 KOT no,N. KOT
 KOT on send,KOT all'invio
-{product} Verify isn't available yet.,{product} Verify non è ancora disponibile.
+Kamra Verify isn't available yet.,Kamra Verify non è ancora disponibile.
 "{product} can't read this ID's code. Type the details in, and take a picture of the ID.",{product} non riesce a leggere il codice di questo documento. Inserire i dati a mano e scattare una foto del documento.
-Kamra front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Il front-end di Kamra non è stato compilato. Eseguire <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud lo esegue automaticamente al deploy).
+{product} front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Il front-end di {product} non è stato compilato. Eseguire <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud lo esegue automaticamente al deploy).
 Key Card Numbers,Numeri delle tessere chiave
 Key ID,ID chiave
 Key Secret,Segreto chiave
@@ -1989,7 +1989,7 @@ You don't have access to {0}.,Accesso a {0} non consentito.
 You recorded this payment; another Finance user confirms it.,Questo pagamento è stato registrato dallo stesso utente: lo conferma un altro utente della Contabilità.
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,Riceverai offerte da {0} su WhatsApp. Rispondi STOP in qualsiasi momento per annullare l'iscrizione.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Non riceverai più offerte da {0}. I messaggi su prenotazioni e soggiorni continuano. Rispondi START per iscriverti di nuovo.
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Il provider AI agirà come {0}, entro i limiti del ruolo. Prezzi, imposte e disponibilità restano in Kamra. Ogni azione è registrata a nome dell'utente nel Registro attività."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","Il provider AI agirà come {0}, entro i limiti del ruolo. Prezzi, imposte e disponibilità restano in {product}. Ogni azione è registrata a nome dell'utente nel Registro attività."
 Your booking request at {0},Richiesta di prenotazione presso {0}
 Your role can settle the bill but not check the guest out. Ask Front Desk or a Hotel Admin to press Check out.,Il ruolo può saldare il conto ma non fare il check-out dell'ospite. Chiedi alla Reception o a un Hotel Admin di premere Check-out.
 Your role can't change {0} settings.,Il ruolo non può modificare le impostazioni di {0}.
@@ -2054,7 +2054,7 @@ this bill,questo conto
 {0} has collected the room. Extras are paid by the guest.,{0} ha ritirato la camera. Gli extra li paga l'ospite.
 {0} has no billing contact email. Add one on the corporate account or type an address.,{0} non ha un'email di contatto per la fatturazione. Aggiungila sull'account aziendale o digita un indirizzo.
 {0} has no checked-in guest to post to. Take payment at the outlet to close it.,{0} non ha ospiti in check-in su cui registrare. Incassa al punto vendita per chiuderlo.
-"{0} has no rooms of its own and the property has other villa types, so Kamra can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.","{0} non ha camere proprie e la struttura ha altre tipologie di villa, quindi Kamra non sa quali camere occupa. Aggiungi record Camera sotto {0} oppure assegna una camera prima del check-in."
+"{0} has no rooms of its own and the property has other villa types, so {product} can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.","{0} non ha camere proprie e la struttura ha altre tipologie di villa, quindi {product} non sa quali camere occupa. Aggiungi record Camera sotto {0} oppure assegna una camera prima del check-in."
 "{0} is a guest account, not staff.","{0} è un account ospite, non del personale."
 "{0} is already confirmed for {1} on {2}{3}.{4} Move one of them, or use a different hall.",{0} è già confermata per {1} il {2}{3}.{4} Sposta una delle due o usa un'altra sala.
 {0} is already connected. Disconnect it first.,{0} è già connesso. Disconnettilo prima.
@@ -2207,7 +2207,7 @@ Rate plan {0} is priced per person; {product} sends one price per room.,Il piano
 "Rate plan {0} adds a fixed amount: on the channels it applies every night, on direct bookings once per stay.","Il piano tariffario {0} aggiunge un importo fisso: sui canali si applica ogni notte, sulle prenotazioni dirette una volta per soggiorno."
 Finish before check-in: {0},Da completare prima del check-in: {0}
 {0} cannot be skipped.,{0} non si può saltare.
-"Kamra Agent can only email reports to staff of this site, not {0}.","Kamra Agent può inviare report via e-mail solo al personale di questo sito, non a {0}."
+"{product} Agent can only email reports to staff of this site, not {0}.","{product} Agent può inviare report via e-mail solo al personale di questo sito, non a {0}."
 "Set the ERPNext company in Settings, Finance, ERPNext books.","Imposta l'azienda ERPNext in Impostazioni, Finance, Contabilità ERPNext."
 ERPNext is not installed on this site.,ERPNext non è installato su questo sito.
 Say why the posting is reversed.,Indica perché la registrazione viene stornata.

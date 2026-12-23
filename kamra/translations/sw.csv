@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,Mgeni huyu hajakubali kupokea u
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,Utapokea ofa kutoka {0} kupitia WhatsApp. Jibu STOP wakati wowote kujiondoa.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Hutapokea tena ofa kutoka {0}. Ujumbe kuhusu uhifadhi na malazi utaendelea. Jibu START kujiunga tena.
 AI Provider,Mtoa huduma wa AI
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Mtoa huduma wako wa AI atafanya kazi kama {0}, ndani ya mipaka ya wadhifa wako. Bei, kodi na upatikanaji hubaki ndani ya Kamra. Kila kitendo hurekodiwa kwa jina lako kwenye kumbukumbu ya shughuli."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","Mtoa huduma wako wa AI atafanya kazi kama {0}, ndani ya mipaka ya wadhifa wako. Bei, kodi na upatikanaji hubaki ndani ya {product}. Kila kitendo hurekodiwa kwa jina lako kwenye kumbukumbu ya shughuli."
 {0} bill from {1},Bili ya {0} kutoka {1}
 {0} to {1},{0} hadi {1}
 Billed this month,Kilichotozwa mwezi huu

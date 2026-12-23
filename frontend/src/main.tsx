@@ -6,6 +6,7 @@ import App from "./App"
 import { initTheme } from "./lib/theme"
 import { initLang } from "./lib/dir"
 import { asset } from "./lib/asset"
+import { getSiteInfo } from "./lib/siteInfo"
 import { AuthProvider } from "./lib/auth"
 import { CashierAuthProvider } from "./lib/cashierAuth"
 import { ROUTER_BASENAME } from "./lib/routing"
@@ -24,6 +25,16 @@ function setIcon(rel: string, href: string, type?: string) {
 setIcon("icon", "kamra-mark.svg", "image/svg+xml")
 setIcon("icon", "favicon-32.png", "image/png")
 setIcon("apple-touch-icon", "apple-touch-180.png")
+
+void getSiteInfo().then((info) => {
+  const href = (info.product_icon || "").trim()
+  if (!href) return
+  document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((node) => {
+    const link = node as HTMLLinkElement
+    link.href = href
+    if (link.rel === "icon") link.type = href.endsWith(".svg") ? "image/svg+xml" : ""
+  })
+})
 
 // Offline (#228): the service worker keeps the app shell and built files
 // (kamra/www/kamra-sw.min.js, served at the site root so it may control

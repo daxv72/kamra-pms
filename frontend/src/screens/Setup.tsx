@@ -1119,14 +1119,14 @@ export default function Setup() {
                 </p>
                 <p className="mt-1 text-zinc-600">
                   {t(
-                    "After the desk is live, {product} Enterprise can answer guests on your WhatsApp number with an AI concierge that uses {product}'s tools. The PMS stays free.",
+                    "After the desk is live, Kamra Enterprise can answer guests on your WhatsApp number with an AI concierge that uses {product}'s tools. The PMS stays free.",
                   )}
                 </p>
                 <a
                   href="/kamra/marketplace"
                   className="mt-2 inline-block text-sm font-medium text-brand-700 hover:underline"
                 >
-                  {t("Open Marketplace → {product} Enterprise")}
+                  {t("Open Marketplace → Kamra Enterprise")}
                 </a>
               </div>
               <UsageSetupCard

@@ -141,7 +141,7 @@ def authorization_server_doc() -> dict:
 
 def claude_install_url(property_name: str, mcp_url: str | None = None) -> str:
 	url = mcp_url or mcp_resource_url()
-	name = f"{property_name} (Kamra)"
+	name = f"{property_name} ({product_name()})"
 	return (
 		"https://claude.ai/customize/connectors"
 		"?modal=add-custom-connector"
@@ -488,7 +488,7 @@ def _error_page(message: str) -> str:
 	return _html_shell(
 		"Could not connect",
 		f"<p>{frappe.utils.escape_html(message)}</p>"
-		"<p><a href='/kamra/assistant'>Back to Kamra</a></p>",
+		f"<p><a href='/kamra/assistant'>Back to {frappe.utils.escape_html(product_name())}</a></p>",
 	)
 
 
@@ -512,8 +512,8 @@ def _consent_page(params: dict[str, str], user: str, properties: list[dict]) -> 
 	who = frappe.utils.escape_html(user)
 	description = frappe._(
 		"Your AI provider will act as {0}, within your role. Prices, taxes and "
-		"availability stay in Kamra. Every action is recorded under your name in the Activity log."
-	).format(f"<strong>{who}</strong>")
+		"availability stay in {product}. Every action is recorded under your name in the Activity log."
+	).format(f"<strong>{who}</strong>", product=product_name())
 	return _html_shell(
 		frappe._("AI Provider"),
 		f"""

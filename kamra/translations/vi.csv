@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,Khách này chưa đồng ý nh
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,Bạn sẽ nhận ưu đãi từ {0} qua WhatsApp. Trả lời STOP bất cứ lúc nào để hủy đăng ký.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Bạn sẽ không còn nhận ưu đãi từ {0}. Tin nhắn về đặt phòng và kỳ lưu trú vẫn tiếp tục. Trả lời START để đăng ký lại.
 AI Provider,Nhà cung cấp AI
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Nhà cung cấp AI của bạn sẽ thao tác với tư cách {0}, trong phạm vi vai trò của bạn. Giá, thuế và tình trạng phòng vẫn nằm trong Kamra. Mọi thao tác đều được ghi dưới tên bạn trong nhật ký Hoạt động."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","Nhà cung cấp AI của bạn sẽ thao tác với tư cách {0}, trong phạm vi vai trò của bạn. Giá, thuế và tình trạng phòng vẫn nằm trong {product}. Mọi thao tác đều được ghi dưới tên bạn trong nhật ký Hoạt động."
 {0} bill from {1},Hóa đơn {0} từ {1}
 {0} to {1},{0} đến {1}
 Billed this month,Đã lập hóa đơn trong tháng này

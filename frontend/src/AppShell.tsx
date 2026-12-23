@@ -39,8 +39,8 @@ import {
   setCurrentProperty,
   type PropertyRow,
 } from "./lib/api"
-import { asset } from "./lib/asset"
 import { useAuth } from "./lib/auth"
+import { productLogo } from "./lib/product"
 import { subscribeRealtime } from "./lib/realtime"
 import { getTheme, setTheme } from "./lib/theme"
 import { setLang } from "./lib/dir"
@@ -632,18 +632,26 @@ export default function AppShell() {
       aria-label={t("Home")}
       className="flex items-center gap-2 rounded-lg px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
     >
-      <img src={brand.logo || asset("kamra-mark.svg")} alt="" className="size-7 object-contain" aria-hidden />
+      <img src={brand.logo || productLogo()} alt="" className="size-7 object-contain" aria-hidden />
       {brand.name ? (
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-sm font-semibold text-zinc-900">{brand.name}</span>
-          <span className="block text-[10px] font-semibold tracking-[0.2em] text-brand-600">KAMRA PMS</span>
+          <span className="block text-[10px] font-semibold tracking-[0.2em] text-brand-600">
+            {productName() === "Kamra" ? "KAMRA PMS" : productName()}
+          </span>
         </span>
       ) : (
         <span className="text-lg font-semibold tracking-tight text-zinc-900">
-          kamra
-          <span className="ml-1 align-middle text-[10px] font-semibold tracking-[0.2em] text-brand-600">
-            PMS
-          </span>
+          {productName() === "Kamra" ? (
+            <>
+              kamra
+              <span className="ml-1 align-middle text-[10px] font-semibold tracking-[0.2em] text-brand-600">
+                PMS
+              </span>
+            </>
+          ) : (
+            productName()
+          )}
         </span>
       )}
     </NavLink>

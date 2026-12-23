@@ -82,7 +82,7 @@ Invoice {0} for {1} was due on {2} and is {3} days overdue.,Rechnung {0} über {
 Item,Artikel
 Items,Artikel
 Items by menu,Artikel nach Karte
-Kamra report,Kamra-Bericht
+{product} report,{product}-Bericht
 Laundry orders,Wäscheaufträge
 Laundry pack,Wäschereipaket
 Lost and found,Fundsachen
@@ -199,7 +199,7 @@ This guest has not agreed to marketing messages.,Dieser Gast hat Werbenachrichte
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,"Angebote von {0} kommen per WhatsApp. Jederzeit mit STOP antworten, um sich abzumelden."
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,"Angebote von {0} werden nicht mehr gesendet. Buchungs- und Aufenthaltsnachrichten laufen weiter. Mit START antworten, um sich wieder anzumelden."
 AI Provider,KI-Anbieter
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Der KI-Anbieter handelt als {0}, im Rahmen der eigenen Rolle. Preise, Steuern und Verfügbarkeit bleiben in Kamra. Jede Aktion wird im Aktivitätsprotokoll unter dem eigenen Namen erfasst."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","Der KI-Anbieter handelt als {0}, im Rahmen der eigenen Rolle. Preise, Steuern und Verfügbarkeit bleiben in {product}. Jede Aktion wird im Aktivitätsprotokoll unter dem eigenen Namen erfasst."
 Tax,Steuer
 {0} bill from {1},{0}-Rechnung von {1}
 {0} to {1},{0} bis {1}
@@ -271,7 +271,7 @@ Bills still open,Noch offene Rechnungen
 Use Check out to check a guest out: it makes sure every bill is cleared first.,"Zum Auschecken eines Gastes „Check-out“ verwenden: Es stellt zuerst sicher, dass jede Rechnung beglichen ist."
 Check out,Check-out
 Discounts and allowances,Rabatte und Nachlässe
-{0} is not a Kamra language.,{0} ist keine Sprache von Kamra.
+{0} is not a {product} language.,{0} ist keine Sprache von {product}.
 {0} is switched off. Turn it on from Languages in Settings.,{0} ist ausgeschaltet. Unter „Sprachen“ in den Einstellungen einschalten.
 A price cannot be below zero.,Ein Preis darf nicht unter null liegen.
 {0} has no buying unit.,{0} hat keine Einkaufseinheit.
@@ -750,7 +750,7 @@ That photo couldn't be processed. Please retake it.,Das Foto konnte nicht verarb
 The ID didn't read cleanly. Scan it again.,Der Ausweis wurde nicht sauber gelesen. Erneut scannen.
 Nothing was scanned.,Es wurde nichts gescannt.
 That scan is too long to be an ID.,Dieser Scan ist zu lang für einen Ausweis.
-"Kamra can't read this ID's code. Type the details in, and take a picture of the ID.",Kamra kann den Code dieses Ausweises nicht lesen. Die Angaben eintippen und den Ausweis fotografieren.
+"{product} can't read this ID's code. Type the details in, and take a picture of the ID.",{product} kann den Code dieses Ausweises nicht lesen. Die Angaben eintippen und den Ausweis fotografieren.
 Menu item not found.,Kartenartikel nicht gefunden.
 An ingredient needs a name.,Eine Zutat braucht einen Namen.
 This ingredient has stock history. Deactivate it instead.,Diese Zutat hat einen Bestandsverlauf. Stattdessen deaktivieren.
@@ -787,7 +787,7 @@ A stay needs at least one adult.,Ein Aufenthalt braucht mindestens einen Erwachs
 Check-in date is in the past,Das Anreisedatum liegt in der Vergangenheit
 A stay joins or leaves a trip only through the trip itself.,Ein Aufenthalt kommt nur über die Reise selbst zu einer Reise hinzu oder verlässt sie.
 Double Booking Blocked,Doppelbuchung verhindert
-"{0} has no rooms of its own and the property has other villa types, so Kamra can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.","{0} hat keine eigenen Einheiten, und das Objekt hat weitere Villentypen, daher kann Kamra nicht erkennen, welche Einheiten es belegt. Einheiten unter {0} anlegen oder vor dem Check-in eine Einheit zuweisen."
+"{0} has no rooms of its own and the property has other villa types, so {product} can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.","{0} hat keine eigenen Einheiten, und das Objekt hat weitere Villentypen, daher kann {product} nicht erkennen, welche Einheiten es belegt. Einheiten unter {0} anlegen oder vor dem Check-in eine Einheit zuweisen."
 Minimum stay,Mindestaufenthalt
 Room capacity,Einheitenkapazität
 Over room capacity,Einheitenkapazität überschritten
@@ -1177,7 +1177,7 @@ Switch the webhook on first.,Den Webhook zuerst einschalten.
 That is not a valid URL.,Das ist keine gültige URL.
 The host {0} can't be resolved.,Der Host {0} kann nicht aufgelöst werden.
 Unknown event {0}. Use one of: {1}.,Unbekanntes Ereignis {0}. Eines verwenden aus: {1}.
-Kamra front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Das Kamra-Frontend ist nicht gebaut. <code>cd apps/kamra/frontend && yarn install && yarn build</code> ausführen (Frappe Cloud führt dies beim Deployment automatisch aus).
+{product} front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Das {product}-Frontend ist nicht gebaut. <code>cd apps/kamra/frontend && yarn install && yarn build</code> ausführen (Frappe Cloud führt dies beim Deployment automatisch aus).
 "VAT number (15 digits, starting and ending with 3)","Umsatzsteuernummer (15 Ziffern, beginnend und endend mit 3)"
 Seller name,Name des Verkäufers
 Commercial Registration,Handelsregistereintrag
@@ -1192,9 +1192,9 @@ No room type matches it.,Kein Einheitentyp passt dazu.
 Provider rate plan {0} is already mapped on this connection.,Der Preisplan {0} des Anbieters ist in dieser Verbindung bereits zugeordnet.
 "Rate plan {0} adds a fixed amount: on the channels it applies every night, on direct bookings once per stay.","Der Preisplan {0} addiert einen festen Betrag: Auf den Kanälen gilt er jede Nacht, bei Direktbuchungen einmal pro Aufenthalt."
 "Rate plan {0} belongs to {1}, not to this connection's property {2}.","Der Preisplan {0} gehört zu {1}, nicht zum Objekt {2} dieser Verbindung."
-Rate plan {0} is priced per person; Kamra sends one price per room.,Der Preisplan {0} ist pro Person bepreist; Kamra sendet einen Preis pro Einheit.
-Several rate plans of this room match no Kamra rate plan: map them by hand.,Mehrere Preispläne dieser Einheit passen zu keinem Kamra-Preisplan: von Hand zuordnen.
-The channel manager has {0} rooms of {1}; Kamra has {2}.,Der Channel Manager hat {0} Einheiten von {1}; Kamra hat {2}.
+Rate plan {0} is priced per person; {product} sends one price per room.,Der Preisplan {0} ist pro Person bepreist; {product} sendet einen Preis pro Einheit.
+Several rate plans of this room match no {product} rate plan: map them by hand.,Mehrere Preispläne dieser Einheit passen zu keinem {product}-Preisplan: von Hand zuordnen.
+The channel manager has {0} rooms of {1}; {product} has {2}.,Der Channel Manager hat {0} Einheiten von {1}; {product} hat {2}.
 The channel manager sells in {0}; this property is in {1}.,Der Channel Manager verkauft in {0}; dieses Objekt ist in {1}.
 The channel manager's property time zone is {0}; this property's is {1}.,Die Zeitzone des Objekts im Channel Manager ist {0}; die dieses Objekts ist {1}.
 {0} does not take ARI changes.,{0} nimmt keine ARI-Änderungen an.
