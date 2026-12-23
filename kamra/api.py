@@ -949,16 +949,27 @@ def registration_card(reservation: str):
 				guest.get("address_line"), guest.get("city")])),
 			"age": _holder_age(res, guest),
 		},
-		"occupants": [
-			{"row": o.name, "full_name": o.full_name, "age": o.age or None,
-			 "guest_stated_age": o.get("guest_stated_age") or None,
-			 "gender": o.gender, "nationality": o.nationality,
-			 "id_type": o.id_type, "id_number": o.id_number,
-			 "phone": o.phone, "id_file": o.get("id_file"),
-			 "arrived_at": _dt(o.get("arrived_at")), "left_at": _dt(o.get("left_at"))}
-			for o in (res.get("occupants") or [])
-		],
+		"occupants": _card_occupants(res),
 	}
+
+
+def _card_occupants(res) -> list:
+	"""Register rows for the GRC, with the pack's extra fields so the desk
+	can correct them after check-in the same way as at check-in."""
+	from kamra.localization import installed_occupant_fields, pack_for
+	cols = installed_occupant_fields(pack_for(res.property), "Stay Occupant")
+	return [
+		{"row": o.name, "full_name": o.full_name, "age": o.age or None,
+		 "guest_stated_age": o.get("guest_stated_age") or None,
+		 "gender": o.gender, "nationality": o.nationality,
+		 "id_type": o.id_type, "id_number": o.id_number,
+		 "phone": o.phone, "id_file": o.get("id_file"),
+		 "has_id": bool(o.id_number or o.get("id_file")),
+		 "has_photo": bool(o.get("photo")),
+		 "extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in cols},
+		 "arrived_at": _dt(o.get("arrived_at")), "left_at": _dt(o.get("left_at"))}
+		for o in (res.get("occupants") or [])
+	]
 
 
 @frappe.whitelist()

@@ -54,7 +54,7 @@
  + tax {v0}, + tax {v0}, + ضريبة {v0}, + impuesto {v0}, + imposto {v0}, + 税 {v0}, + imposta {v0},screens/CurrencyDesk.tsx,v0,translated
  = 4 seats) on the POS Outlet., = 4 seats) on the POS Outlet., = 4 مقاعد) في منفذ POS.," = 4 asientos), en el punto de venta.", = 4 lugares) no Outlet POS., = 4 个座位）在餐饮营业点。, = 4 posti) sul punto vendita POS.,screens/POS.tsx,,translated
  Add FAQ, Add FAQ, إضافة سؤال شائع, Agregar pregunta frecuente, Adicionar perguntas frequentes, 添加常见问题, Aggiungi FAQ,screens/BookingEngine.tsx,,translated
- Add occupant, Add occupant, إضافة مقيم, Agregar ocupante, Adicionar ocupante, 添加入住人, Aggiungi occupante,screens/RegistrationCard.tsx,,translated
+ Add occupant, Add occupant, إضافة مقيم, Agregar ocupante, Adicionar ocupante, 添加入住人, Aggiungi occupante,,,translated
  Add photo / video, Add photo / video, إضافة صورة / فيديو, Agregar foto / video, Adicionar foto/vídeo, 添加照片 / 视频, Aggiungi foto / video,components/RoomTypeMedia.tsx,,translated
  Add Photo / Video, Add Photo / Video, إضافة صورة / فيديو, Agregar foto / video, Adicionar foto/vídeo, 添加照片 / 视频, Aggiungi foto / video,screens/BookingEngine.tsx,,translated
  Add room type, Add room type, إضافة نوع غرفة, Agregar tipo de habitación, Adicionar tipo de quarto, 添加房型, Aggiungi tipologia camera,,,translated
@@ -175,7 +175,7 @@
 ; occupancy and RevPAR are over the ,; occupancy and RevPAR are over the ,; الإشغال وRevPAR محسوبان على ,; la ocupación y el RevPAR se calculan sobre los ,; a ocupação e a receita por quarto (RevPAR) são calculadas sobre ,；入住率与每间可售房收入基于,; occupazione e RevPAR sono calcolati sulle ,screens/RevenueReports.tsx,,translated
 ; your ID and address because hotels must register guests under the law,; your ID and address because hotels must register guests under the law,؛ وهويتك وعنوانك لأن الفنادق ملزمة نظامًا بتسجيل النزلاء,; su identificación y dirección porque los hoteles deben registrar huéspedes según la ley,; seu documento de identidade e endereço porque os hotéis devem registrar hóspedes de acordo com a lei,；根据法律酒店须登记宾客，故需你的证件与地址,; il documento e indirizzo perché le strutture ricettive devono registrare gli ospiti per legge,components/PrivacyNotice.tsx,,translated
 ; your ID and address because hotels must register guests under the law ({report}),; your ID and address because hotels must register guests under the law ({report}),؛ وهويتك وعنوانك لأن الفنادق ملزمة نظامًا بتسجيل النزلاء ({report}),; su identificación y dirección porque los hoteles deben registrar huéspedes según la ley ({report}),; seu documento de identidade e endereço porque os hotéis devem registrar hóspedes de acordo com a lei ({report}),；根据法律酒店须登记宾客，故需你的证件与地址（{report}）,; il documento e indirizzo perché le strutture ricettive devono registrare gli ospiti per legge ({report}),components/PrivacyNotice.tsx,report,translated
-: name and age only,: name and age only,: الاسم والعمر فقط,: solo nombre y edad,: apenas nome e idade,：仅姓名与年龄,: solo nome ed età,screens/RegistrationCard.tsx,,translated
+: name and age only,: name and age only,: الاسم والعمر فقط,: solo nombre y edad,: apenas nome e idade,：仅姓名与年龄,: solo nome ed età,,,translated
 : who makes up the balance,: who makes up the balance,: من يكوّن الرصيد,: quién compone el saldo,: quem compõe o saldo,：余额由谁支付,: chi integra il saldo,screens/Ledgers.tsx,,translated
 : your role decides what it can see and do. A front-desk connection books and checks in; it cannot touch rates or finance. Every action lands in Activity under your name.,: your role decides what it can see and do. A front-desk connection books and checks in; it cannot touch rates or finance. Every action lands in Activity under your name.,: دورك يحدد ما يمكنه رؤيته وفعله. اتصال الاستقبال يحجز ويسجل الوصول، ولا يمكنه المساس بالأسعار أو المالية. كل إجراء يُسجَّل في النشاط باسمك.,: su rol determina lo que puede ver y hacer. Una conexión de recepción permite reservar y registrar llegadas; no permite cambiar tarifas ni gestionar finanzas. Cada acción queda registrada a su nombre en Actividad.,: sua função decide o que pode ver e fazer. Uma conexão de recepção registra e faz check-in; não pode afetar taxas ou finanças. Cada ação chega à Atividade em seu nome.,：其可见与可做取决于你的角色。前台连接可办理预订与入住，但不能操作房价或财务。所有操作都以你的名义记入活动日志。,: il ruolo determina cosa può vedere e fare. Una connessione di Reception prenota ed effettua check-in; non può modificare tariffe né finanza. Ogni azione compare in Attività con il nome.,screens/Agents.tsx,,translated
 . Authenticate with the token header on every request.,. Authenticate with the token header on every request.,. صادِق باستخدام ترويسة الرمز في كل طلب.,. Incluya el encabezado del token en cada solicitud para autenticarse.,. Autentique com o cabeçalho do token em cada solicitação.,。每次请求都用令牌头认证。,. Autentica ogni richiesta con l'header del token.,screens/Developers.tsx,,translated
@@ -1130,9 +1130,9 @@ Arrivals pending,Arrivals pending,وصول معلّق,Llegadas pendientes,Chegad
 "Arrivals, guests in house and departures, in one list.","Arrivals, guests in house and departures, in one list.",الوصول والنزلاء المقيمون والمغادرة في قائمة واحدة.,"Llegadas, huéspedes alojados y salidas, en una sola lista.","Chegadas (check-in), hóspedes e saídas (check-out), em uma única lista.",到店、在住与离店，集中一表。,"Arrivi, ospiti in casa e partenze, in un unico elenco.",screens/InHouse.tsx,,translated
 "Arrivals, holds, no-shows and the day view.","Arrivals, holds, no-shows and the day view.",الوصول والحجوزات المعلّقة وعدم الحضور وعرض اليوم.,"Llegadas, reservas provisionales, no presentados y vista del día.","Chegadas, esperas, não comparecimentos e visualização do dia.",到店、预留、未到店与当日视图。,"Arrivi, opzioni, no-show e vista del giorno.",,,translated
 Arrive,Arrive,الوصول,Llegada,Chegar,到店,Arrivo,,,translated
-Arrived,Arrived,وصل,Llegó,Chegou,已到店,Arrivato,screens/Recreation.tsx; screens/RegistrationCard.tsx,,translated
+Arrived,Arrived,وصل,Llegó,Chegou,已到店,Arrivato,components/CheckInGuests.tsx; screens/Recreation.tsx; screens/RegistrationCard.tsx,,translated
 Arrived {time},Arrived {time},وصل {time},Llegó {time},Chegou {time},{time} 已到店,Arrivato alle {time},screens/ReservationDetail.tsx,time,translated
-Arrived now,Arrived now,وصل الآن,Llegó ahora,Chegou agora,刚刚到店,Appena arrivato,screens/RegistrationCard.tsx,,translated
+Arrived now,Arrived now,وصل الآن,Llegó ahora,Chegou agora,刚刚到店,Appena arrivato,components/CheckInGuests.tsx,,translated
 Arrives,Arrives,يصل,Llega,Chega,到店,Arriva,components/RoomDrawer.tsx,,translated
 Arrives in {v0} day(s).,Arrives in {v0} day(s).,يصل خلال {v0} يوم.,Llega en {v0} día(s).,Chega em {v0} dia(s).,{v0} 天后到店。,Arriva tra {v0} giorno/i.,components/GroupControl.tsx,v0,translated
 Arrives today.,Arrives today.,يصل اليوم.,Llega hoy.,Chega hoje.,今日到店。,Arriva oggi.,components/GroupControl.tsx,,translated
@@ -1517,7 +1517,7 @@ By the agreement you may charge about {v0} for the unused rooms.,By the agreemen
 By travel agent,By travel agent,حسب وكيل السفر,Por agencia de viajes,Por agente de viagens,按旅行社,Per agente di viaggio,,,translated
 By week,By week,حسب الأسبوع,Por semana,Por semana,按周,Per settimana,screens/Today.tsx,,translated
 Calculate,Calculate,احسب,Calcular,Calcular,计算,Calcola,screens/CurrencyDesk.tsx,,translated
-Calculated on the guests at check-in,Calculated on the guests at check-in,,,,,Calcolata sugli ospiti al check-in,components/BookingDialog.tsx; screens/PublicBooking.tsx,,translated
+Calculated on the guests at check-in,Calculated on the guests at check-in,,,,,Calcolata sugli ospiti al check-in,components/BookingDialog.tsx; screens/PublicBooking.tsx,,needs_translation
 Calculator,Calculator,الآلة الحاسبة,Calculadora,Calculadora,计算器,Calcolatrice,screens/CurrencyDesk.tsx,,translated
 Calendar,Calendar,التقويم,Calendario,Calendário,日历,Calendario,screens/AllProperties.tsx,,translated
 Call caretaker,Call caretaker,اتصل بالمشرف,Llamar al encargado,Chame o zelador,联系管家,Chiama il custode,screens/PublicListing.tsx,,translated
@@ -1588,8 +1588,8 @@ Captain / GM name,Captain / GM name,اسم الكابتن / المدير,Nombre 
 Captain: {name},Captain: {name},الكابتن: {name},Jefe de servicio: {name},Capitão: {name},领班：{name},Capitano: {name},,name,translated
 Caption,Caption,التعليق,Descripción de la imagen,Legenda,说明文字,Didascalia,components/RoomTypeMedia.tsx; screens/BookingEngine.tsx,,translated
 Capture,Capture,التقاط,Capturar,Captura,拍摄,Acquisisci,screens/RegistrationCard.tsx,,translated
-Capture ID,Capture ID,التقاط الهوية,Capturar documento,ID de captura,拍摄证件,Acquisisci documento,screens/RegistrationCard.tsx,,translated
-Capture or upload this occupant's ID document,Capture or upload this occupant's ID document,التقط أو ارفع وثيقة هوية هذا النزيل,Capturar o subir el documento de identidad de este ocupante,Capture ou carregue o documento de identificação deste ocupante,拍摄或上传该入住人的证件,Acquisisci o carica il documento d'identità di questo occupante,screens/RegistrationCard.tsx,,translated
+Capture ID,Capture ID,التقاط الهوية,Capturar documento,ID de captura,拍摄证件,Acquisisci documento,,,translated
+Capture or upload this occupant's ID document,Capture or upload this occupant's ID document,التقط أو ارفع وثيقة هوية هذا النزيل,Capturar o subir el documento de identidad de este ocupante,Capture ou carregue o documento de identificação deste ocupante,拍摄或上传该入住人的证件,Acquisisci o carica il documento d'identità di questo occupante,,,translated
 "Capture the ID on the GRC - check-in is never blocked, but the register wants it before the night audit.","Capture the ID on the GRC - check-in is never blocked, but the register wants it before the night audit.",التقط الهوية على بطاقة التسجيل - لن يُحظر تسجيل الوصول، لكن السجل يطلبها قبل تدقيق الليل.,"Registre el documento de identidad en la ficha del huésped. Esto no bloquea la entrada, pero debe completarse antes de la auditoría nocturna.","Capture o ID no GRC - o check-in nunca é bloqueado, mas o caixa quer antes da auditoria noturna.",在入住登记卡上采集证件 - 不会阻断入住，但登记簿需在夜审前补齐。,"Acquisisci il documento sulla scheda di registrazione: il check-in non viene mai bloccato, ma il registro lo richiede prima della chiusura notturna.",,,translated
 Captured picture,Captured picture,الصورة الملتقطة,Imagen capturada,Foto capturada,已拍摄照片,Immagine acquisita,components/CameraCapture.tsx,,translated
 Card,Card,بطاقة,Tarjeta,Cartão,银行卡,Carta,screens/CashierShiftReport.tsx; screens/CashierTill.tsx,,translated
@@ -1811,7 +1811,7 @@ Children Policy:,Children Policy:,سياسة الأطفال:,Política para niñ
 Children under 5 stay free using existing beds.,Children under 5 stay free using existing beds.,يقيم الأطفال دون 5 سنوات مجاناً باستخدام الأسرّة الموجودة.,Los menores de 5 años se alojan gratis utilizando las camas existentes.,Crianças menores de 5 anos não pagam estadia nas camas existentes.,5 岁以下儿童使用现有床位免费。,I bambini sotto i 5 anni soggiornano gratis usando i letti esistenti.,screens/BookingEngine.tsx,,translated
 Children:,Children:,الأطفال:,Niños:,Crianças:,儿童：,Bambini:,components/PrivacyNotice.tsx,,translated
 Children: {policy},Children: {policy},الأطفال: {policy},Niños: {policy},Crianças: {policy},儿童：{policy},Bambini: {policy},screens/PublicListing.tsx,policy,translated
-"Children's data: the register needs only name and age, so no ID is kept","Children's data: the register needs only name and age, so no ID is kept",بيانات الأطفال: يحتاج السجل الاسم والعمر فقط، لذا لا تُحفظ هوية,Datos de menores: el registro solo necesita nombre y edad; no se conserva un documento de identidad,"Dados das crianças: o cadastro precisa apenas de nome e idade, portanto não é guardado documento de identificação",儿童数据：登记只需姓名与年龄，故不留存证件,"Dati dei bambini: il registro richiede solo nome ed età, quindi nessun documento viene conservato",screens/RegistrationCard.tsx,,translated
+"Children's data: the register needs only name and age, so no ID is kept","Children's data: the register needs only name and age, so no ID is kept",بيانات الأطفال: يحتاج السجل الاسم والعمر فقط، لذا لا تُحفظ هوية,Datos de menores: el registro solo necesita nombre y edad; no se conserva un documento de identidad,"Dados das crianças: o cadastro precisa apenas de nome e idade, portanto não é guardado documento de identificação",儿童数据：登记只需姓名与年龄，故不留存证件,"Dati dei bambini: il registro richiede solo nome ed età, quindi nessun documento viene conservato",,,translated
 Chinese,Chinese,صيني,China,Chinês,中式,Cinese,,,translated
 Choice,Choice,خيار,Opción,Opção,选项,Scelta,screens/ModifierManager.tsx,,translated
 Choices,Choices,الخيارات,Opciones,Opções,选项,Scelte,screens/MenuItems.tsx; screens/ModifierManager.tsx,,translated
@@ -2651,7 +2651,7 @@ Erase guest data after,Erase guest data after,حذف بيانات الضيوف �
 "Erases name, contact, ID photos, signatures, messages and change history; stays and bills stay on the books. For data-erasure requests.","Erases name, contact, ID photos, signatures, messages and change history; stays and bills stay on the books. For data-erasure requests.",يحذف الاسم وبيانات الاتصال وصور الهوية والتواقيع والرسائل وسجل التغييرات، وتبقى الإقامات والفواتير في السجلات. لطلبات حذف البيانات.,"Elimina nombre, contacto, fotos de identidad, firmas, mensajes e historial de cambios; conserva las estancias y cuentas en la contabilidad. Para solicitudes de supresión de datos.","Apaga nome, contato, fotos de documentos, assinaturas, mensagens e histórico; estadias e faturas permanecem nos registros contábeis para conformidade fiscal.",删除姓名、联系方式、证件照片、签名、消息与变更历史；住宿与账单仍保留在账册中。用于数据删除请求。,"Cancella nome, contatti, foto dei documenti, firme, messaggi e cronologia delle modifiche; soggiorni e conti restano in contabilità. Per le richieste di cancellazione dei dati.",screens/GuestJourney.tsx,,translated
 Error,Error,خطأ,Error,Erro,错误,Errore,,,translated
 es,es,es,s,é,西,es,screens/banquet/Economics.tsx; screens/banquet/MenuComposer.tsx,,translated
-estimate,estimate,,,,,stima,components/BookingDialog.tsx; screens/PublicBooking.tsx,,translated
+estimate,estimate,,,,,stima,components/BookingDialog.tsx; screens/PublicBooking.tsx,,needs_translation
 ETA,ETA,وقت الوصول المتوقع,Hora prevista de llegada,Hora prevista de chegada,预计到店时间,Arrivo previsto,screens/ReservationDetail.tsx,,translated
 ETA {eta},ETA {eta},الوصول المتوقع {eta},ETA {eta},HEC {eta},预计到店 {eta},Arrivo previsto {eta},components/RoomDrawer.tsx,eta,translated
 European Plan,European Plan,الخطة الأوروبية (غرفة فقط),Solo Alojamiento,Somente Hospedagem,欧式计划（仅住宿）,Solo pernottamento (EP),,,translated
@@ -2825,7 +2825,7 @@ Field,Field,الحقل,Campo,Campo,字段,Campo,screens/Reports.tsx,,translated
 File,File,الملف,Archivo,Arquivo,文件,File,screens/GoLiveImport.tsx,,translated
 File rows,File rows,صفوف الملف,Filas del archivo,Linhas do arquivo,文件行数,Righe del file,screens/GoLiveImport.tsx,,translated
 File total,File total,إجمالي الملف,Total del archivo,Total de arquivos,文件合计,Totale del file,screens/GoLiveImport.tsx,,translated
-Fill in first and last name,Fill in first and last name,,,,,Completa nome e cognome,components/CheckInGuests.tsx,,translated
+Fill in first and last name,Fill in first and last name,,,,,Completa nome e cognome,components/CheckInGuests.tsx,,needs_translation
 Fill in: {fields},Fill in: {fields},,,,,Compila: {fields},screens/settings/PackPanelPage.tsx,fields,needs_translation
 Fill it all in one form,Fill it all in one form,املأ كل شيء في نموذج واحد,Completar todo en un formulario,Preencher tudo em um formulário,一张表单全部填写,Compila tutto in un unico modulo,components/AgentGuide.tsx,,translated
 Fill names,Fill names,تعبئة الأسماء,Completar nombres,Preencher nomes,填写姓名,Compila i nomi,components/GroupBookingDialog.tsx; components/GroupControl.tsx,,translated
@@ -3014,7 +3014,7 @@ Full,Full,ممتلئ,Completo,Completo,满,Completo,,,translated
 Full 360 for one booking,Full 360 for one booking,عرض شامل لحجز واحد,Información completa de una reserva,360º completo para uma reserva,单笔预订全方位视图,Panoramica completa a 360° di una prenotazione,,,translated
 Full access (admin),Full access (admin),وصول كامل (مدير),Acceso total (administrador),Acesso total (admin),完全权限（管理员）,Accesso completo (admin),screens/settings/McpAccessPage.tsx,,translated
 Full Day,Full Day,يوم كامل,Día completo,Dia Inteiro,全天,Giornata intera,,,translated
-Full name,Full name,الاسم الكامل,Nombre completo,Nome completo,姓名,Nome completo,components/ChangeGuestDialog.tsx; components/CheckInGuests.tsx; screens/PublicBooking.tsx; screens/PublicCheckin.tsx; screens/PublicListing.tsx; screens/RegistrationCard.tsx; screens/settings/AccessPages.tsx,,translated
+Full name,Full name,الاسم الكامل,Nombre completo,Nome completo,姓名,Nome completo,components/ChangeGuestDialog.tsx; components/CheckInGuests.tsx; screens/PublicBooking.tsx; screens/PublicCheckin.tsx; screens/PublicListing.tsx; screens/settings/AccessPages.tsx,,translated
 Full online,Full online,دفع كامل عبر الإنترنت,Pago total en línea,Completo on-line,全在线办理,Tutto online,screens/BookingEngine.tsx,,translated
 "Full order history: any date, filters, export","Full order history: any date, filters, export",سجل الطلبات الكامل: أي تاريخ، مرشحات، تصدير,"Historial completo de pedidos: cualquier fecha, filtros, exportación","Histórico completo de pedidos: qualquer data, filtros, exportação",完整订单历史：任意日期、筛选、导出,"Storico completo degli ordini: qualsiasi data, filtri, esportazione",screens/pos/PosSidePanel.tsx,,translated
 Full payment,Full payment,دفع كامل,Pago completo,Pagamento integral,全额付款,Pagamento completo,screens/Setup.tsx,,translated
@@ -3389,14 +3389,14 @@ I understand and want to book this guest anyway,I understand and want to book th
 I use a channel manager (OTA bookings),I use a channel manager (OTA bookings),أستخدم مدير قنوات (حجوزات OTA),Utilizo un gestor de canales (reservas de agencias en línea),Utilizo um gerenciador de canais (reservas OTA),我使用渠道管理器（OTA 预订）,Uso un channel manager (prenotazioni OTA),screens/Setup.tsx,,translated
 I've stored it,I've stored it,قمت بحفظه,Lo he almacenado,Eu guardei,我已保存,L'ho conservato,screens/settings/WebhooksPage.tsx,,translated
 ID,ID,الهوية,Documento de identidad,ID,证件,ID,components/CheckInDialog.tsx; screens/RegistrationCard.tsx,,translated
-ID ✓ Replace,ID ✓ Replace,الهوية ✓ استبدال,Documento ✓ Reemplazar,ID ✓ Substituir,证件 ✓ 替换,Documento ✓ Sostituisci,screens/RegistrationCard.tsx,,translated
+ID ✓ Replace,ID ✓ Replace,الهوية ✓ استبدال,Documento ✓ Reemplazar,ID ✓ Substituir,证件 ✓ 替换,Documento ✓ Sostituisci,,,translated
 ID already given,ID already given,تم تقديم الهوية مسبقاً,Documento ya entregado,Documento já apresentado,证件已提供,Documento già fornito,screens/PublicCheckin.tsx,,translated
 ID captured by,ID captured by,التقط الهوية,Documento capturado por,ID capturado por,证件采集人,Documento acquisito da,screens/ReservationDetail.tsx,,translated
 ID card (back),ID card (back),,,,,Carta d'identità (retro),,,needs_translation
 ID document,ID document,مستند الهوية,Documento de identidad,Documento de identificação,身份证件,Documento d'identità,screens/RegistrationCard.tsx,,translated
 "ID document discarded at checkout, per this property's retention policy.","ID document discarded at checkout, per this property's retention policy.",تم حذف وثيقة الهوية عند المغادرة وفق سياسة الاحتفاظ لهذا العقار.,El documento de identidad se eliminó al registrar la salida según la política de conservación de este alojamiento.,"Documento de identificação descartado na finalização da compra, de acordo com a política de retenção desta propriedade.",按本酒店留存政策，退房时删除证件扫描件。,"Documento d'identità eliminato al check-out, secondo la politica di conservazione di questa struttura.",screens/ReservationDetail.tsx,,translated
 ID missing,ID missing,الهوية ناقصة,Falta el documento de identidad,ID ausente,缺少证件,Documento mancante,,,translated
-ID number,ID number,رقم الهوية,Número de documento de identidad,Número de identificação,证件号码,Numero documento,components/BookingDialog.tsx; components/CheckInDialog.tsx; components/CheckInGuests.tsx; components/GuestDocuments.tsx; components/MrzScan.tsx; screens/PublicCheckin.tsx; screens/RegistrationCard.tsx,,translated
+ID number,ID number,رقم الهوية,Número de documento de identidad,Número de identificação,证件号码,Numero documento,components/BookingDialog.tsx; components/CheckInDialog.tsx; components/CheckInGuests.tsx; components/GuestDocuments.tsx; components/MrzScan.tsx; screens/PublicCheckin.tsx,,translated
 ID on file,ID on file,هوية محفوظة,Documento de identidad guardado,ID em arquivo,证件已存档,Documento in archivio,components/GuestDocuments.tsx,,translated
 ID photo received,ID photo received,تم استلام صورة الهوية,Foto del documento recibida,Foto de identificação recebida,证件照片已收到,Foto del documento ricevuta,components/IdDocumentField.tsx,,translated
 ID photos are deleted and ID numbers cut to the last 4 digits at checkout.,ID photos are deleted and ID numbers cut to the last 4 digits at checkout.,تُحذف صور الهوية ويُقتصر رقمها على آخر 4 أرقام عند المغادرة.,Las fotos de su documento se eliminan al salir y el número se conserva solo con sus últimos cuatro dígitos.,As fotos de identificação são excluídas e os números de identificação reduzidos aos últimos 4 dígitos na finalização da compra.,退房时删除证件照片，证件号仅保留后 4 位。,Le foto dei documenti vengono eliminate e i numeri dei documenti ridotti alle ultime 4 cifre al check-out.,components/PrivacyNotice.tsx,,translated
@@ -3404,7 +3404,7 @@ ID picture,ID picture,صورة الهوية,Foto de la identificación,Foto do d
 ID proof,ID proof,إثبات الهوية,Documento de identidad,Comprovante de identidade,身份证件,Documento d'identità,components/GuestDocuments.tsx,,translated
 ID scan,ID scan,صورة الهوية,Imagen del documento de identidad,Varredura de identificação,证件扫描,Scansione del documento,components/GuestDocuments.tsx,,translated
 ID still needed for: {names}.,ID still needed for: {names}.,لا تزال الهوية مطلوبة لـ: {names}.,Falta el documento de identidad de: {names}.,ID ainda necessário para: {names}.,仍需证件：{names}。,Documento ancora necessario per: {names}.,components/CheckInDialog.tsx,names,translated
-ID type,ID type,نوع الهوية,Tipo de documento de identidad,Tipo de identificação,证件类型,Tipo di documento,components/BookingDialog.tsx; components/CheckInDialog.tsx; components/CheckInGuests.tsx; screens/RegistrationCard.tsx,,translated
+ID type,ID type,نوع الهوية,Tipo de documento de identidad,Tipo de identificação,证件类型,Tipo di documento,components/BookingDialog.tsx; components/CheckInDialog.tsx; components/CheckInGuests.tsx,,translated
 ID type to read,ID type to read,نوع الهوية المراد قراءتها,Tipo de documento que se leerá,Tipo de ID a ser lido,待识别证件类型,Tipo di documento da leggere,screens/RegistrationCard.tsx,,translated
 Identity,Identity,الهوية,Identidad,Identidade,身份,Identità,screens/ReservationDetail.tsx,,translated
 "Identity, location and contact details - printed on invoices and the GRC.","Identity, location and contact details - printed on invoices and the GRC.",الهوية والموقع وبيانات الاتصال، تُطبع على الفواتير وبطاقة التسجيل.,"Identidad, ubicación y datos de contacto que aparecen en las facturas y la tarjeta de registro.","Identidade, localização e dados de contacto - impressos nas faturas e no GRC.",身份、地址与联系方式 - 打印在发票与入住登记卡上。,"Identità, località e recapiti - stampati su fatture e GRC.",,,translated
@@ -3745,13 +3745,13 @@ Ledgers,Ledgers,دفتر الأستاذ,Libros contables,Livros contábeis,分�
 Ledgers agree with folios - Guest + Deposit net {v0} equals the {v1} folios carry. Debits exceed credits by what guests owe ({v2}); that is not an imbalance.,Ledgers agree with folios - Guest + Deposit net {v0} equals the {v1} folios carry. Debits exceed credits by what guests owe ({v2}); that is not an imbalance.,الدفاتر مطابقة للفواتير: صافي الضيوف + العربون {v0} يساوي {v1} المسجل على الفواتير. يزيد المدين على الدائن بقدر ما يدين به الضيوف ({v2})، وهذا ليس اختلالا.,Los libros coinciden con los folios: el neto de Huéspedes + Depósitos ({v0}) equivale al saldo de los folios ({v1}). La diferencia entre débitos y créditos corresponde a lo adeudado por los huéspedes ({v2}); no es un descuadre.,Os livros contábeis concordam com os fólios - Hóspede + Depósito líquido {v0} é igual ao transporte dos fólios {v1}. Os débitos excedem os créditos em relação ao que os hóspedes devem ({v2}); isso não é um desequilíbrio.,台账与客账一致 - 宾客 + 押金净额 {v0} 等于 {v1} 个客账的合计。借方超出贷方部分即宾客欠款（{v2}），并非不平。,I mastri concordano con i conti - Ospite + Acconto netto {v0} pari a quanto riportano i {v1} conti. Gli addebiti superano gli accrediti di quanto devono gli ospiti ({v2}); non è uno squilibrio.,,v0 v1 v2,translated
 Ledgers as of {v0}. Debits {v1} · credits {v2}. The check against folio balances runs for the current business date.,Ledgers as of {v0}. Debits {v1} · credits {v2}. The check against folio balances runs for the current business date.,الدفاتر حتى {v0}. المدين {v1} · الدائن {v2}. تتم المطابقة مع أرصدة الفواتير لتاريخ العمل الحالي.,Libros al {v0}. Débitos {v1} · créditos {v2}. La comparación con los saldos de folios utiliza la fecha operativa actual.,Razões em {v0}. Débitos {v1} · créditos {v2}. A verificação dos saldos dos fólios é executada para a data contábil atual.,截至 {v0} 的台账。借方 {v1} · 贷方 {v2}。与客账余额的核对按当前营业日运行。,Mastri al {v0}. Addebiti {v1} · accrediti {v2}. Il confronto con i saldi dei conti viene eseguito per la data contabile corrente.,,v0 v1 v2,translated
 left,left,متبقية,disponibles,esquerda,剩余,partito,,,translated
-Left,Left,غادر,Se fue,Saiu,左,Partito,screens/RegistrationCard.tsx; screens/pos/RefundDialog.tsx,,translated
+Left,Left,غادر,Se fue,Saiu,左,Partito,components/CheckInGuests.tsx; screens/pos/RefundDialog.tsx,,translated
 left - check now,left - check now,,,,,partito - controlla ora,screens/HkRoomAssets.tsx,,needs_translation
 left - count now,left - count now,,,,,partito - conta ora,screens/HkApp.tsx; screens/RoomAssets.tsx,,needs_translation
 Left {time},Left {time},غادر {time},Se fue {time},Saiu {time},{time} 离店,Partito {time},screens/RegistrationCard.tsx; screens/ReservationDetail.tsx,time,translated
 Left early: booked to {date}.,Left early: booked to {date}.,غادر مبكرًا: محجوز حتى {date}.,Salió antes: reservado hasta {date}.,Saiu antes: reservado até {date}.,提前离店：原订至 {date}。,Partito in anticipo: prenotato fino al {date}.,screens/ReservationDetail.tsx,date,translated
 "Left empty, it is due {n} days after the bill date.","Left empty, it is due {n} days after the bill date.",إذا تُرك فارغًا، تستحق بعد {n} يومًا من تاريخ الفاتورة.,"Si lo dejas vacío, vence {n} días después de la fecha de la factura.","Se deixado em branco, vence {n} dias após a data da fatura.",留空则账单日期后 {n} 天到期。,"Se vuoto, scade {n} giorni dopo la data del conto.",screens/Payables.tsx,n,translated
-Left now,Left now,غادر الآن,Se fue ahora,Saiu agora,刚刚离店,Appena partito,screens/RegistrationCard.tsx,,translated
+Left now,Left now,غادر الآن,Se fue ahora,Saiu agora,刚刚离店,Appena partito,components/CheckInGuests.tsx,,translated
 Left to pay,Left to pay,المتبقي للدفع,Queda por pagar,Resta pagar,待付金额,Ancora da pagare,components/CheckInDialog.tsx,,translated
 Legacy charge type,Legacy charge type,نوع رسم قديم,Tipo de cargo anterior,Tipo de cobrança legado,旧版费用类型,Tipo di addebito legacy,,,translated
 Legal name,Legal name,الاسم القانوني,Razón social,Nome legal,法定名称,Ragione sociale,,,translated
@@ -4872,6 +4872,7 @@ OTA Strategy,OTA Strategy,استراتيجية OTA,Estrategia OTA,Estratégia OT
 Other,Other,أخرى,Otro,Outros,其他,Altro,components/AgentGuide.tsx; components/BookingDialog.tsx; screens/Owner.tsx,,translated
 Other countries run on a simple flat-tax setup - enter the currency code below.,Other countries run on a simple flat-tax setup - enter the currency code below.,الدول الأخرى تعمل بإعداد ضريبة ثابتة بسيط - أدخل رمز العملة أدناه.,Otros países utilizan una configuración de impuesto con tasa única. Ingrese el código de moneda a continuación.,Outros países funcionam com uma configuração simples de imposto fixo - insira o código da moeda abaixo.,其他国家采用简易单一税率设置 - 请在下方填写货币代码。,Gli altri Paesi usano una semplice imposta fissa: inserisci il codice valuta qui sotto.,screens/Setup.tsx,,translated
 Other country,Other country,دولة أخرى,Otro país,Outro país,其他国家,Altro Paese,screens/Setup.tsx,,translated
+Other guests ({n}),Other guests ({n}),,,,,Altri ospiti ({n}),components/CheckInGuests.tsx,n,translated
 Other income,Other income,إيرادات أخرى,Otros ingresos,Outras receitas,其他收入,Altri ricavi,,,translated
 Other items,Other items,,,,,Altri articoli,components/RoomCount.tsx; screens/RoomAssets.tsx,,needs_translation
 Other reason,Other reason,سبب آخر,Otro motivo,Outro motivo,其他原因,Altro motivo,,,translated
@@ -5650,7 +5651,7 @@ Remove from bill,Remove from bill,إزالة من الفاتورة,Eliminar de l
 Remove from blacklist,Remove from blacklist,إزالة من القائمة السوداء,Retirar de la lista de bloqueo,Remover da lista negra,移出黑名单,Rimuovi dalla blacklist,screens/GuestJourney.tsx,,translated
 Remove ingredient,Remove ingredient,إزالة المكوّن,Eliminar ingrediente,Remover ingrediente,移除食材,Rimuovi ingrediente,screens/BanquetCatalogue.tsx,,translated
 Remove line,Remove line,إزالة البند,Eliminar línea,Remover linha,移除行,Rimuovi riga,screens/BanquetFunction.tsx; screens/ModifierManager.tsx; screens/Receivables.tsx; screens/RecipeManager.tsx,,translated
-Remove occupant,Remove occupant,إزالة المرافق,Eliminar ocupante,Remover ocupante,移除入住人,Rimuovi occupante,screens/RegistrationCard.tsx,,translated
+Remove occupant,Remove occupant,إزالة المرافق,Eliminar ocupante,Remover ocupante,移除入住人,Rimuovi occupante,components/CheckInGuests.tsx,,translated
 Remove one,Remove one,إزالة واحد,Quitar uno,Remover um,移除一个,Rimuovine uno,screens/PublicBooking.tsx,,translated
 Remove payment line,Remove payment line,إزالة سطر الدفع,Quitar línea de pago,Remover linha de pagamento,移除收款行,Rimuovi riga di pagamento,components/CheckOutDialog.tsx,,translated
 Remove photo,Remove photo,إزالة الصورة,Eliminar foto,Remover foto,移除照片,Rimuovi foto,components/RoomTypeMedia.tsx,,translated
@@ -5678,7 +5679,7 @@ Repairs & Maintenance,Repairs & Maintenance,الإصلاح والصيانة,Repa
 Repeat Guest,Repeat Guest,ضيف متكرر,Huésped habitual,Hóspede frequente,回头客,Ospite abituale,,,translated
 Repeat new PIN,Repeat new PIN,أعد إدخال رمز PIN الجديد,Repita el PIN nuevo,Repita o novo PIN,再次输入新 PIN,Ripeti il nuovo PIN,components/CashierPinDialog.tsx,,translated
 Replace,Replace,استبدال,Reemplazar,Substituir,替换,Sostituisci,components/IdDocumentField.tsx; screens/RegistrationCard.tsx,,translated
-Replace this occupant's ID document,Replace this occupant's ID document,استبدال وثيقة هوية هذا المرافق,Reemplazar el documento de identidad de este ocupante,Substituir o documento de identificação deste ocupante,替换该入住人的证件,Sostituisci il documento di identità di questo occupante,screens/RegistrationCard.tsx,,translated
+Replace this occupant's ID document,Replace this occupant's ID document,استبدال وثيقة هوية هذا المرافق,Reemplazar el documento de identidad de este ocupante,Substituir o documento de identificação deste ocupante,替换该入住人的证件,Sostituisci il documento di identità di questo occupante,,,translated
 Reply to the guest…,Reply to the guest…,الرد على الضيف…,Responder al huésped…,Responder ao hóspede…,回复宾客…,Rispondi all'ospite…,screens/WhatsAppChat.tsx,,translated
 Report,Report,التقرير,Informe,Relatório,报表,Report,screens/Recreation.tsx,,translated
 Report date,Report date,تاريخ التقرير,Fecha del informe,Data do relatório,报表日期,Data del report,screens/Reports.tsx,,translated
@@ -6032,15 +6033,15 @@ Save password,Save password,حفظ كلمة المرور,Guardar contraseña,Gua
 Save photos & details,Save photos & details,حفظ الصور والتفاصيل,Guardar fotos y detalles,Salvar fotos e detalhes,保存照片与详情,Salva foto e dettagli,components/RoomTypeMedia.tsx,,translated
 Save printer,Save printer,حفظ الطابعة,Guardar impresora,Salvar impressora,保存打印机,Salva stampante,screens/KitchenPrinters.tsx,,translated
 Save recipe,Save recipe,حفظ الوصفة,Guardar receta,Salvar receita,保存配方,Salva ricetta,screens/RecipeManager.tsx,,translated
-Save register,Save register,حفظ السجل,Guardar registro,Salvar registro,保存登记簿,Salva registro,screens/RegistrationCard.tsx,,translated
+Save register,Save register,حفظ السجل,Guardar registro,Salvar registro,保存登记簿,Salva registro,,,translated
 Save response,Save response,حفظ الرد,Guardar respuesta,Salvar resposta,保存回复,Salva risposta,screens/BanquetFunction.tsx,,translated
-save row → ID,save row → ID,حفظ الصف ← الهوية,guardar fila → documento,salvar linha → ID,保存行 → ID,salva riga → ID,screens/RegistrationCard.tsx,,translated
+save row → ID,save row → ID,حفظ الصف ← الهوية,guardar fila → documento,salvar linha → ID,保存行 → ID,salva riga → ID,,,translated
 Save rules,Save rules,حفظ القواعد,Guardar reglas,Salvar regras,保存规则,Salva regole,components/BillingRulesEditor.tsx,,translated
 Save service,Save service,حفظ الخدمة,Guardar servicio,Salvar serviço,保存服务,Salva servizio,screens/BanquetCatalogue.tsx,,translated
 Save targets,Save targets,حفظ الأهداف,Guardar metas,Salvar alvos,保存目标,Salva obiettivi,screens/RevenueReports.tsx,,translated
 Save terms,Save terms,حفظ الشروط,Guardar términos,Salvar termos,保存条款,Salva condizioni,components/CreditTermsEditor.tsx; screens/BanquetFunction.tsx,,translated
 Save the menu,Save the menu,حفظ القائمة,Guardar menú,Salve o cardápio,保存菜单,Salva il menu,screens/banquet/MenuComposer.tsx,,translated
-"Save the register first, then capture this occupant's ID","Save the register first, then capture this occupant's ID",احفظ السجل أولاً، ثم التقط هوية هذا المرافق,Guarde primero el registro y después capture el documento de este ocupante,Salve o registro primeiro e depois capture o ID deste ocupante,请先保存登记簿，再采集该入住人的证件,"Salva prima il registro, poi acquisisci il documento di questo occupante",screens/RegistrationCard.tsx,,translated
+"Save the register first, then capture this occupant's ID","Save the register first, then capture this occupant's ID",احفظ السجل أولاً، ثم التقط هوية هذا المرافق,Guarde primero el registro y después capture el documento de este ocupante,Salve o registro primeiro e depois capture o ID deste ocupante,请先保存登记簿，再采集该入住人的证件,"Salva prima il registro, poi acquisisci il documento di questo occupante",,,translated
 "Save time at the desk - fill your details now, show the ID once on arrival.","Save time at the desk - fill your details now, show the ID once on arrival.",وفّر وقتك عند الاستقبال - أدخل بياناتك الآن، وأظهر هويتك مرة واحدة عند الوصول.,Ahorra tiempo en recepción: completa tus datos ahora y muestra tu documento de identidad una sola vez al llegar.,"Economize tempo na recepção - preencha seus dados agora, mostre o documento de identidade assim que chegar.",节省前台时间 - 现在填写信息，到店时只需出示一次证件。,Risparmia tempo alla reception: inserire ora i dati e mostra il documento una sola volta all'arrivo.,,,translated
 Save your changes first.,Save your changes first.,,,,,Salva prima le modifiche.,screens/settings/PackPanelPage.tsx,,needs_translation
 Saved,Saved,تم الحفظ,Guardado,Salvo,已保存,Salvato,components/BillingRulesEditor.tsx; components/CreditTermsEditor.tsx; screens/ModifierManager.tsx; screens/RecipeManager.tsx; screens/settings/ModulePage.tsx; screens/settings/PackPanelPage.tsx; screens/settings/cards.tsx,,translated
@@ -7126,7 +7127,7 @@ Unassigned floor,Unassigned floor,طابق غير محدد,Piso no asignado,Piso
 Unavailable,Unavailable,غير متاح,No disponible,Indisponível,不可用,Non disponibile,screens/SystemHealth.tsx,,translated
 "Unbilled, in house","Unbilled, in house",غير مفوتر، نزلاء حاليون,"Sin facturar, en casa","Não faturado, hospedados",在住未开票,"Non fatturato, in casa",,,translated
 unchanged,unchanged,بدون تغيير,sin cambios,inalterado,未变,invariato,screens/settings/cards.tsx,,translated
-Under ,Under ,أقل من ,Menores de ,Em ,低于 ,Sotto ,screens/RegistrationCard.tsx,,translated
+Under ,Under ,أقل من ,Menores de ,Em ,低于 ,Sotto ,,,translated
 Under 1,Under 1,أقل من سنة,Menos de 1 año,Menos de 1,不足 1,Sotto 1,components/ChildAges.tsx,,translated
 Undo - put it back on the board,Undo - put it back on the board,تراجع - أعده إلى اللوحة,Deshacer - volver a colocarlo en el tablero,Desfazer - coloque de volta no quadro,撤销 - 放回看板,Annulla - rimetti sulla lavagna,screens/Kitchen.tsx,,translated
 Undo check-in,Undo check-in,التراجع عن تسجيل الوصول,Deshacer entrada,Desfazer check-in,撤销入住,Annulla check-in,components/ReverseCheckInPanel.tsx,,translated

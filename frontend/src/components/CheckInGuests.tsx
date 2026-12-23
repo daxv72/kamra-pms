@@ -7,7 +7,7 @@
     and age only, unless the country's register needs their ID. */
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Camera, Check, IdCard, Loader2, ScanLine, UserRound } from "lucide-react"
+import { Camera, Check, IdCard, Loader2, ScanLine, Trash2, UserRound } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { useLocale, type OccupantField } from "../lib/money"
@@ -18,6 +18,7 @@ import CameraCapture from "./CameraCapture"
 import IdScan, { type IdRead } from "./IdScan"
 import ChangeGuestDialog from "./ChangeGuestDialog"
 import NationalityList from "./NationalityList"
+import OccupantTime from "./OccupantTime"
 import { normalizeNationality } from "../lib/nationalities"
 
 export interface GuestOccupant {
@@ -35,6 +36,8 @@ export interface GuestOccupant {
   has_photo?: boolean
   /** the pack's extra fields, by fieldname */
   extra?: Record<string, string>
+  arrived_at?: string | null
+  left_at?: string | null
 }
 
 interface Draft {
@@ -49,6 +52,8 @@ interface Draft {
   has_photo: boolean
   stated: number | null
   extra: Record<string, string>
+  arrived_at: string | null
+  left_at: string | null
 }
 
 /** Occupant name: pack first+last when those fields replace full_name. */
@@ -72,6 +77,8 @@ const draft = (o?: GuestOccupant): Draft => ({
   has_photo: !!o?.has_photo,
   stated: o?.guest_stated_age ?? null,
   extra: { ...(o?.extra ?? {}) },
+  arrived_at: o?.arrived_at ?? null,
+  left_at: o?.left_at ?? null,
 })
 
 const inputCls =
@@ -91,7 +98,8 @@ export function ageOn(birth: string, day: string): number | null {
 type Shot = { who: "main" } | { who: number; kind: "id" | "photo" }
 
 export default function CheckInGuests({ reservation, guest, guestName, guestPhone, onlineCheckIn, guestHasPhoto,
-  guestAge, checkInDate, adults, children, occupants, idTypes, onChanged, onMainRead: fillMain }: {
+  guestAge, checkInDate, adults, children, occupants, idTypes, onChanged, onMainRead: fillMain,
+  hideHolder, readOnly, showTimes }: {
   reservation: string
   guest: string | null
   guestName: string
@@ -107,7 +115,13 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   idTypes: string[]
   onChanged: () => void
   /** a scan of the main guest's ID fills the details form; it saves with it */
-  onMainRead: (r: IdRead) => void
+  onMainRead?: (r: IdRead) => void
+  /** registration card already shows the holder; only the other guests */
+  hideHolder?: boolean
+  /** Checked Out / Cancelled: the register is shown, not edited */
+  readOnly?: boolean
+  /** registration card: arrival and departure on each row, saved with the rest */
+  showTimes?: boolean
 }) {
   const { t } = useT()
   const loc = useLocale()
@@ -161,6 +175,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
         age: shownAge(d) === "" ? null : Number(shownAge(d)),
         gender: d.gender, nationality: normalizeNationality(d.nationality), id_type: d.id_type, id_number: d.id_number,
         ...d.extra,
+        ...(showTimes ? { arrived_at: d.arrived_at, left_at: d.left_at } : {}),
       })),
     })
     let k = 0
@@ -174,7 +189,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   function onMainRead(r: IdRead) {
     setScanning(null)
     setMainRead(r)
-    fillMain(r)
+    fillMain?.(r)
   }
 
   function onOtherRead(i: number, r: IdRead) {
@@ -235,7 +250,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
       <NationalityList id="checkin-guest-nationalities" />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-sm font-semibold text-zinc-800">
-          {t("Everyone staying ({n})", { n: total })}
+          {hideHolder ? t("Other guests ({n})", { n: rows.length }) : t("Everyone staying ({n})", { n: total })}
         </h4>
         <span className="text-xs text-zinc-500">
           {t("{adults} adults, {children} children on the booking", { adults: adults || 1, children: children || 0 })}
@@ -243,6 +258,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
       </div>
 
       {/* main guest: the details form above edits them; here the photo and scan */}
+      {!hideHolder && (
       <div className="rounded-xl border border-zinc-200 bg-white p-3">
         <div className="flex flex-wrap items-center gap-2">
           <UserRound className="size-4 text-zinc-400" aria-hidden />
@@ -250,10 +266,10 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
           {guestAge != null && (
             <span className="text-xs text-zinc-500">{t("Age")} {guestAge}</span>
           )}
-          <button type="button" className="text-xs text-brand-700 underline" disabled={busy}
+          <button type="button" className="text-xs text-brand-700 underline" disabled={busy || readOnly}
             onClick={() => setChangingGuest(true)}>{t("Not the right guest?")}</button>
-          <PhotoButton has={guestHasPhoto} disabled={busy || !guest} onClick={() => setShot({ who: "main" })} />
-          <Button type="button" variant="outline" disabled={busy} onClick={() => setScanning("main")}>
+          <PhotoButton has={guestHasPhoto} disabled={busy || !guest || !!readOnly} onClick={() => setShot({ who: "main" })} />
+          <Button type="button" variant="outline" disabled={busy || readOnly} onClick={() => setScanning("main")}>
             <ScanLine className="size-4" />{t("Scan ID")}
           </Button>
         </div>
@@ -269,6 +285,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
           </p>
         )}
       </div>
+      )}
 
       {rows.map((d, i) => (
         <div key={i} className="rounded-xl border border-zinc-200 bg-white p-3">
@@ -276,7 +293,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             <span className="flex-1 text-xs font-semibold uppercase tracking-wider text-zinc-500">
               {t("Guest {n}", { n: i + 2 })}
             </span>
-            {!noId(d) && (
+            {!noId(d) && !readOnly && (
               <>
                 <PhotoButton has={d.has_photo} disabled={busy || !nameOf(d).trim()}
                   onClick={() => setShot({ who: i, kind: "photo" })} />
@@ -291,6 +308,20 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
                 </Button>
               </>
             )}
+            {!readOnly && (
+              <button
+                type="button"
+                className="rounded p-1 text-zinc-400 hover:text-rose-500"
+                aria-label={t("Remove occupant")}
+                disabled={busy}
+                onClick={() => {
+                  setRows((r) => r.filter((_, j) => j !== i))
+                  setDirty(true)
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            )}
           </div>
           {scanning === i && (
             <div className="mb-2"><IdScan onRead={(r) => onOtherRead(i, r)} onClose={() => setScanning(null)} /></div>
@@ -298,7 +329,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {!loc.replaced_fields?.full_name && (
             <input className={cn(inputCls, "col-span-2")} placeholder={t("Full name")} value={d.full_name}
-              onChange={(e) => set(i, { full_name: e.target.value })} />
+              disabled={readOnly} onChange={(e) => set(i, { full_name: e.target.value })} />
             )}
             {!!loc.replaced_fields?.full_name && !!d.full_name.trim() && !nameOf({ ...d, full_name: "" }).trim() && (
             <>
@@ -308,9 +339,9 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             </>
             )}
             <input className={inputCls} placeholder={t("Age")} inputMode="numeric"
-              readOnly={!!bornField} value={shownAge(d)}
+              readOnly={!!bornField} disabled={readOnly} value={shownAge(d)}
               onChange={(e) => { if (!bornField) set(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) }) }} />
-            <select className={inputCls} value={d.gender} onChange={(e) => set(i, { gender: e.target.value })}
+            <select className={inputCls} value={d.gender} disabled={readOnly} onChange={(e) => set(i, { gender: e.target.value })}
               aria-label={t("Gender")}>
               <option value="">{t("Gender")}</option>
               {["Male", "Female", "Other"].map((g) => <option key={g} value={g}>{translate(g)}</option>)}
@@ -322,17 +353,17 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             ) : (
               <>
                 {!loc.replaced_fields?.id_type && (
-                  <select className={inputCls} value={d.id_type} onChange={(e) => set(i, { id_type: e.target.value })}
+                  <select className={inputCls} value={d.id_type} disabled={readOnly} onChange={(e) => set(i, { id_type: e.target.value })}
                     aria-label={t("ID type")}>
                     <option value="">{t("ID type")}</option>
                     {idTypes.map((x) => <option key={x} value={x}>{translate(x)}</option>)}
                   </select>
                 )}
                 <input className={inputCls} placeholder={t("ID number")} value={d.id_number} autoComplete="off"
-                  onChange={(e) => set(i, { id_number: e.target.value })} />
+                  disabled={readOnly} onChange={(e) => set(i, { id_number: e.target.value })} />
                 {!loc.replaced_fields?.nationality && (
                   <input className={cn(inputCls, "col-span-2")} placeholder={t("Nationality")} value={d.nationality}
-                    list="checkin-guest-nationalities" autoComplete="off"
+                    list="checkin-guest-nationalities" autoComplete="off" disabled={readOnly}
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => set(i, { nationality: e.target.value })}
                     onBlur={(e) => {
@@ -344,6 +375,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             )}
             {loc.occupant_fields.filter((f) => f.replaces === "full_name" || !noId(d) || bornField).map((f) => (
               <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
+                disabled={readOnly}
                 context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
                 onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
             ))}
@@ -353,21 +385,50 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
               {t("guest says age {v0}, not confirmed", { v0: String(d.stated) })}
             </p>
           )}
+          {showTimes && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {readOnly ? (
+                <span className="text-xs text-zinc-500">
+                  {d.arrived_at ? `${t("Arrived")} ${d.arrived_at.slice(0, 16)}` : ""}
+                  {d.left_at ? ` · ${t("Left")} ${d.left_at.slice(0, 16)}` : ""}
+                </span>
+              ) : (
+                <>
+                  <OccupantTime
+                    label={t("Arrived")}
+                    value={d.arrived_at}
+                    nowLabel={t("Arrived now")}
+                    onChange={(v) => set(i, { arrived_at: v })}
+                  />
+                  {(d.arrived_at || d.left_at) && (
+                    <OccupantTime
+                      label={t("Left")}
+                      value={d.left_at}
+                      nowLabel={t("Left now")}
+                      onChange={(v) => set(i, { left_at: v })}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
       ))}
 
+      {!readOnly && (
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={busy}
           onClick={() => { setRows((r) => [...r, draft()]); setDirty(true) }}>
           {t("Add a guest")}
         </Button>
-        {rows.length > 0 && (
+        {(rows.length > 0 || dirty) && (
           <Button type="button" disabled={busy || !dirty} onClick={() => void busyDo(save)}>
             {busy && <Loader2 className="size-4 animate-spin" />}{t("Save guests")}
           </Button>
         )}
         {dirty && <span className="text-xs text-amber-700">{t("Not saved yet")}</span>}
       </div>
+      )}
       {err && <p className="text-xs font-medium text-rose-700">{err}</p>}
 
       {shot && (
