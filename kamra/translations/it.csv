@@ -471,6 +471,8 @@ Dataset,Dataset
 Date,Data
 Date & Setup,Data e allestimento
 Date of Birth,Data di nascita
+Date of birth cannot be in the future.,La data di nascita non può essere nel futuro.
+Date of birth is more than 120 years ago.,La data di nascita è di oltre 120 anni fa.
 Date range cannot exceed {0} days.,L'intervallo di date non può superare {0} giorni.
 Day Use,Day use
 Day-use billing,Fatturazione day use

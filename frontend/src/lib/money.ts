@@ -66,6 +66,8 @@ interface Locale {
   minor_ids: "foreign" | "all"
   /** Extra fields the pack asks for each occupant; empty where there are none. */
   occupant_fields: OccupantField[]
+  /** Occupant fieldname of the pack's birth date; age is then computed, not typed. */
+  birth_date_field?: string | null
   /** Fields asked once for the booking holder (Guest or Reservation). */
   holder_fields: HolderField[]
   /** Country integrations this property has - India: Razorpay/Cashfree,

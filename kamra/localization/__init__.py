@@ -373,6 +373,36 @@ def visa_labels(pack) -> dict:
 	}
 
 
+def age_on(birth, day) -> int:
+	"""Completed years of age on `day`, from a birth date."""
+	from frappe.utils import getdate
+	born, on = getdate(birth), getdate(day)
+	return on.year - born.year - ((on.month, on.day) < (born.month, born.day))
+
+
+def birth_date_field(pack) -> str | None:
+	"""Occupant fieldname of the pack's birth date, when that column is
+	installed on Stay Occupant. The field is Date with from_core date_of_birth."""
+	for f in installed_occupant_fields(pack, "Stay Occupant"):
+		if f.get("fieldtype") == "Date" and f.get("from_core") == "date_of_birth":
+			return f["fieldname"]
+	return None
+
+
+def age_from_birth(birth, arrival) -> int:
+	"""Age on the stay's arrival day. Refuses a future birth date or one
+	more than 120 years before arrival."""
+	from frappe import _
+	from frappe.utils import getdate, nowdate
+	born = getdate(birth)
+	if born > getdate(nowdate()):
+		frappe.throw(_("Date of birth cannot be in the future."))
+	years = age_on(born, arrival)
+	if years > 120:
+		frappe.throw(_("Date of birth is more than 120 years ago."))
+	return years
+
+
 def occupant_fields(pack) -> list[dict]:
 	"""Extra per-occupant fields the pack's register asks for, as
 	{fieldname, label, fieldtype (Data/Date/Select/Link), options, required,

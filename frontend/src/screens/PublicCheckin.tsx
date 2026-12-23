@@ -6,7 +6,7 @@ import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
 import { SignaturePad } from "../components/SignaturePad"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
-import { OccupantFieldInput, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
+import { OccupantFieldInput, ageOn, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
 import { adoptUiLocale, type OccupantField } from "../lib/money"
 import { useT, t as translate, serverLang } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
@@ -303,6 +303,14 @@ export default function PublicCheckin() {
   ]
   const occupantFields = (info?.form?.occupant_fields ?? []).filter(
     (f) => f.guest_form !== "with_companions" || hasCompanions)
+  const bornField = occupantFields.find(
+    (f) => f.fieldtype === "Date" && f.from_core === "date_of_birth")?.fieldname || ""
+  const arrival = info?.stay.check_in_date || ""
+  const shownAge = (o: Companion) => {
+    if (!bornField) return o.age
+    const n = ageOn(o.values[bornField] ?? "", arrival)
+    return n == null ? "" : String(n)
+  }
   const holderKnown = knownValues(info?.guest.values, info?.guest.labels)
   const empty = (v: string | undefined) => !(v ?? "").trim()
   const holderMissing = (f: OccupantField) => f.required && empty(holder[f.fieldname])
@@ -384,7 +392,7 @@ export default function PublicCheckin() {
           holderFields.map((f) => [f.fieldname, holder[f.fieldname] ?? ""]))),
         occupants: JSON.stringify(
           others.filter((o) => o.full_name.trim()).map((o) => ({
-            row: o.row, full_name: o.full_name.trim(), age: o.age,
+            row: o.row, full_name: o.full_name.trim(), age: shownAge(o),
             ...(o.locked ? {} : {
               gender: o.gender, nationality: o.nationality,
               ...Object.fromEntries(
@@ -617,9 +625,9 @@ export default function PublicCheckin() {
                     aria-label={t("Full name")} readOnly={o.locked}
                     aria-describedby={o.locked ? `locked-${o.key}` : undefined}
                     value={o.full_name} onChange={(e) => setOther(i, { full_name: e.target.value })} />
-                  <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Age")}
-                    aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
-                    value={o.age} onChange={(e) => setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+                  <input className={cn(inputCls, (o.locked || bornField) && "bg-zinc-100! text-zinc-500")} placeholder={t("Age")}
+                    aria-label={t("Age")} inputMode="numeric" readOnly={o.locked || !!bornField}
+                    value={shownAge(o)} onChange={(e) => { if (!bornField) setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) }) }} />
                   <select className={cn(inputCls, "col-span-2", o.locked && "bg-zinc-100! text-zinc-500")}
                     aria-label={t("Gender")} disabled={o.locked} value={o.gender}
                     onChange={(e) => setOther(i, { gender: e.target.value })}>

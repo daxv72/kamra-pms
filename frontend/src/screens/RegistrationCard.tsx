@@ -93,6 +93,7 @@ interface Grc {
     address_proof_file?: string | null
     guest_id?: string
     address: string
+    age?: number | null
   }
   occupants: Occupant[]
 }
@@ -666,6 +667,7 @@ export default function RegistrationCard() {
             <section>
               <h2 className={sectionCls}>{t("Guest")}</h2>
               <Row label={t("Name")} value={d.guest.full_name} />
+              {d.guest.age != null && <Row label={t("Age")} value={String(d.guest.age)} />}
               <Row label={t("Phone")} value={d.guest.phone} />
               <Row label={t("Email")} value={d.guest.email} />
               {d.guest.guest_id ? (

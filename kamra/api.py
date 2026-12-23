@@ -867,6 +867,16 @@ def _stay_money(res):
 	}
 
 
+def _holder_age(res, guest):
+	"""Holder age on arrival, from Guest.date_of_birth, when the pack asks
+	occupants for a birth date. Otherwise the card shows no holder age."""
+	from kamra.localization import age_on, birth_date_field, pack_for
+	born = guest.get("date_of_birth") if guest else None
+	if not born or not birth_date_field(pack_for(res.property)):
+		return None
+	return age_on(born, res.check_in_date)
+
+
 @frappe.whitelist()
 @require_perm("Reservation", "handle_stays")
 def registration_card(reservation: str):
@@ -937,6 +947,7 @@ def registration_card(reservation: str):
 			"guest_id": guest.name,
 			"address": ", ".join(filter(None, [  # nosemgrep: frappe-no-functional-code -- filter(None, ...) drops empty address parts; equivalent to a comprehension
 				guest.get("address_line"), guest.get("city")])),
+			"age": _holder_age(res, guest),
 		},
 		"occupants": [
 			{"row": o.name, "full_name": o.full_name, "age": o.age or None,
@@ -2670,6 +2681,8 @@ def update_occupants(reservation: str, occupants):
 		occupants = frappe.parse_json(occupants)
 	doc = frappe.get_doc("Reservation", reservation)
 	from kamra.localization import (
+		age_from_birth,
+		birth_date_field,
 		installed_occupant_fields,
 		is_minor,
 		minor_id_kept,
@@ -2681,6 +2694,7 @@ def update_occupants(reservation: str, occupants):
 	pack = pack_for(doc.property)
 	# pack-declared extra fields installed on the doctype
 	extra_fields = installed_occupant_fields(pack, "Stay Occupant")
+	born_field = birth_date_field(pack)
 	extra_names = [f["fieldname"] for f in extra_fields]
 	# scans survive edits even when the client sends stale rows: carry the
 	# stored id_file for any row that comes back without one
@@ -2756,6 +2770,9 @@ def update_occupants(reservation: str, occupants):
 			                                   prev.get(f["fieldname"]), validate_occupant_value)
 			   for f in extra_fields},
 		}
+		if born_field and row.get(born_field):
+			# the pack asked for a birth date: age is that date on arrival day
+			row["age"] = age_from_birth(row[born_field], doc.check_in_date)
 		row.update(_occupant_times(
 			o, existing_times.get(o.get("row"))
 			or times_by_name.get(row["full_name"].casefold()), in_house_now))
@@ -10486,6 +10503,7 @@ def property_locale(property: str):
 	so no screen hardcodes ₹ or GST %. `integrations` says which country
 	integrations (gateways, tax return, ID checks) this property has."""
 	from kamra.localization import (
+		birth_date_field,
 		front_desk_vocabulary,
 		holder_fields,
 		installed_occupant_fields,
@@ -10500,6 +10518,7 @@ def property_locale(property: str):
 	        "integrations": integrations(pack),
 	        "occupant_fields": installed_occupant_fields(pack, "Stay Occupant"),
 	        "holder_fields": holder_fields(pack),
+	        "birth_date_field": birth_date_field(pack),
 	        # the rate the server puts on any food & beverage charge, whatever
 	        # rate the caller picked (_resolve_charge_gst) - so the folio's
 	        # charge form shows the rate that will apply instead of a choice

@@ -625,12 +625,17 @@ def _till(property: str) -> dict:
 
 def _flow_payload(res, steps, ctx, guest) -> dict:
 	from kamra.localization import (
+		age_on,
+		birth_date_field,
 		front_desk_vocabulary,
 		holder_fields,
 		home_nationalities,
 		is_foreign_national,
 		pack_for,
 	)
+	pack = pack_for(res.property)
+	born = guest.get("date_of_birth") if guest else None
+	holder_age = age_on(born, res.check_in_date) if born and birth_date_field(pack) else None
 	return {
 		"reservation": {
 			"name": res.name, "status": res.status,
@@ -685,6 +690,7 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			                              .get(f["fieldname"]) or "")
 			          for f in holder_fields(pack_for(res.property))} if guest else {},
 			"date_of_birth": str(guest.get("date_of_birth") or "") or None if guest else None,
+			"age": holder_age,
 			"address": ", ".join(x for x in [guest.get("address_line"), guest.get("city")]
 			                     if x) if guest else "",
 		},

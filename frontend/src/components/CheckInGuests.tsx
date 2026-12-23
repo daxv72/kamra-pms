@@ -69,16 +69,29 @@ const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
 
+/** Completed years on `day`, same rule as kamra.localization.age_on. */
+export function ageOn(birth: string, day: string): number | null {
+  const b = (birth || "").slice(0, 10), d = (day || "").slice(0, 10)
+  if (b.length < 10 || d.length < 10) return null
+  const [by, bm, bd] = b.split("-").map(Number)
+  const [dy, dm, dd] = d.split("-").map(Number)
+  if (!by || !dy) return null
+  return dy - by - ((dm < bm || (dm === bm && dd < bd)) ? 1 : 0)
+}
+
 type Shot = { who: "main" } | { who: number; kind: "id" | "photo" }
 
 export default function CheckInGuests({ reservation, guest, guestName, guestPhone, onlineCheckIn, guestHasPhoto,
-  adults, children, occupants, idTypes, onChanged, onMainRead: fillMain }: {
+  guestAge, checkInDate, adults, children, occupants, idTypes, onChanged, onMainRead: fillMain }: {
   reservation: string
   guest: string | null
   guestName: string
   guestPhone?: string | null
   onlineCheckIn?: boolean
   guestHasPhoto: boolean
+  /** holder age on arrival, from Guest.date_of_birth when the pack asks for a birth date */
+  guestAge?: number | null
+  checkInDate: string
   adults: number
   children: number
   occupants: GuestOccupant[]
@@ -100,7 +113,13 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   const [shot, setShot] = useState<Shot | null>(null)
   const [changingGuest, setChangingGuest] = useState(false)
 
-  const minor = (d: Draft) => d.age !== "" && Number(d.age) < loc.adult_age
+  const bornField = loc.birth_date_field || ""
+  const shownAge = (d: Draft) => {
+    if (!bornField) return d.age
+    const n = ageOn(d.extra[bornField] ?? "", checkInDate)
+    return n == null ? "" : String(n)
+  }
+  const minor = (d: Draft) => shownAge(d) !== "" && Number(shownAge(d)) < loc.adult_age
   const noId = (d: Draft) => minor(d) && loc.minor_ids !== "all" &&
     (!d.nationality.trim() || loc.home_nationalities.some(
       (h) => normalizeNationality(h).toLowerCase() === normalizeNationality(d.nationality).toLowerCase()))
@@ -128,7 +147,8 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
     const out = await call<{ rows: { row: string }[] }>("kamra.api.update_occupants", {
       reservation,
       occupants: named.map((d) => ({
-        row: d.row, full_name: d.full_name.trim(), age: d.age === "" ? null : Number(d.age),
+        row: d.row, full_name: d.full_name.trim(),
+        age: shownAge(d) === "" ? null : Number(shownAge(d)),
         gender: d.gender, nationality: normalizeNationality(d.nationality), id_type: d.id_type, id_number: d.id_number,
         ...d.extra,
       })),
@@ -149,12 +169,16 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 
   function onOtherRead(i: number, r: IdRead) {
     setScanning(null)
+    const extra = bornField && r.date_of_birth
+      ? { ...rows[i].extra, [bornField]: r.date_of_birth }
+      : rows[i].extra
     set(i, {
       full_name: r.full_name || rows[i].full_name,
       age: r.age != null ? String(r.age) : rows[i].age,
       gender: r.gender ?? rows[i].gender,
       nationality: r.nationality ?? rows[i].nationality,
       id_type: r.id_type, id_number: r.id_number,
+      extra,
     })
   }
 
@@ -198,6 +222,9 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
         <div className="flex flex-wrap items-center gap-2">
           <UserRound className="size-4 text-zinc-400" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{guestName}</span>
+          {guestAge != null && (
+            <span className="text-xs text-zinc-500">{t("Age")} {guestAge}</span>
+          )}
           <button type="button" className="text-xs text-brand-700 underline" disabled={busy}
             onClick={() => setChangingGuest(true)}>{t("Not the right guest?")}</button>
           <PhotoButton has={guestHasPhoto} disabled={busy || !guest} onClick={() => setShot({ who: "main" })} />
@@ -246,8 +273,9 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <input className={cn(inputCls, "col-span-2")} placeholder={t("Full name")} value={d.full_name}
               onChange={(e) => set(i, { full_name: e.target.value })} />
-            <input className={inputCls} placeholder={t("Age")} inputMode="numeric" value={d.age}
-              onChange={(e) => set(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+            <input className={inputCls} placeholder={t("Age")} inputMode="numeric"
+              readOnly={!!bornField} value={shownAge(d)}
+              onChange={(e) => { if (!bornField) set(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) }) }} />
             <select className={inputCls} value={d.gender} onChange={(e) => set(i, { gender: e.target.value })}
               aria-label={t("Gender")}>
               <option value="">{t("Gender")}</option>
@@ -274,13 +302,13 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
                     const tidy = normalizeNationality(e.target.value)
                     if (tidy !== e.target.value) set(i, { nationality: tidy })
                   }} />
-                {loc.occupant_fields.map((f) => (
-                  <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
-                    context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
-                    onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
-                ))}
               </>
             )}
+            {(!noId(d) || bornField) && loc.occupant_fields.map((f) => (
+              <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
+                context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
+                onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
+            ))}
           </div>
           {d.age === "" && d.stated != null && (
             <p className="mt-1 text-xs text-amber-700">

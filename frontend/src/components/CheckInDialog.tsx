@@ -110,6 +110,7 @@ interface Flow {
     extra?: Record<string, string>
     gender?: string | null
     date_of_birth?: string | null
+    age?: number | null
   }
   vocabulary: {
     id_types: string[]
@@ -1018,6 +1019,8 @@ export default function CheckInDialog(props: {
                 guestPhone={flow.guest.phone}
                 onlineCheckIn={["Submitted", "Verified"].includes(flow.ids.precheckin_status)}
                 guestHasPhoto={flow.guest.has_photo}
+                guestAge={flow.guest.age}
+                checkInDate={flow.reservation.check_in_date}
                 adults={flow.reservation.adults}
                 children={flow.reservation.children}
                 occupants={flow.ids.occupants}

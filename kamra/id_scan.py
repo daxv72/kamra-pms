@@ -186,8 +186,8 @@ def parse_mrz(text: str) -> dict | None:
 def _age(dob: str | None) -> int | None:
 	if not dob:
 		return None
-	d, today = date.fromisoformat(dob), date.today()
-	return today.year - d.year - ((today.month, today.day) < (d.month, d.day))
+	from kamra.localization import age_on
+	return age_on(dob, date.today())
 
 
 def read(property: str, text: str) -> dict:

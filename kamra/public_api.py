@@ -876,6 +876,8 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 	bad value throws with nothing written. save=False returns that booking
 	unsaved, for a caller that validates other things first."""
 	from kamra.localization import (
+		age_from_birth,
+		birth_date_field,
 		guest_form_fields,
 		occupant_id_needed,
 		pack_for,
@@ -892,6 +894,7 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 		doc.set(k, v)
 	pack = pack_for(doc.property)
 	extra_fields = guest_form_fields(pack, "Stay Occupant")
+	born_field = birth_date_field(pack)
 	by_row = {o.name: o for o in doc.get("occupants") or []}
 	by_name = {(o.full_name or "").strip().lower(): o for o in doc.get("occupants") or []}
 	kept = set()
@@ -921,7 +924,11 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 		kept.add(id(row))
 		for field, value in extras.items():
 			row.set(field, value)
-		if age is not None:
+		born = row.get(born_field) if born_field else None
+		if born:
+			# stated age from the birth date; `age` stays the desk's confirmation
+			row.guest_stated_age = age_from_birth(born, doc.check_in_date)
+		elif age is not None:
 			row.guest_stated_age = age
 		# core Stay Occupant field (like age): accepted even if the pack
 		# did not re-declare it in OCCUPANT_FIELDS — Alloggiati needs sex
