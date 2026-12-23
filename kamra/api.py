@@ -2748,6 +2748,7 @@ def update_occupants(reservation: str, occupants):
 				# a masked number for a row that is gone: saving it would wipe the ID
 				frappe.throw(_("The guest list changed since you opened it. Reload and save again."))
 			o["id_number"] = prev.get("id_number") or ""
+		apply_replaced_core(pack, o)
 		if not (o.get("full_name") or "").strip():
 			continue
 		nationality = o.get("nationality") or None

@@ -51,6 +51,15 @@ interface Draft {
   extra: Record<string, string>
 }
 
+/** Occupant name: pack first+last when those fields replace full_name. */
+export function occupantName(fullName: string, extra: Record<string, string>, fields: OccupantField[]): string {
+  const first = fields.find((f) => f.replaces === "full_name" && f.replaces_part === "first")
+  const last = fields.find((f) => f.replaces === "full_name" && f.replaces_part === "last")
+  if (!first || !last) return fullName
+  const composed = [extra[first.fieldname], extra[last.fieldname]].map((s) => (s ?? "").trim()).filter(Boolean).join(" ")
+  return composed || fullName
+}
+
 const draft = (o?: GuestOccupant): Draft => ({
   row: o?.row,
   full_name: o?.full_name ?? "",
@@ -114,6 +123,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   const [changingGuest, setChangingGuest] = useState(false)
 
   const bornField = loc.birth_date_field || ""
+  const nameOf = (d: Draft) => occupantName(d.full_name, d.extra, loc.occupant_fields)
   const shownAge = (d: Draft) => {
     if (!bornField) return d.age
     const n = ageOn(d.extra[bornField] ?? "", checkInDate)
@@ -143,18 +153,18 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 
   /** Save the register; hands back the saved rows' ids in card order. */
   async function save(): Promise<(string | undefined)[]> {
-    const named = rows.filter((d) => d.full_name.trim())
+    const named = rows.filter((d) => nameOf(d).trim())
     const out = await call<{ rows: { row: string }[] }>("kamra.api.update_occupants", {
       reservation,
       occupants: named.map((d) => ({
-        row: d.row, full_name: d.full_name.trim(),
+        row: d.row, full_name: nameOf(d).trim(),
         age: shownAge(d) === "" ? null : Number(shownAge(d)),
         gender: d.gender, nationality: normalizeNationality(d.nationality), id_type: d.id_type, id_number: d.id_number,
         ...d.extra,
       })),
     })
     let k = 0
-    const ids = rows.map((d) => (d.full_name.trim() ? out.rows[k++]?.row : undefined))
+    const ids = rows.map((d) => (nameOf(d).trim() ? out.rows[k++]?.row : undefined))
     setRows((r) => r.map((d, i) => ({ ...d, row: ids[i] ?? d.row })))
     setDirty(false)
     onChanged()
@@ -172,13 +182,28 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
     const extra = bornField && r.date_of_birth
       ? { ...rows[i].extra, [bornField]: r.date_of_birth }
       : rows[i].extra
+    const firstF = loc.occupant_fields.find((f) => f.replaces === "full_name" && f.replaces_part === "first")
+    const lastF = loc.occupant_fields.find((f) => f.replaces === "full_name" && f.replaces_part === "last")
+    const given = (r.given_names || "").trim()
+    const surname = (r.surname || "").trim()
+    let named = extra
+    if (firstF && lastF && (given || surname)) {
+      named = { ...extra, [firstF.fieldname]: given || extra[firstF.fieldname] || "",
+        [lastF.fieldname]: surname || extra[lastF.fieldname] || "" }
+    } else if (firstF && lastF) {
+      const bits = (r.full_name || "").trim().split(/\s+/).filter(Boolean)
+      if (bits.length) {
+        named = { ...extra, [firstF.fieldname]: bits.slice(0, -1).join(" ") || bits[0],
+          [lastF.fieldname]: bits.length > 1 ? bits[bits.length - 1] : (extra[lastF.fieldname] ?? "") }
+      }
+    }
     set(i, {
       full_name: r.full_name || rows[i].full_name,
       age: r.age != null ? String(r.age) : rows[i].age,
       gender: r.gender ?? rows[i].gender,
       nationality: r.nationality ?? rows[i].nationality,
       id_type: r.id_type, id_number: r.id_number,
-      extra,
+      extra: named,
     })
   }
 
@@ -253,9 +278,9 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             </span>
             {!noId(d) && (
               <>
-                <PhotoButton has={d.has_photo} disabled={busy || !d.full_name.trim()}
+                <PhotoButton has={d.has_photo} disabled={busy || !nameOf(d).trim()}
                   onClick={() => setShot({ who: i, kind: "photo" })} />
-                <Button type="button" variant="outline" disabled={busy || !d.full_name.trim()}
+                <Button type="button" variant="outline" disabled={busy || !nameOf(d).trim()}
                   onClick={() => setShot({ who: i, kind: "id" })}
                   title={t("Take a picture of this guest's ID")}>
                   {d.has_id ? <Check className="size-4 text-emerald-600" /> : <IdCard className="size-4" />}
@@ -271,8 +296,17 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             <div className="mb-2"><IdScan onRead={(r) => onOtherRead(i, r)} onClose={() => setScanning(null)} /></div>
           )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {!loc.replaced_fields?.full_name && (
             <input className={cn(inputCls, "col-span-2")} placeholder={t("Full name")} value={d.full_name}
               onChange={(e) => set(i, { full_name: e.target.value })} />
+            )}
+            {!!loc.replaced_fields?.full_name && !!d.full_name.trim() && !nameOf({ ...d, full_name: "" }).trim() && (
+            <>
+            <input className={cn(inputCls, "col-span-2 bg-zinc-100! text-zinc-500")} readOnly
+              placeholder={t("Full name")} value={d.full_name} aria-label={t("Full name")} />
+            <p className="col-span-2 text-xs text-amber-700 sm:col-span-4">{t("Fill in first and last name")}</p>
+            </>
+            )}
             <input className={inputCls} placeholder={t("Age")} inputMode="numeric"
               readOnly={!!bornField} value={shownAge(d)}
               onChange={(e) => { if (!bornField) set(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) }) }} />
@@ -308,7 +342,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
                 )}
               </>
             )}
-            {(!noId(d) || bornField) && loc.occupant_fields.map((f) => (
+            {loc.occupant_fields.filter((f) => f.replaces === "full_name" || !noId(d) || bornField).map((f) => (
               <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
                 context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
                 onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />

@@ -902,6 +902,7 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 	for o in rows[:20]:
 		if not isinstance(o, dict):
 			continue
+		apply_replaced_core(pack, o)
 		name = str(o.get("full_name") or "").strip()[:140]
 		if not name or name.lower() == (doc.guest_name or "").strip().lower():
 			continue
@@ -944,9 +945,12 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 		id_type = str(o.get("id_type") or "").strip()[:60]
 		id_number = str(o.get("id_number") or "").strip()[:40]
 		derived = apply_replaced_core(pack, {
+			"full_name": row.full_name,
 			"nationality": row.nationality, "id_type": id_type or row.id_type,
 			**{f["fieldname"]: row.get(f["fieldname"]) for f in extra_fields},
 		})
+		if derived.get("full_name"):
+			row.full_name = derived["full_name"]
 		if derived.get("nationality"):
 			row.nationality = derived["nationality"]
 		if derived.get("id_type"):

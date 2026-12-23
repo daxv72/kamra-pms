@@ -2825,6 +2825,7 @@ Field,Field,الحقل,Campo,Campo,字段,Campo,screens/Reports.tsx,,translated
 File,File,الملف,Archivo,Arquivo,文件,File,screens/GoLiveImport.tsx,,translated
 File rows,File rows,صفوف الملف,Filas del archivo,Linhas do arquivo,文件行数,Righe del file,screens/GoLiveImport.tsx,,translated
 File total,File total,إجمالي الملف,Total del archivo,Total de arquivos,文件合计,Totale del file,screens/GoLiveImport.tsx,,translated
+Fill in first and last name,Fill in first and last name,,,,,Completa nome e cognome,components/CheckInGuests.tsx,,translated
 Fill in: {fields},Fill in: {fields},,,,,Compila: {fields},screens/settings/PackPanelPage.tsx,fields,needs_translation
 Fill it all in one form,Fill it all in one form,املأ كل شيء في نموذج واحد,Completar todo en un formulario,Preencher tudo em um formulário,一张表单全部填写,Compila tutto in un unico modulo,components/AgentGuide.tsx,,translated
 Fill names,Fill names,تعبئة الأسماء,Completar nombres,Preencher nomes,填写姓名,Compila i nomi,components/GroupBookingDialog.tsx; components/GroupControl.tsx,,translated

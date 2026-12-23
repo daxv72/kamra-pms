@@ -414,36 +414,73 @@ def occupant_fields(pack) -> list[dict]:
 	"from_core": "first_name" marks a register field that repeats a core Guest
 	field: when the guest reads a document on the pre-check-in page, the reviewed
 	value is copied into it too (first_name, last_name, date_of_birth).
-	"replaces": "id_type" or "nationality" hides that core field: the desk fills
-	only the pack field, and pack.core_value writes the core value."""
+	"replaces": "id_type", "nationality" or "full_name" hides that core field:
+	the desk fills only the pack field, and pack.core_value writes the core
+	value. full_name needs two fields, replaces_part "first" and "last"."""
 	from frappe import _
 	out = []
+	parts = {"first": [], "last": []}
 	for f in getattr(pack, "OCCUPANT_FIELDS", None) or []:
 		f = dict(f)
 		rep = f.get("replaces")
-		if rep and rep not in ("id_type", "nationality"):
-			frappe.throw(_("A pack field can only replace ID type or nationality."))
+		part = f.get("replaces_part")
+		if rep and rep not in ("id_type", "nationality", "full_name"):
+			frappe.throw(_("A pack field can only replace ID type, nationality or full name."))
+		if rep == "full_name":
+			if part not in ("first", "last"):
+				frappe.throw(_("A pack field that replaces the full name must say first or last."))
+			parts[part].append(f["fieldname"])
+		elif part:
+			frappe.throw(_("replaces_part is only for a field that replaces the full name."))
 		out.append(f)
+	if (parts["first"] or parts["last"]) and (len(parts["first"]) != 1 or len(parts["last"]) != 1):
+		frappe.throw(_("The full name is replaced only when the pack declares both a first name and a last name."))
 	return out
 
 
 def replaced_fields(pack) -> dict:
-	"""{core field: pack fieldname} for fields that replace a core guest field."""
-	return {f["replaces"]: f["fieldname"] for f in occupant_fields(pack) if f.get("replaces")}
+	"""{core field: pack fieldname} for fields that replace a core guest field.
+	full_name maps to the first-name pack field; the last name is the pair."""
+	out = {}
+	for f in occupant_fields(pack):
+		rep = f.get("replaces")
+		if not rep:
+			continue
+		if rep == "full_name":
+			if f.get("replaces_part") == "first":
+				out["full_name"] = f["fieldname"]
+			continue
+		out[rep] = f["fieldname"]
+	return out
 
 
 def apply_replaced_core(pack, row: dict) -> dict:
 	"""When a pack field that replaces a core field is filled, write the core
 	value from pack.core_value and ignore whatever the client sent."""
 	fn = getattr(pack, "core_value", None)
-	if not fn:
-		return row
-	for core, pack_field in replaced_fields(pack).items():
-		value = row.get(pack_field)
-		if value:
-			derived = fn(pack_field, value)
-			if derived:
-				row[core] = derived
+	fields = occupant_fields(pack)
+	if fn:
+		for f in fields:
+			rep = f.get("replaces")
+			if not rep or rep == "full_name":
+				continue
+			value = row.get(f["fieldname"])
+			if value:
+				derived = fn(f["fieldname"], value)
+				if derived:
+					row[rep] = derived
+	first = next((f for f in fields if f.get("replaces") == "full_name"
+	              and f.get("replaces_part") == "first"), None)
+	last = next((f for f in fields if f.get("replaces") == "full_name"
+	             and f.get("replaces_part") == "last"), None)
+	if first and last:
+		fv = str(row.get(first["fieldname"]) or "").strip()
+		lv = str(row.get(last["fieldname"]) or "").strip()
+		if fv and lv:
+			if fn:
+				fv = fn(first["fieldname"], fv) or fv
+				lv = fn(last["fieldname"], lv) or lv
+			row["full_name"] = f"{fv} {lv}".strip()
 	return row
 
 

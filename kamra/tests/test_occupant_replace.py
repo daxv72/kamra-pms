@@ -19,10 +19,14 @@ from kamra.tests.audit_fixtures import (
 
 DOC = "kamra_test_doc_type"
 NAT = "kamra_test_citizenship"
+FIRST = "kamra_test_first_name"
+LAST = "kamra_test_last_name"
 MAP = {"PASS": "Passport", "ID": "Passport", "HOME": "Indian", "AWAY": "French"}
 
 
 def _core_value(fieldname, value):
+	if fieldname in (FIRST, LAST):
+		return (value or "").strip() or None
 	return MAP.get(value)
 
 
@@ -36,6 +40,12 @@ WITHOUT_REPLACE = [
 	{"fieldname": DOC, "label": "Doc", "fieldtype": "Data", "required": False,
 	 "holder": True},
 ]
+WITH_NAME = [
+	{"fieldname": FIRST, "label": "First", "fieldtype": "Data", "required": False,
+	 "holder": False, "replaces": "full_name", "replaces_part": "first"},
+	{"fieldname": LAST, "label": "Last", "fieldtype": "Data", "required": False,
+	 "holder": False, "replaces": "full_name", "replaces_part": "last"},
+]
 
 
 def _drop_fields():
@@ -46,6 +56,12 @@ def _drop_fields():
 				frappe.delete_doc("Custom Field", name, force=True, ignore_permissions=True)
 			if frappe.db.has_column(dt, field):
 				frappe.db.sql_ddl(f"ALTER TABLE `tab{dt}` DROP COLUMN `{field}`")
+	for field in (FIRST, LAST):
+		name = frappe.db.get_value("Custom Field", {"dt": "Stay Occupant", "fieldname": field})
+		if name:
+			frappe.delete_doc("Custom Field", name, force=True, ignore_permissions=True)
+		if frappe.db.has_column("Stay Occupant", field):
+			frappe.db.sql_ddl(f"ALTER TABLE `tabStay Occupant` DROP COLUMN `{field}`")
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- DDL ends the transaction anyway
 	frappe.clear_cache()
 
@@ -61,6 +77,10 @@ class TestOccupantReplace(AuditTestCase):
 				if frappe.db.exists("Custom Field", {"dt": dt, "fieldname": field}) \
 						or frappe.db.has_column(dt, field):
 					raise unittest.SkipTest(f"{dt}.{field} already exists on this site; not touching it")
+		for field in (FIRST, LAST):
+			if frappe.db.exists("Custom Field", {"dt": "Stay Occupant", "fieldname": field}) \
+					or frappe.db.has_column("Stay Occupant", field):
+				raise unittest.SkipTest(f"Stay Occupant.{field} already exists on this site; not touching it")
 		cls.addClassCleanup(_drop_fields)
 		for dt in ("Stay Occupant", "Guest"):
 			for field, label in ((DOC, "Doc"), (NAT, "Cit")):
@@ -68,6 +88,11 @@ class TestOccupantReplace(AuditTestCase):
 					"fieldname": field, "label": label, "fieldtype": "Data",
 					"insert_after": "id_type" if dt == "Stay Occupant" else "nationality",
 				})
+		for field, label in ((FIRST, "First"), (LAST, "Last")):
+			create_custom_field("Stay Occupant", {
+				"fieldname": field, "label": label, "fieldtype": "Data",
+				"insert_after": "full_name",
+			})
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- DDL ends the transaction anyway
 		frappe.clear_cache()
 
@@ -128,3 +153,62 @@ class TestOccupantReplace(AuditTestCase):
 		                 {"id_type": DOC, "nationality": NAT})
 		self._patch(WITHOUT_REPLACE)
 		self.assertEqual(api.property_locale(PROP_A).get("replaced_fields") or {}, {})
+
+	def test_name_parts_compose_full_name_and_ignore_client(self):
+		self._patch(WITH_NAME)
+		rows = api.update_occupants(self.res.name, [{
+			"full_name": "Wrong Name", FIRST: "Mattia", LAST: "Vernelli",
+		}])["rows"]
+		self.assertEqual(
+			frappe.db.get_value("Stay Occupant", rows[0]["row"], "full_name"),
+			"Mattia Vernelli")
+
+	def test_name_parts_save_without_client_full_name(self):
+		self._patch(WITH_NAME)
+		rows = api.update_occupants(self.res.name, [{
+			FIRST: "Mattia", LAST: "Vernelli",
+		}])["rows"]
+		self.assertEqual(len(rows), 1)
+		self.assertEqual(
+			frappe.db.get_value("Stay Occupant", rows[0]["row"], "full_name"),
+			"Mattia Vernelli")
+
+	def test_without_name_replace_keeps_client_full_name(self):
+		self._patch(WITHOUT_REPLACE)
+		rows = api.update_occupants(self.res.name, [{
+			"full_name": "Mario Rossi", FIRST: "Mattia", LAST: "Vernelli",
+		}])["rows"]
+		self.assertEqual(
+			frappe.db.get_value("Stay Occupant", rows[0]["row"], "full_name"),
+			"Mario Rossi")
+
+	def test_full_name_replace_needs_both_parts(self):
+		self._patch([{**WITH_NAME[0]}], core_value=None)
+		with self.assertRaises(frappe.ValidationError):
+			localization.occupant_fields(self.pack)
+
+	def test_full_name_replace_needs_replaces_part(self):
+		bad = [{k: v for k, v in f.items() if k != "replaces_part"} for f in WITH_NAME]
+		self._patch(bad, core_value=None)
+		with self.assertRaises(frappe.ValidationError):
+			localization.occupant_fields(self.pack)
+
+	def test_locale_exposes_full_name_replace(self):
+		self._patch(WITH_NAME)
+		self.assertEqual(api.property_locale(PROP_A)["replaced_fields"]["full_name"], FIRST)
+
+	def test_existing_row_with_only_full_name_is_kept(self):
+		self._patch(WITHOUT_REPLACE)
+		rows = api.update_occupants(self.res.name, [{
+			"full_name": "Mario Rossi",
+		}])["rows"]
+		row_id = rows[0]["row"]
+		self._patch(WITH_NAME)
+		kept = api.update_occupants(self.res.name, [{
+			"row": row_id, "full_name": "Mario Rossi", FIRST: "", LAST: "",
+		}])["rows"]
+		self.assertEqual(len(kept), 1)
+		self.assertEqual(kept[0]["row"], row_id)
+		self.assertEqual(
+			frappe.db.get_value("Stay Occupant", row_id, "full_name"),
+			"Mario Rossi")

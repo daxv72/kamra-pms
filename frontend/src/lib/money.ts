@@ -31,8 +31,10 @@ export interface OccupantField {
   /** a register field that repeats a core Guest field (first_name, last_name,
    *  date_of_birth): the guest page copies the reviewed document value into it */
   from_core?: string
-  /** core field this pack field replaces (id_type, nationality): the desk fills only this one */
+  /** core field this pack field replaces (id_type, nationality, full_name): the desk fills only this one */
   replaces?: string
+  /** with replaces full_name: which half this field is */
+  replaces_part?: "first" | "last"
 }
 
 /** A holder field with where it is stored. */
