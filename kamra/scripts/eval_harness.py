@@ -13965,6 +13965,31 @@ def t_occupant_rows_keep_names():
 	assert len(now) == 1 and b not in now and next(iter(now.values())).full_name == "Eval Row D", now
 
 
+@check("occupant age comes from the pack birth date, not the age the client typed")
+def t_occupant_age_from_birth():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import api, localization
+	from kamra.localization import generic
+
+	born = {"fieldname": "eval_birth", "label": "Born", "fieldtype": "Date",
+	        "from_core": "date_of_birth", "required": False, "holder": False}
+	pack = SimpleNamespace(**{k: getattr(generic, k) for k in dir(generic) if not k.startswith("__")})
+	pack.OCCUPANT_FIELDS = [born]
+	real = localization.installed_occupant_fields
+	gname = _guest("Eval AgeBirth", "+91 70000 06223")
+	res = _res(gname, "2026-12-23", "2026-12-24", _ledger_room("F6223"), allow_past=1)
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack), \
+			mock.patch.object(localization, "installed_occupant_fields",
+			                  lambda p, dt: [born] if dt == "Stay Occupant" else real(p, dt)):
+		out = api.update_occupants(res.name, [{
+			"full_name": "Eval AgeKid", "age": 11, "eval_birth": "2008-06-16",
+		}])
+	assert out["rows"][0]["age"] == 18, out["rows"]
+	assert frappe.db.get_value("Stay Occupant", out["rows"][0]["row"], "age") == 18
+
+
 @check("app-declared UI extensions: filtered by the property's modules and the user's permissions")
 def t_ui_extensions_filtered():
 	from unittest import mock
@@ -16106,6 +16131,7 @@ def execute():
 		           t_non_fiscal_bill, t_occupant_fields_gate,
 		           t_pack_hard_checkin_steps, t_pack_occupant_needs_id, t_pack_link_and_stay_fields,
 		           t_ui_extensions_filtered, t_occupant_rows_keep_names,
+		           t_occupant_age_from_birth,
 		           t_guest_form_lang_and_companions, t_guest_form_unknown_lang,
 		           t_guest_form_hides_desk_only_fields, t_guest_form_values_no_documents,
 		           t_guest_form_field_search, t_guest_form_link_labels,

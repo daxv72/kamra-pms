@@ -7,7 +7,7 @@
     and age only, unless the country's register needs their ID. */
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Camera, Check, IdCard, Loader2, ScanLine, UserRound } from "lucide-react"
+import { Camera, Check, IdCard, Loader2, ScanLine, Trash2, UserRound } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { useLocale, type OccupantField } from "../lib/money"
@@ -18,6 +18,7 @@ import CameraCapture from "./CameraCapture"
 import IdScan, { type IdRead } from "./IdScan"
 import ChangeGuestDialog from "./ChangeGuestDialog"
 import NationalityList from "./NationalityList"
+import OccupantTime from "./OccupantTime"
 import { normalizeNationality } from "../lib/nationalities"
 
 export interface GuestOccupant {
@@ -35,6 +36,8 @@ export interface GuestOccupant {
   has_photo?: boolean
   /** the pack's extra fields, by fieldname */
   extra?: Record<string, string>
+  arrived_at?: string | null
+  left_at?: string | null
 }
 
 interface Draft {
@@ -49,6 +52,22 @@ interface Draft {
   has_photo: boolean
   stated: number | null
   extra: Record<string, string>
+  arrived_at: string | null
+  left_at: string | null
+}
+
+/** Trim, casefold, collapse repeated spaces: how two register names match. */
+export function normRegisterName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase()
+}
+
+/** Occupant name: pack first+last when those fields replace full_name. */
+export function occupantName(fullName: string, extra: Record<string, string>, fields: OccupantField[]): string {
+  const first = fields.find((f) => f.replaces === "full_name" && f.replaces_part === "first")
+  const last = fields.find((f) => f.replaces === "full_name" && f.replaces_part === "last")
+  if (!first || !last) return fullName
+  const composed = [extra[first.fieldname], extra[last.fieldname]].map((s) => (s ?? "").trim()).filter(Boolean).join(" ")
+  return composed || fullName
 }
 
 const draft = (o?: GuestOccupant): Draft => ({
@@ -63,29 +82,51 @@ const draft = (o?: GuestOccupant): Draft => ({
   has_photo: !!o?.has_photo,
   stated: o?.guest_stated_age ?? null,
   extra: { ...(o?.extra ?? {}) },
+  arrived_at: o?.arrived_at ?? null,
+  left_at: o?.left_at ?? null,
 })
 
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
 
+/** Completed years on `day`, same rule as kamra.localization.age_on. */
+export function ageOn(birth: string, day: string): number | null {
+  const b = (birth || "").slice(0, 10), d = (day || "").slice(0, 10)
+  if (b.length < 10 || d.length < 10) return null
+  const [by, bm, bd] = b.split("-").map(Number)
+  const [dy, dm, dd] = d.split("-").map(Number)
+  if (!by || !dy) return null
+  return dy - by - ((dm < bm || (dm === bm && dd < bd)) ? 1 : 0)
+}
+
 type Shot = { who: "main" } | { who: number; kind: "id" | "photo" }
 
 export default function CheckInGuests({ reservation, guest, guestName, guestPhone, onlineCheckIn, guestHasPhoto,
-  adults, children, occupants, idTypes, onChanged, onMainRead: fillMain }: {
+  guestAge, checkInDate, adults, children, occupants, idTypes, onChanged, onMainRead: fillMain,
+  hideHolder, readOnly, showTimes }: {
   reservation: string
   guest: string | null
   guestName: string
   guestPhone?: string | null
   onlineCheckIn?: boolean
   guestHasPhoto: boolean
+  /** holder age on arrival, from Guest.date_of_birth when the pack asks for a birth date */
+  guestAge?: number | null
+  checkInDate: string
   adults: number
   children: number
   occupants: GuestOccupant[]
   idTypes: string[]
   onChanged: () => void
   /** a scan of the main guest's ID fills the details form; it saves with it */
-  onMainRead: (r: IdRead) => void
+  onMainRead?: (r: IdRead) => void
+  /** registration card already shows the holder; only the other guests */
+  hideHolder?: boolean
+  /** Checked Out / Cancelled: the register is shown, not edited */
+  readOnly?: boolean
+  /** registration card: arrival and departure on each row, saved with the rest */
+  showTimes?: boolean
 }) {
   const { t } = useT()
   const loc = useLocale()
@@ -100,7 +141,14 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   const [shot, setShot] = useState<Shot | null>(null)
   const [changingGuest, setChangingGuest] = useState(false)
 
-  const minor = (d: Draft) => d.age !== "" && Number(d.age) < loc.adult_age
+  const bornField = loc.birth_date_field || ""
+  const nameOf = (d: Draft) => occupantName(d.full_name, d.extra, loc.occupant_fields)
+  const shownAge = (d: Draft) => {
+    if (!bornField) return d.age
+    const n = ageOn(d.extra[bornField] ?? "", checkInDate)
+    return n == null ? "" : String(n)
+  }
+  const minor = (d: Draft) => shownAge(d) !== "" && Number(shownAge(d)) < loc.adult_age
   const noId = (d: Draft) => minor(d) && loc.minor_ids !== "all" &&
     (!d.nationality.trim() || loc.home_nationalities.some(
       (h) => normalizeNationality(h).toLowerCase() === normalizeNationality(d.nationality).toLowerCase()))
@@ -124,17 +172,19 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 
   /** Save the register; hands back the saved rows' ids in card order. */
   async function save(): Promise<(string | undefined)[]> {
-    const named = rows.filter((d) => d.full_name.trim())
+    const named = rows.filter((d) => nameOf(d).trim())
     const out = await call<{ rows: { row: string }[] }>("kamra.api.update_occupants", {
       reservation,
       occupants: named.map((d) => ({
-        row: d.row, full_name: d.full_name.trim(), age: d.age === "" ? null : Number(d.age),
+        row: d.row, full_name: nameOf(d).trim(),
+        age: shownAge(d) === "" ? null : Number(shownAge(d)),
         gender: d.gender, nationality: normalizeNationality(d.nationality), id_type: d.id_type, id_number: d.id_number,
         ...d.extra,
+        ...(showTimes ? { arrived_at: d.arrived_at, left_at: d.left_at } : {}),
       })),
     })
     let k = 0
-    const ids = rows.map((d) => (d.full_name.trim() ? out.rows[k++]?.row : undefined))
+    const ids = rows.map((d) => (nameOf(d).trim() ? out.rows[k++]?.row : undefined))
     setRows((r) => r.map((d, i) => ({ ...d, row: ids[i] ?? d.row })))
     setDirty(false)
     onChanged()
@@ -144,17 +194,36 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
   function onMainRead(r: IdRead) {
     setScanning(null)
     setMainRead(r)
-    fillMain(r)
+    fillMain?.(r)
   }
 
   function onOtherRead(i: number, r: IdRead) {
     setScanning(null)
+    const extra = bornField && r.date_of_birth
+      ? { ...rows[i].extra, [bornField]: r.date_of_birth }
+      : rows[i].extra
+    const firstF = loc.occupant_fields.find((f) => f.replaces === "full_name" && f.replaces_part === "first")
+    const lastF = loc.occupant_fields.find((f) => f.replaces === "full_name" && f.replaces_part === "last")
+    const given = (r.given_names || "").trim()
+    const surname = (r.surname || "").trim()
+    let named = extra
+    if (firstF && lastF && (given || surname)) {
+      named = { ...extra, [firstF.fieldname]: given || extra[firstF.fieldname] || "",
+        [lastF.fieldname]: surname || extra[lastF.fieldname] || "" }
+    } else if (firstF && lastF) {
+      const bits = (r.full_name || "").trim().split(/\s+/).filter(Boolean)
+      if (bits.length) {
+        named = { ...extra, [firstF.fieldname]: bits.slice(0, -1).join(" ") || bits[0],
+          [lastF.fieldname]: bits.length > 1 ? bits[bits.length - 1] : (extra[lastF.fieldname] ?? "") }
+      }
+    }
     set(i, {
       full_name: r.full_name || rows[i].full_name,
       age: r.age != null ? String(r.age) : rows[i].age,
       gender: r.gender ?? rows[i].gender,
       nationality: r.nationality ?? rows[i].nationality,
       id_type: r.id_type, id_number: r.id_number,
+      extra: named,
     })
   }
 
@@ -179,29 +248,40 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
     })
   }
 
-  const total = 1 + rows.length
+  const namedRows = rows.filter((d) => nameOf(d).trim()).length
+  const pax = (adults || 1) + (children || 0)
+  const holderKey = normRegisterName(guestName)
 
   return (
     <section className="space-y-3">
       <NationalityList id="checkin-guest-nationalities" />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-sm font-semibold text-zinc-800">
-          {t("Everyone staying ({n})", { n: total })}
+          {t("Other guests (besides the holder {name})", { name: guestName })}
         </h4>
         <span className="text-xs text-zinc-500">
           {t("{adults} adults, {children} children on the booking", { adults: adults || 1, children: children || 0 })}
         </span>
       </div>
+      {1 + namedRows > pax && (
+        <p className="text-xs font-medium text-amber-700">
+          {t("More people than the booking ({n} of {pax}).", { n: 1 + namedRows, pax })}
+        </p>
+      )}
 
       {/* main guest: the details form above edits them; here the photo and scan */}
+      {!hideHolder && (
       <div className="rounded-xl border border-zinc-200 bg-white p-3">
         <div className="flex flex-wrap items-center gap-2">
           <UserRound className="size-4 text-zinc-400" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{guestName}</span>
-          <button type="button" className="text-xs text-brand-700 underline" disabled={busy}
+          {guestAge != null && (
+            <span className="text-xs text-zinc-500">{t("Age")} {guestAge}</span>
+          )}
+          <button type="button" className="text-xs text-brand-700 underline" disabled={busy || readOnly}
             onClick={() => setChangingGuest(true)}>{t("Not the right guest?")}</button>
-          <PhotoButton has={guestHasPhoto} disabled={busy || !guest} onClick={() => setShot({ who: "main" })} />
-          <Button type="button" variant="outline" disabled={busy} onClick={() => setScanning("main")}>
+          <PhotoButton has={guestHasPhoto} disabled={busy || !guest || !!readOnly} onClick={() => setShot({ who: "main" })} />
+          <Button type="button" variant="outline" disabled={busy || readOnly} onClick={() => setScanning("main")}>
             <ScanLine className="size-4" />{t("Scan ID")}
           </Button>
         </div>
@@ -217,6 +297,7 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
           </p>
         )}
       </div>
+      )}
 
       {rows.map((d, i) => (
         <div key={i} className="rounded-xl border border-zinc-200 bg-white p-3">
@@ -224,11 +305,11 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
             <span className="flex-1 text-xs font-semibold uppercase tracking-wider text-zinc-500">
               {t("Guest {n}", { n: i + 2 })}
             </span>
-            {!noId(d) && (
+            {!noId(d) && !readOnly && (
               <>
-                <PhotoButton has={d.has_photo} disabled={busy || !d.full_name.trim()}
+                <PhotoButton has={d.has_photo} disabled={busy || !nameOf(d).trim()}
                   onClick={() => setShot({ who: i, kind: "photo" })} />
-                <Button type="button" variant="outline" disabled={busy || !d.full_name.trim()}
+                <Button type="button" variant="outline" disabled={busy || !nameOf(d).trim()}
                   onClick={() => setShot({ who: i, kind: "id" })}
                   title={t("Take a picture of this guest's ID")}>
                   {d.has_id ? <Check className="size-4 text-emerald-600" /> : <IdCard className="size-4" />}
@@ -239,16 +320,40 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
                 </Button>
               </>
             )}
+            {!readOnly && (
+              <button
+                type="button"
+                className="rounded p-1 text-zinc-400 hover:text-rose-500"
+                aria-label={t("Remove occupant")}
+                disabled={busy}
+                onClick={() => {
+                  setRows((r) => r.filter((_, j) => j !== i))
+                  setDirty(true)
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            )}
           </div>
           {scanning === i && (
             <div className="mb-2"><IdScan onRead={(r) => onOtherRead(i, r)} onClose={() => setScanning(null)} /></div>
           )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {!loc.replaced_fields?.full_name && (
             <input className={cn(inputCls, "col-span-2")} placeholder={t("Full name")} value={d.full_name}
-              onChange={(e) => set(i, { full_name: e.target.value })} />
-            <input className={inputCls} placeholder={t("Age")} inputMode="numeric" value={d.age}
-              onChange={(e) => set(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
-            <select className={inputCls} value={d.gender} onChange={(e) => set(i, { gender: e.target.value })}
+              disabled={readOnly} onChange={(e) => set(i, { full_name: e.target.value })} />
+            )}
+            {!!loc.replaced_fields?.full_name && !!d.full_name.trim() && !nameOf({ ...d, full_name: "" }).trim() && (
+            <>
+            <input className={cn(inputCls, "col-span-2 bg-zinc-100! text-zinc-500")} readOnly
+              placeholder={t("Full name")} value={d.full_name} aria-label={t("Full name")} />
+            <p className="col-span-2 text-xs text-amber-700 sm:col-span-4">{t("Fill in first and last name")}</p>
+            </>
+            )}
+            <input className={inputCls} placeholder={t("Age")} inputMode="numeric"
+              readOnly={!!bornField} disabled={readOnly} value={shownAge(d)}
+              onChange={(e) => { if (!bornField) set(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) }) }} />
+            <select className={inputCls} value={d.gender} disabled={readOnly} onChange={(e) => set(i, { gender: e.target.value })}
               aria-label={t("Gender")}>
               <option value="">{t("Gender")}</option>
               {["Male", "Female", "Other"].map((g) => <option key={g} value={g}>{translate(g)}</option>)}
@@ -259,49 +364,88 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
               </p>
             ) : (
               <>
-                <select className={inputCls} value={d.id_type} onChange={(e) => set(i, { id_type: e.target.value })}
-                  aria-label={t("ID type")}>
-                  <option value="">{t("ID type")}</option>
-                  {idTypes.map((x) => <option key={x} value={x}>{translate(x)}</option>)}
-                </select>
+                {!loc.replaced_fields?.id_type && (
+                  <select className={inputCls} value={d.id_type} disabled={readOnly} onChange={(e) => set(i, { id_type: e.target.value })}
+                    aria-label={t("ID type")}>
+                    <option value="">{t("ID type")}</option>
+                    {idTypes.map((x) => <option key={x} value={x}>{translate(x)}</option>)}
+                  </select>
+                )}
                 <input className={inputCls} placeholder={t("ID number")} value={d.id_number} autoComplete="off"
-                  onChange={(e) => set(i, { id_number: e.target.value })} />
-                <input className={cn(inputCls, "col-span-2")} placeholder={t("Nationality")} value={d.nationality}
-                  list="checkin-guest-nationalities" autoComplete="off"
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => set(i, { nationality: e.target.value })}
-                  onBlur={(e) => {
-                    const tidy = normalizeNationality(e.target.value)
-                    if (tidy !== e.target.value) set(i, { nationality: tidy })
-                  }} />
-                {loc.occupant_fields.map((f) => (
-                  <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
-                    context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
-                    onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
-                ))}
+                  disabled={readOnly} onChange={(e) => set(i, { id_number: e.target.value })} />
+                {!loc.replaced_fields?.nationality && (
+                  <input className={cn(inputCls, "col-span-2")} placeholder={t("Nationality")} value={d.nationality}
+                    list="checkin-guest-nationalities" autoComplete="off" disabled={readOnly}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => set(i, { nationality: e.target.value })}
+                    onBlur={(e) => {
+                      const tidy = normalizeNationality(e.target.value)
+                      if (tidy !== e.target.value) set(i, { nationality: tidy })
+                    }} />
+                )}
               </>
             )}
+            {loc.occupant_fields.filter((f) => f.replaces === "full_name" || !noId(d) || bornField).map((f) => (
+              <OccupantFieldInput key={f.fieldname} field={f} value={d.extra[f.fieldname] ?? ""}
+                disabled={readOnly}
+                context={Object.fromEntries((f.context ?? []).map((k) => [k, d.extra[k] ?? ""]))}
+                onChange={(v) => set(i, { extra: { ...d.extra, [f.fieldname]: v } })} />
+            ))}
           </div>
           {d.age === "" && d.stated != null && (
             <p className="mt-1 text-xs text-amber-700">
               {t("guest says age {v0}, not confirmed", { v0: String(d.stated) })}
             </p>
           )}
+          {holderKey && normRegisterName(nameOf(d)) === holderKey && (
+            <p className="mt-1 text-xs font-medium text-amber-700">
+              {t("This person is the holder: they are already on the register, remove this row.")}
+            </p>
+          )}
+          {showTimes && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {readOnly ? (
+                <span className="text-xs text-zinc-500">
+                  {d.arrived_at ? `${t("Arrived")} ${d.arrived_at.slice(0, 16)}` : ""}
+                  {d.left_at ? ` · ${t("Left")} ${d.left_at.slice(0, 16)}` : ""}
+                </span>
+              ) : (
+                <>
+                  <OccupantTime
+                    label={t("Arrived")}
+                    value={d.arrived_at}
+                    nowLabel={t("Arrived now")}
+                    onChange={(v) => set(i, { arrived_at: v })}
+                  />
+                  {(d.arrived_at || d.left_at) && (
+                    <OccupantTime
+                      label={t("Left")}
+                      value={d.left_at}
+                      nowLabel={t("Left now")}
+                      onChange={(v) => set(i, { left_at: v })}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
       ))}
 
+      {!readOnly && (
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={busy}
           onClick={() => { setRows((r) => [...r, draft()]); setDirty(true) }}>
           {t("Add a guest")}
         </Button>
-        {rows.length > 0 && (
+        {(rows.length > 0 || dirty) && (
           <Button type="button" disabled={busy || !dirty} onClick={() => void busyDo(save)}>
             {busy && <Loader2 className="size-4 animate-spin" />}{t("Save guests")}
           </Button>
         )}
         {dirty && <span className="text-xs text-amber-700">{t("Not saved yet")}</span>}
       </div>
+      )}
       {err && <p className="text-xs font-medium text-rose-700">{err}</p>}
 
       {shot && (
@@ -330,7 +474,8 @@ export default function CheckInGuests({ reservation, guest, guestName, guestPhon
 }
 
 /** One pack-declared field: Data is text, Date a date picker, Select a list,
- *  Link a text box that suggests values from the pack's search. */
+ *  Link a text box that suggests values from the pack's search. A Data field
+ *  that names a search is the same box: the stored value is the code. */
 export function OccupantFieldInput({ field, value, onChange, labelled, context, search, inputClassName,
   invalid, disabled, known }: {
   field: OccupantField
@@ -357,7 +502,7 @@ export function OccupantFieldInput({ field, value, onChange, labelled, context, 
   const optionLabel = (o: string) => field.option_labels?.[o] ?? translate(o)
   const cls = cn(inputClassName ?? inputCls, invalid && "border-amber-500! bg-amber-50!",
     disabled && "bg-zinc-100! text-zinc-500")
-  const control = field.fieldtype === "Link" ? (
+  const control = field.fieldtype === "Link" || field.search ? (
     <LinkInput field={field} value={value} onChange={onChange} label={label} context={context}
       search={search ?? deskSearch} className={cls} disabled={disabled} invalid={invalid} known={known} />
   ) : field.fieldtype === "Select" ? (

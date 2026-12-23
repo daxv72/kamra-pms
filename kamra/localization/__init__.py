@@ -373,18 +373,118 @@ def visa_labels(pack) -> dict:
 	}
 
 
+def age_on(birth, day) -> int:
+	"""Completed years of age on `day`, from a birth date."""
+	from frappe.utils import getdate
+	born, on = getdate(birth), getdate(day)
+	return on.year - born.year - ((on.month, on.day) < (born.month, born.day))
+
+
+def birth_date_field(pack) -> str | None:
+	"""Occupant fieldname of the pack's birth date, when that column is
+	installed on Stay Occupant. The field is Date with from_core date_of_birth."""
+	for f in installed_occupant_fields(pack, "Stay Occupant"):
+		if f.get("fieldtype") == "Date" and f.get("from_core") == "date_of_birth":
+			return f["fieldname"]
+	return None
+
+
+def age_from_birth(birth, arrival) -> int:
+	"""Age on the stay's arrival day. Refuses a future birth date or one
+	more than 120 years before arrival."""
+	from frappe import _
+	from frappe.utils import getdate, nowdate
+	born = getdate(birth)
+	if born > getdate(nowdate()):
+		frappe.throw(_("Date of birth cannot be in the future."))
+	years = age_on(born, arrival)
+	if years > 120:
+		frappe.throw(_("Date of birth is more than 120 years ago."))
+	return years
+
+
 def occupant_fields(pack) -> list[dict]:
 	"""Extra per-occupant fields the pack's register asks for, as
 	{fieldname, label, fieldtype (Data/Date/Select/Link), options, required,
 	holder, search, context}. holder: True also asks the primary guest (stored
 	on Guest); "stay" asks once per stay (stored on Reservation); False keeps
 	it on the occupant row only. A Link field's options is the target doctype
-	and search a dotted path to fn(txt, context, limit) -> [{value, label}];
-	context lists the fieldnames whose current values the screen sends along.
+	and search a dotted path to fn(txt, context, limit) -> [{value, label}].
+	A Data field may also name a search: the screen then shows the same
+	menu, and the stored value stays the code. context lists the fieldnames
+	whose current values the screen sends along; the desk search also
+	receives the property.
 	"from_core": "first_name" marks a register field that repeats a core Guest
 	field: when the guest reads a document on the pre-check-in page, the reviewed
-	value is copied into it too (first_name, last_name, date_of_birth)."""
-	return [dict(f) for f in getattr(pack, "OCCUPANT_FIELDS", None) or []]
+	value is copied into it too (first_name, last_name, date_of_birth).
+	"replaces": "id_type", "nationality" or "full_name" hides that core field:
+	the desk fills only the pack field, and pack.core_value writes the core
+	value. full_name needs two fields, replaces_part "first" and "last"."""
+	from frappe import _
+	out = []
+	parts = {"first": [], "last": []}
+	for f in getattr(pack, "OCCUPANT_FIELDS", None) or []:
+		f = dict(f)
+		rep = f.get("replaces")
+		part = f.get("replaces_part")
+		if rep and rep not in ("id_type", "nationality", "full_name"):
+			frappe.throw(_("A pack field can only replace ID type, nationality or full name."))
+		if rep == "full_name":
+			if part not in ("first", "last"):
+				frappe.throw(_("A pack field that replaces the full name must say first or last."))
+			parts[part].append(f["fieldname"])
+		elif part:
+			frappe.throw(_("replaces_part is only for a field that replaces the full name."))
+		out.append(f)
+	if (parts["first"] or parts["last"]) and (len(parts["first"]) != 1 or len(parts["last"]) != 1):
+		frappe.throw(_("The full name is replaced only when the pack declares both a first name and a last name."))
+	return out
+
+
+def replaced_fields(pack) -> dict:
+	"""{core field: pack fieldname} for fields that replace a core guest field.
+	full_name maps to the first-name pack field; the last name is the pair."""
+	out = {}
+	for f in occupant_fields(pack):
+		rep = f.get("replaces")
+		if not rep:
+			continue
+		if rep == "full_name":
+			if f.get("replaces_part") == "first":
+				out["full_name"] = f["fieldname"]
+			continue
+		out[rep] = f["fieldname"]
+	return out
+
+
+def apply_replaced_core(pack, row: dict) -> dict:
+	"""When a pack field that replaces a core field is filled, write the core
+	value from pack.core_value and ignore whatever the client sent."""
+	fn = getattr(pack, "core_value", None)
+	fields = occupant_fields(pack)
+	if fn:
+		for f in fields:
+			rep = f.get("replaces")
+			if not rep or rep == "full_name":
+				continue
+			value = row.get(f["fieldname"])
+			if value:
+				derived = fn(f["fieldname"], value)
+				if derived:
+					row[rep] = derived
+	first = next((f for f in fields if f.get("replaces") == "full_name"
+	              and f.get("replaces_part") == "first"), None)
+	last = next((f for f in fields if f.get("replaces") == "full_name"
+	             and f.get("replaces_part") == "last"), None)
+	if first and last:
+		fv = str(row.get(first["fieldname"]) or "").strip()
+		lv = str(row.get(last["fieldname"]) or "").strip()
+		if fv and lv:
+			if fn:
+				fv = fn(first["fieldname"], fv) or fv
+				lv = fn(last["fieldname"], lv) or lv
+			row["full_name"] = f"{fv} {lv}".strip()
+	return row
 
 
 def checkin_hard_steps(pack) -> tuple[str, ...]:

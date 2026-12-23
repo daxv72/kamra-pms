@@ -24,13 +24,17 @@ export interface OccupantField {
   holder: boolean | "stay"
   /** false: desk-only; "with_companions": guest page shows only with companions */
   guest_form?: boolean | "with_companions"
-  /** Link: the pack's search takes the typed text, with this field's context */
+  /** Link, or Data that is a code: the pack's search takes the typed text */
   search?: string | boolean
-  /** Link: fieldnames whose current values are sent along with each search */
+  /** fieldnames whose current values are sent along with each search */
   context?: string[]
   /** a register field that repeats a core Guest field (first_name, last_name,
    *  date_of_birth): the guest page copies the reviewed document value into it */
   from_core?: string
+  /** core field this pack field replaces (id_type, nationality, full_name): the desk fills only this one */
+  replaces?: string
+  /** with replaces full_name: which half this field is */
+  replaces_part?: "first" | "last"
 }
 
 /** A holder field with where it is stored. */
@@ -66,6 +70,10 @@ interface Locale {
   minor_ids: "foreign" | "all"
   /** Extra fields the pack asks for each occupant; empty where there are none. */
   occupant_fields: OccupantField[]
+  /** Occupant fieldname of the pack's birth date; age is then computed, not typed. */
+  birth_date_field?: string | null
+  /** {core field: pack fieldname} when a pack field replaces a core guest field */
+  replaced_fields?: Record<string, string>
   /** Fields asked once for the booking holder (Guest or Reservation). */
   holder_fields: HolderField[]
   /** Country integrations this property has - India: Razorpay/Cashfree,

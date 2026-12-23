@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import {
-  Camera, ArrowLeft, BedDouble, Plus, Printer, Receipt, Trash2 } from "lucide-react"
+  Camera, ArrowLeft, BedDouble, Printer, Receipt } from "lucide-react"
 import { Link, useParams } from "react-router-dom"
 import { call, getCurrentProperty } from "../lib/api"
+import CheckInGuests, { type GuestOccupant } from "../components/CheckInGuests"
 import EditableNationality from "../components/EditableNationality"
 import { Button } from "../components/ui/button"
 import { chargesTax, cur, taxLabel, useLocale, fmtAmount } from "../lib/money"
@@ -19,11 +20,15 @@ interface Occupant {
   id_file?: string | null
   full_name: string
   age: number | null
+  guest_stated_age?: number | null
   gender: string | null
   nationality: string | null
   id_type: string | null
   id_number: string | null
   phone: string | null
+  has_id?: boolean
+  has_photo?: boolean
+  extra?: Record<string, string>
   /** "YYYY-MM-DD HH:MM:SS"; guests sharing a room can arrive and leave apart */
   arrived_at?: string | null
   left_at?: string | null
@@ -93,6 +98,7 @@ interface Grc {
     address_proof_file?: string | null
     guest_id?: string
     address: string
+    age?: number | null
   }
   occupants: Occupant[]
 }
@@ -120,220 +126,55 @@ const STATUS_TONE: Record<string, string> = {
   "No Show": "bg-amber-50 text-amber-700",
 }
 
-const emptyOccupant = (): Occupant => ({
-  full_name: "", age: null, gender: "", nationality: "",
-  id_type: "", id_number: "", phone: "",
+const asGuest = (o: Occupant): GuestOccupant => ({
+  row: o.row ?? "",
+  full_name: o.full_name,
+  age: o.age,
+  guest_stated_age: o.guest_stated_age,
+  gender: o.gender,
+  nationality: o.nationality,
+  id_type: o.id_type,
+  id_number: o.id_number,
+  has_id: !!o.has_id,
+  exempt: false,
+  has_photo: o.has_photo,
+  extra: o.extra ?? {},
+  arrived_at: o.arrived_at,
+  left_at: o.left_at,
 })
 
-const editInputCls =
-  "rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm " +
-  "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
-
-/** One occupant's arrival or departure: a time the desk can correct, or
- *  stamp with the current time. Empty is sent as null (clears it). */
-function OccupantTime(props: {
-  label: string
-  value?: string | null
-  nowLabel: string
-  onChange: (v: string | null) => void
-}) {
-  const toServer = (v: string) => (v ? `${v.replace("T", " ")}:00` : null)
-  return (
-    <span className="flex items-center gap-1 text-xs text-zinc-500">
-      {props.label}
-      <input
-        type="datetime-local"
-        className={`${editInputCls} w-44`}
-        aria-label={props.label}
-        value={props.value ? toDatetimeLocalValue(props.value) : ""}
-        onChange={(e) => props.onChange(toServer(e.target.value))}
-      />
-      {!props.value && (
-        <button
-          type="button"
-          className="rounded-lg border border-zinc-200 px-2 py-1 font-medium text-zinc-600 hover:border-brand-400 hover:text-brand-700"
-          onClick={() => props.onChange(toServer(toDatetimeLocalValue(null)))}
-        >
-          {props.nowLabel}
-        </button>
-      )}
-    </span>
-  )
-}
-
-function OccupantsEditor(props: {
+function OccupantRegister(props: {
   reservation: string
+  guest: Grc["guest"]
+  stay: Grc["reservation"]
   occupants: Occupant[]
   onSaved: () => void
 }) {
   useUILanguage()
   const loc = useLocale()
-  const idTypes = loc.id_types
-  /** A minor is recorded by name and age; ID only where the register needs it. */
-  const noMinorId = (o: Occupant) =>
-    o.age !== null && o.age < loc.adult_age && loc.minor_ids !== "all" &&
-    (!o.nationality || loc.home_nationalities.some(
-      (h) => h.trim().toLowerCase() === o.nationality!.trim().toLowerCase()))
-  const [rows, setRows] = useState<Occupant[]>(
-    props.occupants.length ? props.occupants : [emptyOccupant()],
-  )
-  const [busy, setBusy] = useState(false)
-
-  function set(i: number, patch: Partial<Occupant>) {
-    setRows((r) => r.map((row, j) => (j === i ? { ...row, ...patch } : row)))
-  }
-
-  async function save() {
-    setBusy(true)
-    try {
-      const out = await call<{ rows: Occupant[] }>(
-        "kamra.api.update_occupants",
-        {
-          reservation: props.reservation,
-          occupants: rows.filter((r) => r.full_name.trim()),
-        },
-      )
-      setRows(out.rows.length ? out.rows : [emptyOccupant()])
-      props.onSaved()
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  const editable = props.stay.status === "Confirmed" || props.stay.status === "Checked In"
   return (
     <div className="mt-4 rounded-xl border border-zinc-200 bg-white p-4 print:hidden">
       <h2 className="text-sm font-semibold">{translate("Occupant register")}</h2>
       <p className="mb-3 mt-0.5 text-xs text-zinc-400">{translate("Everyone staying in the room - required for the hotel register. Saved occupants print on the GRC above.")}</p>
-      <div className="space-y-2">
-        {rows.map((o, i) => (
-          <div key={i} className="flex flex-wrap items-center gap-1.5">
-            <input
-              className={`${editInputCls} w-40`}
-              placeholder={translate("Full name")}
-              value={o.full_name}
-              onChange={(e) => set(i, { full_name: e.target.value })}
-            />
-            <input
-              className={`${editInputCls} w-16`}
-              type="number"
-              placeholder={translate("Age")}
-              value={o.age ?? ""}
-              onChange={(e) =>
-                set(i, { age: e.target.value === "" ? null : Number(e.target.value) })
-              }
-            />
-            <select
-              className={editInputCls}
-              value={o.gender ?? ""}
-              onChange={(e) => set(i, { gender: e.target.value })}
-            >
-              <option value="">{translate("Gender")}</option>
-              {["Male", "Female", "Other"].map((g) => (
-                <option key={g} value={g}>{translate(g)}</option>
-              ))}
-            </select>
-            <input
-              className={`${editInputCls} w-24`}
-              placeholder={translate("Nationality")}
-              value={o.nationality ?? ""}
-              onChange={(e) => set(i, { nationality: e.target.value })}
-            />
-            {noMinorId(o) ? (
-              <span
-                className="text-xs text-zinc-400"
-                title={translate("Children's data: the register needs only name and age, so no ID is kept")}
-              >{translate("Under ")}{loc.adult_age}{translate(": name and age only")}</span>
-            ) : (<>
-            <select
-              className={editInputCls}
-              value={o.id_type ?? ""}
-              onChange={(e) => set(i, { id_type: e.target.value })}
-            >
-              <option value="">{translate("ID type")}</option>
-              {/* a value recorded under another list stays visible */}
-              {[
-                ...idTypes,
-                ...(o.id_type && !idTypes.includes(o.id_type) ? [o.id_type] : []),
-              ].map((t) => (
-                <option key={t} value={t}>{translate(t)}</option>
-              ))}
-            </select>
-            <input
-              className={`${editInputCls} w-36`}
-              placeholder={translate("ID number")}
-              value={o.id_number ?? ""}
-              onChange={(e) => set(i, { id_number: e.target.value })}
-            />
-            {o.row ? (
-              <label
-                className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium ${
-                  o.id_file
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-zinc-200 text-zinc-500 hover:border-brand-400 hover:text-brand-700"
-                }`}
-                title={(o.id_file ? translate("Replace this occupant's ID document") : translate("Capture or upload this occupant's ID document"))}
-              >
-                <Camera className="size-3.5" aria-hidden />
-                {o.id_file ? translate("ID ✓ Replace") : translate("Capture ID")}
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0]
-                    if (!f || !o.row) return
-                    const r = await call<{ file: string }>(
-                      "kamra.api.upload_occupant_id",
-                      {
-                        reservation: props.reservation,
-                        row: o.row,
-                        image: await fileToDataUrl(f),
-                      },
-                    )
-                    set(i, { id_file: r.file })
-                    e.target.value = ""
-                  }}
-                />
-              </label>
-            ) : (
-              <span className="text-xs text-zinc-400" title={translate("Save the register first, then capture this occupant's ID")}>{translate("save row → ID")}</span>
-            )}
-            </>)}
-            <OccupantTime
-              label={translate("Arrived")}
-              value={o.arrived_at}
-              nowLabel={translate("Arrived now")}
-              onChange={(v) => set(i, { arrived_at: v })}
-            />
-            {(o.arrived_at || o.left_at) && (
-              <OccupantTime
-                label={translate("Left")}
-                value={o.left_at}
-                nowLabel={translate("Left now")}
-                onChange={(v) => set(i, { left_at: v })}
-              />
-            )}
-            <button
-              className="rounded p-1 text-zinc-400 hover:text-rose-500"
-              aria-label={translate("Remove occupant")}
-              onClick={() => setRows((r) => r.filter((_, j) => j !== i))}
-            >
-              <Trash2 className="size-4" aria-hidden />
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="mt-3 flex gap-2">
-        <Button
-          variant="outline"
-          onClick={() => setRows((r) => [...r, emptyOccupant()])}
-        >
-          <Plus className="size-4" aria-hidden />{translate(" Add occupant")}</Button>
-        <Button disabled={busy} onClick={save}>
-          {busy ? translate("Saving…") : translate("Save register")}
-        </Button>
-      </div>
+      <CheckInGuests
+        key={props.occupants.map((o) => `${o.row}:${o.arrived_at}:${o.left_at}`).join(",")}
+        reservation={props.reservation}
+        guest={props.guest.guest_id ?? null}
+        guestName={props.guest.full_name}
+        guestPhone={props.guest.phone}
+        guestHasPhoto={false}
+        guestAge={props.guest.age}
+        checkInDate={props.stay.check_in_date}
+        adults={props.stay.adults}
+        children={props.stay.children}
+        occupants={props.occupants.map(asGuest)}
+        idTypes={loc.id_types}
+        onChanged={props.onSaved}
+        hideHolder
+        readOnly={!editable}
+        showTimes
+      />
     </div>
   )
 }
@@ -666,6 +507,7 @@ export default function RegistrationCard() {
             <section>
               <h2 className={sectionCls}>{t("Guest")}</h2>
               <Row label={t("Name")} value={d.guest.full_name} />
+              {d.guest.age != null && <Row label={t("Age")} value={String(d.guest.age)} />}
               <Row label={t("Phone")} value={d.guest.phone} />
               <Row label={t("Email")} value={d.guest.email} />
               {d.guest.guest_id ? (
@@ -917,7 +759,7 @@ export default function RegistrationCard() {
 
       {name && (
         <div className="print:hidden">
-          <OccupantsEditor reservation={name} occupants={d.occupants} onSaved={load} />
+          <OccupantRegister reservation={name} guest={d.guest} stay={d.reservation} occupants={d.occupants} onSaved={load} />
         </div>
       )}
 

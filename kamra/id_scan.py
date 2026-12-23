@@ -186,8 +186,8 @@ def parse_mrz(text: str) -> dict | None:
 def _age(dob: str | None) -> int | None:
 	if not dob:
 		return None
-	d, today = date.fromisoformat(dob), date.today()
-	return today.year - d.year - ((today.month, today.day) < (d.month, d.day))
+	from kamra.localization import age_on
+	return age_on(dob, date.today())
 
 
 def read(property: str, text: str) -> dict:
@@ -199,6 +199,7 @@ def read(property: str, text: str) -> dict:
 	from kamra import localization as loc
 	pack = loc.pack_for(property)
 	out = parse_mrz(text)
+	parts = parse_mrz_parts(text) if out else None
 	if out is None:
 		out = loc.read_id_scan(pack, text)
 	if out is None:
@@ -208,6 +209,9 @@ def read(property: str, text: str) -> dict:
 	if code and not out.get("nationality"):
 		out["nationality"] = nationality_for(pack, code)
 	out["age"] = _age(out.get("date_of_birth"))
+	if parts:
+		out["surname"] = parts["surname"]
+		out["given_names"] = parts["given_names"]
 	return out
 
 

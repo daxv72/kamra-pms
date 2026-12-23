@@ -638,7 +638,7 @@ def _form_values(doc, fields) -> dict:
 
 
 def _link_labels(fields, values: dict) -> dict:
-	"""{fieldname: label} for the stored Link values of these fields, so the
+	"""{fieldname: label} for the stored values of fields that have a search, so the
 	page shows "ROMA (RM)" for a stored code without searching on load. The
 	label comes from the field's own search (the one the page picks from),
 	looked up by the stored value with no context - a context filter such as
@@ -648,7 +648,7 @@ def _link_labels(fields, values: dict) -> dict:
 	out = {}
 	for f in fields:
 		value = values.get(f["fieldname"])
-		if f.get("fieldtype") != "Link" or not f.get("search") or value in (None, ""):
+		if not f.get("search") or value in (None, ""):
 			continue
 		try:
 			found = frappe.get_attr(f["search"])(str(value)[:60], {}, 20) or []
@@ -829,7 +829,7 @@ def precheckin_info(token: str, lang: str | None = None):
 @rate_limit(limit=1200, seconds=3600)
 @rate_limit(key="token", limit=120, seconds=3600, ip_based=False)
 def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: str = "", lang: str = ""):
-	"""Suggestions for a pack Link field on the pre-check-in page: the same
+	"""Suggestions for a pack field with a search on the pre-check-in page: the same
 	search the desk uses (kamra.api.search_occupant_field), but behind the
 	stay's link, only for a field the page shows, with a short query and only
 	the context values the pack asked for. [{value, label}], at most 20."""
@@ -840,7 +840,7 @@ def precheckin_search_field(token: str, fieldname: str, txt: str = "", context: 
 	pack = pack_for(res.property)
 	field = next((f for f in [*guest_form_fields(pack, "Stay Occupant"), *guest_form_holder_fields(pack)]
 	              if f["fieldname"] == fieldname), None)
-	if not field or field.get("fieldtype") != "Link" or not field.get("search"):
+	if not field or not field.get("search"):
 		frappe.throw(_("This field has no search."))
 	try:
 		ctx = frappe.parse_json(context[:4000]) if (context or "").strip() else {}
@@ -876,6 +876,9 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 	bad value throws with nothing written. save=False returns that booking
 	unsaved, for a caller that validates other things first."""
 	from kamra.localization import (
+		age_from_birth,
+		apply_replaced_core,
+		birth_date_field,
 		guest_form_fields,
 		occupant_id_needed,
 		pack_for,
@@ -892,12 +895,14 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 		doc.set(k, v)
 	pack = pack_for(doc.property)
 	extra_fields = guest_form_fields(pack, "Stay Occupant")
+	born_field = birth_date_field(pack)
 	by_row = {o.name: o for o in doc.get("occupants") or []}
 	by_name = {(o.full_name or "").strip().lower(): o for o in doc.get("occupants") or []}
 	kept = set()
 	for o in rows[:20]:
 		if not isinstance(o, dict):
 			continue
+		apply_replaced_core(pack, o)
 		name = str(o.get("full_name") or "").strip()[:140]
 		if not name or name.lower() == (doc.guest_name or "").strip().lower():
 			continue
@@ -921,7 +926,11 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 		kept.add(id(row))
 		for field, value in extras.items():
 			row.set(field, value)
-		if age is not None:
+		born = row.get(born_field) if born_field else None
+		if born:
+			# stated age from the birth date; `age` stays the desk's confirmation
+			row.guest_stated_age = age_from_birth(born, doc.check_in_date)
+		elif age is not None:
 			row.guest_stated_age = age
 		# core Stay Occupant field (like age): accepted even if the pack
 		# did not re-declare it in OCCUPANT_FIELDS — Alloggiati needs sex
@@ -935,6 +944,17 @@ def _merge_precheckin_occupants(res, rows, save: bool = True, stay_extra: dict |
 			row.nationality = nationality
 		id_type = str(o.get("id_type") or "").strip()[:60]
 		id_number = str(o.get("id_number") or "").strip()[:40]
+		derived = apply_replaced_core(pack, {
+			"full_name": row.full_name,
+			"nationality": row.nationality, "id_type": id_type or row.id_type,
+			**{f["fieldname"]: row.get(f["fieldname"]) for f in extra_fields},
+		})
+		if derived.get("full_name"):
+			row.full_name = derived["full_name"]
+		if derived.get("nationality"):
+			row.nationality = derived["nationality"]
+		if derived.get("id_type"):
+			id_type = derived["id_type"]
 		# the row as it now stands, by the rule the page asked with
 		if not occupant_id_needed(pack, doc, row):
 			id_type = id_number = ""
@@ -1234,6 +1254,10 @@ def precheckin_submit(token: str, id_type: str = "", id_number: str = "",
 			**({"address_proof_file": addr_file} if addr_file else {}),
 			**guest_extra,
 		}
+		from kamra.localization import apply_replaced_core
+		apply_replaced_core(pack, guest_changes)
+		if guest_changes.get("id_type"):
+			validate_id_type(res.property, guest_changes["id_type"])
 		if "first_name" in guest_extra or "last_name" in guest_extra:
 			# set_value skips Guest.before_save, which builds the full name
 			names = frappe.db.get_value("Guest", res.guest, ["first_name", "last_name"], as_dict=True)

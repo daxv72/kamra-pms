@@ -107,6 +107,11 @@ class IdScanTestCase(AuditTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			id_scan.read(PROP_A, "not an id at all")
 
+	def test_read_returns_surname_and_given_names(self):
+		out = id_scan.read(PROP_A, TD3)
+		self.assertEqual(out["surname"], "Eriksson")
+		self.assertEqual(out["given_names"], "Anna Maria")
+
 	def test_home_passport_keeps_the_document_code(self):
 		# the document's own 3-letter code, for every country alike; the pack's
 		# adjective is only how the desk recognises a local

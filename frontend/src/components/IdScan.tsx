@@ -17,6 +17,8 @@ export interface IdRead {
   id_type: string
   id_number: string
   full_name: string
+  surname?: string
+  given_names?: string
   date_of_birth: string | null
   age: number | null
   gender: string | null

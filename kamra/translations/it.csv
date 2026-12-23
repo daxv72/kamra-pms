@@ -21,6 +21,8 @@ A guest,Un ospite
 A hotel admin has blocked {0} for AI clients at {1}.,Un amministratore della struttura ha bloccato {0} per i client AI in {1}.
 A new allowance request is always Pending.,Una nuova richiesta di abbuono è sempre In sospeso.
 A new company payment request is always Pending.,Una nuova richiesta di pagamento aziendale è sempre In sospeso.
+"A pack field can only replace ID type, nationality or full name.","Un campo del pacchetto può sostituire solo tipo documento, nazionalità o nome completo."
+A pack field that replaces the full name must say first or last.,Un campo del pacchetto che sostituisce il nome completo deve indicare first o last.
 A paid bill needs its payment mode.,Un conto pagato richiede la modalità di pagamento.
 A plate price can't be negative.,Il prezzo del piatto non può essere negativo.
 A printer can't be its own fallback.,Una stampante non può essere il proprio ripiego.
@@ -471,6 +473,8 @@ Dataset,Dataset
 Date,Data
 Date & Setup,Data e allestimento
 Date of Birth,Data di nascita
+Date of birth cannot be in the future.,La data di nascita non può essere nel futuro.
+Date of birth is more than 120 years ago.,La data di nascita è di oltre 120 anni fa.
 Date range cannot exceed {0} days.,L'intervallo di date non può superare {0} giorni.
 Day Use,Day use
 Day-use billing,Fatturazione day use
@@ -1357,6 +1361,7 @@ Released By,Rilasciato da
 Released On,Rilasciato il
 Rental GST %,GST noleggio %
 Reopened by {0}: {1},Riaperto da {0}: {1}
+replaces_part is only for a field that replaces the full name.,replaces_part vale solo per un campo che sostituisce il nome completo.
 Report Pack (JSON),Pacchetto report (JSON)
 Report does not belong to this property.,Il report non appartiene a questa struttura.
 Request expired,Richiesta scaduta
@@ -1703,6 +1708,7 @@ The fallback printer must be at this property.,La stampante di riserva deve esse
 "The folio was invoiced before every night was posted. Open it and cancel the invoice, then check out.","Il conto è stato fatturato prima che tutte le notti fossero registrate. Aprilo e annulla la fattura, poi esegui il check-out."
 The function can't end before it starts.,L'evento non può terminare prima di iniziare.
 The function has passed - close it and settle the bill.,L'evento è passato: chiudilo e salda il conto.
+The full name is replaced only when the pack declares both a first name and a last name.,Il nome completo si sostituisce solo se il pacchetto dichiara sia il nome sia il cognome.
 The group account {0} pays as agreed.,L'account di gruppo {0} paga come concordato.
 "The guest checked in online. Review what they sent, then confirm.","L'ospite ha fatto il check-in online. Controlla quanto ha inviato, poi conferma."
 The guest folio is already closed.,Il conto ospite è già chiuso.
@@ -2533,3 +2539,4 @@ The request,La richiesta
 {0} has no action {1}.,{0} non ha l'azione {1}.
 Choose the first and the last day.,Scegli il primo e l'ultimo giorno.
 The last day is before the first.,L'ultimo giorno è prima del primo.
+This occupant is the booking holder. Remove that row: the holder is already on the register.,Questo occupante è il titolare della prenotazione. Togli quella riga: il titolare è già nel registro.

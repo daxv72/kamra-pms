@@ -867,6 +867,16 @@ def _stay_money(res):
 	}
 
 
+def _holder_age(res, guest):
+	"""Holder age on arrival, from Guest.date_of_birth, when the pack asks
+	occupants for a birth date. Otherwise the card shows no holder age."""
+	from kamra.localization import age_on, birth_date_field, pack_for
+	born = guest.get("date_of_birth") if guest else None
+	if not born or not birth_date_field(pack_for(res.property)):
+		return None
+	return age_on(born, res.check_in_date)
+
+
 @frappe.whitelist()
 @require_perm("Reservation", "handle_stays")
 def registration_card(reservation: str):
@@ -937,17 +947,29 @@ def registration_card(reservation: str):
 			"guest_id": guest.name,
 			"address": ", ".join(filter(None, [  # nosemgrep: frappe-no-functional-code -- filter(None, ...) drops empty address parts; equivalent to a comprehension
 				guest.get("address_line"), guest.get("city")])),
+			"age": _holder_age(res, guest),
 		},
-		"occupants": [
-			{"row": o.name, "full_name": o.full_name, "age": o.age or None,
-			 "guest_stated_age": o.get("guest_stated_age") or None,
-			 "gender": o.gender, "nationality": o.nationality,
-			 "id_type": o.id_type, "id_number": o.id_number,
-			 "phone": o.phone, "id_file": o.get("id_file"),
-			 "arrived_at": _dt(o.get("arrived_at")), "left_at": _dt(o.get("left_at"))}
-			for o in (res.get("occupants") or [])
-		],
+		"occupants": _card_occupants(res),
 	}
+
+
+def _card_occupants(res) -> list:
+	"""Register rows for the GRC, with the pack's extra fields so the desk
+	can correct them after check-in the same way as at check-in."""
+	from kamra.localization import installed_occupant_fields, pack_for
+	cols = installed_occupant_fields(pack_for(res.property), "Stay Occupant")
+	return [
+		{"row": o.name, "full_name": o.full_name, "age": o.age or None,
+		 "guest_stated_age": o.get("guest_stated_age") or None,
+		 "gender": o.gender, "nationality": o.nationality,
+		 "id_type": o.id_type, "id_number": o.id_number,
+		 "phone": o.phone, "id_file": o.get("id_file"),
+		 "has_id": bool(o.id_number or o.get("id_file")),
+		 "has_photo": bool(o.get("photo")),
+		 "extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in cols},
+		 "arrived_at": _dt(o.get("arrived_at")), "left_at": _dt(o.get("left_at"))}
+		for o in (res.get("occupants") or [])
+	]
 
 
 @frappe.whitelist()
@@ -2643,17 +2665,50 @@ def _occupant_extra(field: dict, value, stored, validate) -> str:
 @require_perm("Reservation", "handle_stays")
 def search_occupant_field(property: str, fieldname: str, txt: str = "",
                           context: dict | str | None = None):
-	"""Suggestions for a pack occupant field of type Link, from the search
-	function its country pack names: [{value, label}]. context: the current
-	values of the fields the pack asked to see (a dict or JSON)."""
+	"""Suggestions for a pack occupant field that names a search function,
+	whether it is a Link or a Data code: [{value, label}]. context: the current
+	values of the fields the pack asked to see (a dict or JSON). The property
+	is added so a search that depends on the hotel (a local regulation) can
+	read it."""
 	from kamra.localization import occupant_fields, pack_for
 	if isinstance(context, str):
 		context = frappe.parse_json(context) if context.strip() else {}
 	field = next((f for f in occupant_fields(pack_for(property))
 	              if f["fieldname"] == fieldname), None)
-	if not field or field.get("fieldtype") != "Link" or not field.get("search"):
+	if not field or not field.get("search"):
 		frappe.throw(_("This field has no search."))
-	return frappe.get_attr(field["search"])((txt or "").strip(), context or {}, 20)
+	ctx = dict(context or {})
+	ctx.setdefault("property", property)
+	return frappe.get_attr(field["search"])((txt or "").strip(), ctx, 20)
+
+
+def _norm_register_name(name) -> str:
+	"""Trim, casefold, collapse repeated spaces: how two register names match."""
+	return " ".join((name or "").split()).casefold()
+
+
+def _norm_id_number(value) -> str:
+	return "".join((value or "").split()).casefold()
+
+
+def _holder_listed_again(holder, row, born_field) -> bool:
+	"""True when this occupant row is the booking holder: same name and
+	either the same ID number or, when the pack asks for it, the same birth date.
+	Same name alone is not enough: families share names."""
+	if not holder:
+		return False
+	if _norm_register_name(row.get("full_name")) != _norm_register_name(
+			holder.get("full_name") or ""):
+		return False
+	hid, rid = _norm_id_number(holder.get("id_number")), _norm_id_number(row.get("id_number"))
+	if hid and rid and hid == rid:
+		return True
+	if born_field:
+		hb = str(holder.get("date_of_birth") or "")[:10]
+		rb = str(row.get(born_field) or "")[:10]
+		if hb and rb and hb == rb:
+			return True
+	return False
 
 
 @frappe.whitelist()
@@ -2670,6 +2725,9 @@ def update_occupants(reservation: str, occupants):
 		occupants = frappe.parse_json(occupants)
 	doc = frappe.get_doc("Reservation", reservation)
 	from kamra.localization import (
+		age_from_birth,
+		apply_replaced_core,
+		birth_date_field,
 		installed_occupant_fields,
 		is_minor,
 		minor_id_kept,
@@ -2679,8 +2737,10 @@ def update_occupants(reservation: str, occupants):
 		validate_occupant_value,
 	)
 	pack = pack_for(doc.property)
+	holder = frappe.get_doc("Guest", doc.guest) if doc.guest else None
 	# pack-declared extra fields installed on the doctype
 	extra_fields = installed_occupant_fields(pack, "Stay Occupant")
+	born_field = birth_date_field(pack)
 	extra_names = [f["fieldname"] for f in extra_fields]
 	# scans survive edits even when the client sends stale rows: carry the
 	# stored id_file for any row that comes back without one
@@ -2733,6 +2793,7 @@ def update_occupants(reservation: str, occupants):
 				# a masked number for a row that is gone: saving it would wipe the ID
 				frappe.throw(_("The guest list changed since you opened it. Reload and save again."))
 			o["id_number"] = prev.get("id_number") or ""
+		apply_replaced_core(pack, o)
 		if not (o.get("full_name") or "").strip():
 			continue
 		nationality = o.get("nationality") or None
@@ -2756,6 +2817,12 @@ def update_occupants(reservation: str, occupants):
 			                                   prev.get(f["fieldname"]), validate_occupant_value)
 			   for f in extra_fields},
 		}
+		if born_field and row.get(born_field):
+			# the pack asked for a birth date: age is that date on arrival day
+			row["age"] = age_from_birth(row[born_field], doc.check_in_date)
+		apply_replaced_core(pack, row)
+		if _holder_listed_again(holder, row, born_field):
+			frappe.throw(_("This occupant is the booking holder. Remove that row: the holder is already on the register."))
 		row.update(_occupant_times(
 			o, existing_times.get(o.get("row"))
 			or times_by_name.get(row["full_name"].casefold()), in_house_now))
@@ -10486,11 +10553,13 @@ def property_locale(property: str):
 	so no screen hardcodes ₹ or GST %. `integrations` says which country
 	integrations (gateways, tax return, ID checks) this property has."""
 	from kamra.localization import (
+		birth_date_field,
 		front_desk_vocabulary,
 		holder_fields,
 		installed_occupant_fields,
 		integrations,
 		pack_for,
+		replaced_fields,
 	)
 	from kamra.pricing import levy_for_screen
 	from kamra.settings import get_setting
@@ -10500,6 +10569,8 @@ def property_locale(property: str):
 	        "integrations": integrations(pack),
 	        "occupant_fields": installed_occupant_fields(pack, "Stay Occupant"),
 	        "holder_fields": holder_fields(pack),
+	        "birth_date_field": birth_date_field(pack),
+	        "replaced_fields": replaced_fields(pack),
 	        # the rate the server puts on any food & beverage charge, whatever
 	        # rate the caller picked (_resolve_charge_gst) - so the folio's
 	        # charge form shows the rate that will apply instead of a choice
