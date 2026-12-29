@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
 import { login, requestPasswordReset, serverError } from "../lib/api"
-import { asset } from "../lib/asset"
 import { Button } from "../components/ui/button"
+import { productLogo } from "../lib/product"
 import { getSiteInfo, versionLabel } from "../lib/siteInfo"
 import { getLang, setLang, type Lang } from "../lib/dir"
 import { productName, useOfferedLanguages, useT, t as translate } from "../lib/i18n"
@@ -92,15 +92,21 @@ export default function Login(props: { onSuccess: () => void }) {
           </p>
         )}
         <div className="mb-6 flex flex-col items-center gap-2">
-          <img src={asset("kamra-mark.svg")} alt={productName()} className="size-16" />
+          <img src={productLogo()} alt={productName()} className="size-16" />
           <span
             className="text-2xl font-semibold tracking-[0.02em] text-[#1C3F38]"
             style={{ fontFamily: "Montserrat, ui-sans-serif, system-ui, sans-serif" }}
           >
-            kamra
-            <span className="ml-1.5 align-middle text-[10px] font-semibold tracking-[0.4em] text-[#1E7B4F]">
-              PMS
-            </span>
+            {productName() === "Kamra" ? (
+              <>
+                kamra
+                <span className="ml-1.5 align-middle text-[10px] font-semibold tracking-[0.4em] text-[#1E7B4F]">
+                  PMS
+                </span>
+              </>
+            ) : (
+              productName()
+            )}
           </span>
           <label className="mt-1 flex items-center gap-2 text-xs text-[#6f7a71]">
             <span>{t("Language")}</span>

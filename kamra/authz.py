@@ -590,8 +590,10 @@ def require_cashier_pin(property: str, pin=None):
 		return
 	if getattr(frappe.flags, "kamra_agent_call", False):
 		# a PIN is never typed to an AI; the human unlocks on screen
+		from kamra.branding import product_name
+
 		frappe.throw("PIN_REQUIRED: this money action needs your cashier PIN. "
-		             "Unlock with your PIN on the Kamra screen, then ask again.")
+		             f"Unlock with your PIN on the {product_name()} screen, then ask again.")
 	_check_user_pin(user, pin, property)
 	frappe.cache.set_value(cache_key, 1, expires_in_sec=lock_minutes * 60)
 

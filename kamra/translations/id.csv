@@ -1062,11 +1062,11 @@ KOT #,KOT #
 KOT Fired,KOT dikirim ke dapur
 KOT no,No. KOT
 KOT on send,KOT saat kirim
-"Kamra Agent can only email reports to staff of this site, not {0}.","Kamra Agent hanya bisa mengirim laporan lewat email ke staf situs ini, bukan {0}."
+"{product} Agent can only email reports to staff of this site, not {0}.","{product} Agent hanya bisa mengirim laporan lewat email ke staf situs ini, bukan {0}."
 Kamra Verify isn't available yet.,Kamra Verify belum tersedia.
-"Kamra can't read this ID's code. Type the details in, and take a picture of the ID.","Kamra tidak bisa membaca kode pada identitas ini. Ketik detailnya, lalu foto identitasnya."
-Kamra front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Front-end Kamra belum di-build. Jalankan <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud menjalankannya otomatis saat deploy).
-Kamra report,Laporan Kamra
+"{product} can't read this ID's code. Type the details in, and take a picture of the ID.","{product} tidak bisa membaca kode pada identitas ini. Ketik detailnya, lalu foto identitasnya."
+{product} front-end is not built. Run <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud runs this automatically on deploy).,Front-end {product} belum di-build. Jalankan <code>cd apps/kamra/frontend && yarn install && yarn build</code> (Frappe Cloud menjalankannya otomatis saat deploy).
+{product} report,Laporan {product}
 Key,Kunci
 Key Card Numbers,Nomor kartu kunci
 Key ID,Key ID
@@ -1703,7 +1703,7 @@ Rate must be positive.,Tarif harus bernilai positif.
 "Rate plan {0} belongs to {1}, not to this connection's property {2}.","Rate plan {0} milik {1}, bukan milik properti koneksi ini, yaitu {2}."
 Rate plan {0} is a block plan but has no block rate.,Rate plan {0} adalah paket blok tetapi tidak punya rate blok.
 Rate plan {0} is hourly but has no hourly rate.,Rate plan {0} bersifat per jam tetapi tidak punya rate per jam.
-Rate plan {0} is priced per person; Kamra sends one price per room.,Rate plan {0} dihargai per orang; Kamra mengirim satu harga per kamar.
+Rate plan {0} is priced per person; {product} sends one price per room.,Rate plan {0} dihargai per orang; {product} mengirim satu harga per kamar.
 Rates Include Tax,Rate termasuk pajak
 Rationale,Alasan
 Re-clean: inspection failed - {0},Bersihkan ulang: tidak lolos pemeriksaan - {0}
@@ -1967,7 +1967,7 @@ Setup Style,Gaya setup
 Setup Styles,Gaya setup
 Setup Wishlist,Daftar keinginan saat setup
 Several choices allowed,Boleh lebih dari satu pilihan
-Several rate plans of this room match no Kamra rate plan: map them by hand.,Beberapa rate plan kamar ini tidak cocok dengan rate plan Kamra mana pun: petakan secara manual.
+Several rate plans of this room match no {product} rate plan: map them by hand.,Beberapa rate plan kamar ini tidak cocok dengan rate plan {product} mana pun: petakan secara manual.
 Share %,Porsi %
 Shared with property,Dibagikan ke properti
 Shift,Shift
@@ -2213,7 +2213,7 @@ The booking system was busy. Nothing was booked; please try again.,Sistem bookin
 The business date is not stuck — no completed audit for today's open date.,Tanggal bisnis tidak macet — belum ada audit selesai untuk tanggal yang terbuka hari ini.
 The buying unit of {0} changed. Close the window and open it again.,Satuan beli {0} sudah berubah. Tutup jendela ini lalu buka lagi.
 The card is signed.,Kartu sudah ditandatangani.
-The channel manager has {0} rooms of {1}; Kamra has {2}.,Channel manager punya {0} kamar {1}; Kamra punya {2}.
+The channel manager has {0} rooms of {1}; {product} has {2}.,Channel manager punya {0} kamar {1}; {product} punya {2}.
 The channel manager sells in {0}; this property is in {1}.,Channel manager menjual dalam {0}; properti ini memakai {1}.
 The channel manager's property time zone is {0}; this property's is {1}.,Zona waktu properti di channel manager adalah {0}; zona waktu properti ini {1}.
 The city ledger account of {0} is disabled.,Akun city ledger {0} dinonaktifkan.
@@ -2276,7 +2276,7 @@ The numbered rooms the front desk assigns.,Kamar bernomor yang ditetapkan oleh f
 The payment date must be between the bill date and today.,Tanggal pembayaran harus antara tanggal bill dan hari ini.
 The payment this was withheld from was reversed.,Pembayaran tempat pajak ini dipotong sudah dibatalkan.
 The price for {0} can have at most 2 decimals.,Harga untuk {0} maksimal 2 angka desimal.
-The price for {0} is above the highest price Kamra accepts ({1}).,Harga untuk {0} melebihi harga tertinggi yang diterima Kamra ({1}).
+The price for {0} is above the highest price {product} accepts ({1}).,Harga untuk {0} melebihi harga tertinggi yang diterima {product} ({1}).
 The price for {0} must be a number.,Harga untuk {0} harus berupa angka.
 The price for {0} must be above zero.,Harga untuk {0} harus di atas nol.
 The print station could not print.,Stasiun cetak gagal mencetak.
@@ -2620,7 +2620,7 @@ You recorded this payment; another Finance user confirms it.,Anda yang mencatat 
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,Anda akan menerima penawaran dari {0} di WhatsApp. Balas STOP kapan saja untuk berhenti.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Anda tidak akan menerima penawaran dari {0} lagi. Pesan soal booking dan masa menginap tetap dikirim. Balas START untuk berlangganan lagi.
 Your AI key is out of credit. Top it up with your provider or change the key in Settings > AI assistant.,Saldo kredit untuk API key AI Anda sudah habis. Isi ulang melalui penyedia layanan Anda atau ganti key di Pengaturan > Asisten AI.
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","Penyedia AI Anda akan bertindak sebagai {0}, sebatas peran Anda. Harga, pajak, dan ketersediaan tetap di Kamra. Setiap tindakan dicatat atas nama Anda di Log Aktivitas."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","Penyedia AI Anda akan bertindak sebagai {0}, sebatas peran Anda. Harga, pajak, dan ketersediaan tetap di {product}. Setiap tindakan dicatat atas nama Anda di Log Aktivitas."
 "Your bill for {0} is attached: {1} billed, {2} due.","Bill Anda untuk {0} terlampir: {1} telah ditagihkan, {2} masih harus dibayar."
 Your booking request at {0},Permintaan booking Anda di {0}
 Your food tasting for {0},Food tasting Anda untuk {0}
@@ -2713,7 +2713,7 @@ vs previous period,vs periode sebelumnya
 {0} has no billing contact email. Add one on the corporate account or type an address.,{0} tidak punya email kontak penagihan. Tambahkan di akun korporat atau ketik alamatnya.
 {0} has no buying unit.,{0} tidak punya satuan beli.
 {0} has no checked-in guest to post to. Take payment at the outlet to close it.,Tidak ada tamu yang sudah check-in di {0} untuk menerima posting ini. Terima pembayaran di outlet untuk menutup bill.
-"{0} has no rooms of its own and the property has other villa types, so Kamra can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.","{0} tidak memiliki kamar sendiri dan properti ini memiliki tipe villa lain, sehingga Kamra tidak dapat menentukan kamar mana saja yang termasuk di dalamnya. Tambahkan data kamar di bawah {0}, atau tetapkan kamar sebelum check-in."
+"{0} has no rooms of its own and the property has other villa types, so {product} can't tell which rooms it takes. Add Room records under {0}, or assign a room before check-in.","{0} tidak memiliki kamar sendiri dan properti ini memiliki tipe villa lain, sehingga {product} tidak dapat menentukan kamar mana saja yang termasuk di dalamnya. Tambahkan data kamar di bawah {0}, atau tetapkan kamar sebelum check-in."
 {0} has nothing open on this account.,{0} tidak punya tagihan terbuka di akun ini.
 {0} has staff roles: their property access is left as set in Staff & Access.,{0} punya peran staf: akses propertinya dibiarkan sesuai pengaturan di Staf & Akses.
 "{0} is a guest account, not a login.","{0} adalah akun tamu, bukan login."
@@ -2733,7 +2733,7 @@ vs previous period,vs periode sebelumnya
 {0} is made here too. Use only bought ingredients.,{0} juga dibuat di sini. Gunakan hanya bahan yang dibeli.
 "{0} is made here. Record it with Produce, not as a delivery.","{0} dibuat di sini. Catat dengan Produksi, bukan sebagai penerimaan barang."
 {0} is more than the trip still owes ({1}).,{0} melebihi sisa yang masih harus dibayar untuk perjalanan ini ({1}).
-{0} is not a Kamra language.,{0} bukan bahasa yang ada di Kamra.
+{0} is not a {product} language.,{0} bukan bahasa yang ada di {product}.
 {0} is not a base64 Ed25519 public key.,{0} bukan public key Ed25519 base64.
 {0} is not a check-in step at this property.,{0} bukan langkah check-in di properti ini.
 {0} is not a company payment.,{0} bukan pembayaran perusahaan.

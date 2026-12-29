@@ -1826,7 +1826,8 @@ def _refuse_opening_balance(charge_type: str):
 		frappe.throw("Opening balances are posted by the go-live import "
 		             "only (Go-live import screen).")
 	if charge_type == "Rate Adjustment":
-		frappe.throw("Rate adjustments are posted by Kamra when a stay's rate "
+		from kamra.branding import product_name
+		frappe.throw(f"Rate adjustments are posted by {product_name()} when a stay's rate "
 		             "changes. Post an allowance to give money back.")
 
 
@@ -9179,6 +9180,7 @@ def rooming_list_template(property: str):
 	from openpyxl.styles import Font, PatternFill
 	from openpyxl.worksheet.datavalidation import DataValidation
 
+	from kamra.branding import product_name
 	from kamra.crs import assert_property_access
 	assert_property_access(property)
 	types = frappe.get_all("Room Type", filters={"property": property},
@@ -9213,7 +9215,7 @@ def rooming_list_template(property: str):
 		"Room type: pick from the list. Empty = any room of the group.",
 		"Other guests: everyone else staying in that room, separated by ; (e.g. Ravi Rao; Meera Rao).",
 		"Do not add the main guest - they are already room 1.",
-		"In Kamra: copy the rows (with the header) and use Paste from Excel,",
+		f"In {product_name()}: copy the rows (with the header) and use Paste from Excel,",
 		"or File > Save As > CSV and use Upload CSV.",
 	], 1):
 		help_ws.cell(row=i, column=1, value=line).font = Font(name="Arial")

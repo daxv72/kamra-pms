@@ -294,8 +294,8 @@ def _unauthorized() -> Response:
 		{
 			"error": "invalid_token",
 			"error_description": (
-				"Sign in with OAuth, or send a Kamra API key "
-				"(Authorization: token <api_key>:<api_secret>), to use Kamra MCP."),
+				f"Sign in with OAuth, or send a {product_name()} API key "
+				f"(Authorization: token <api_key>:<api_secret>), to use {product_name()} MCP."),
 		},
 		401,
 	)

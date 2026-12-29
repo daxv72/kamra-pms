@@ -2013,8 +2013,9 @@ def email_custom_report(
 		staff.add((frappe.db.get_value("User", frappe.session.user, "email") or "").lower())
 		outside = [e for e in emails if e.lower() not in staff]
 		if outside:
-			frappe.throw(_("Kamra Agent can only email reports to staff of this site, "
-			               "not {0}.").format(", ".join(outside)), frappe.PermissionError)
+			frappe.throw(_("{product} Agent can only email reports to staff of this site, "
+			               "not {0}.").format(", ".join(outside), product=product_name()),
+			             frappe.PermissionError)
 
 	# default date window for scheduled-style sends without dates: yesterday
 	if not from_date and not to_date:

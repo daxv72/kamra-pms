@@ -11147,7 +11147,9 @@ def t385():
 	from kamra.mcp_tools import BY_NAME, allowed_tools
 	assert mcp_level("Administrator") == "manage"
 	user = _mcp_user()
-	assert access_refusal(user) == NO_ACCESS
+	from kamra.branding import product_name
+
+	assert access_refusal(user) == NO_ACCESS.format(product=product_name())
 	policy = property_policy(P)
 	assert policy.enabled and not policy.read_only and not policy.blocked, policy
 	with _as_user(user):

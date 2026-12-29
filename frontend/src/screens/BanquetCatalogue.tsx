@@ -543,7 +543,7 @@ function MenuSheet({
             checked={Boolean(m.rates_include_tax)}
             onChange={(v) => set("rates_include_tax", v ? 1 : 0)}
             label={translate("Rates include tax")}
-            hint={translate("On: the plate price already contains the tax and Kamra backs it out on quotes and bills.")}
+            hint={translate("On: the plate price already contains the tax and {product} backs it out on quotes and bills.")}
           />
         </div>
 
@@ -755,7 +755,7 @@ function ServiceSheet({
             checked={Boolean(s.rates_include_tax)}
             onChange={(v) => set("rates_include_tax", v ? 1 : 0)}
             label={translate("Rates include tax")}
-            hint={translate("On: the service rate already contains the tax and Kamra backs it out on quotes and bills.")}
+            hint={translate("On: the service rate already contains the tax and {product} backs it out on quotes and bills.")}
           />
           <Toggle
             checked={Boolean(s.chargeable)}

@@ -161,7 +161,9 @@ def _frappe_check() -> dict:
 	major = int(str(ver).split(".")[0]) if str(ver)[0:1].isdigit() else 0
 	if major and major < 16:
 		status = "attention"
-		detail = f"Frappe {ver} — Kamra targets Frappe v16."
+		from kamra.branding import product_name
+
+		detail = f"Frappe {ver} — {product_name()} targets Frappe v16."
 	else:
 		status = "passed"
 		detail = f"Frappe {ver}."
@@ -283,7 +285,7 @@ def _upgrade_payload() -> dict:
 			"--app kamra && bench restart"
 		),
 		"note": (
-			"Kamra does not auto-upgrade or downgrade the site from this "
+			"{product} does not auto-upgrade or downgrade the site from this "
 			"screen. Rule: take a full backup before every update — if the "
 			"backup fails, stop. Docker: sudo /opt/kamra/install.sh update "
 			"(backs up first, aborts on failure). Bench: run "

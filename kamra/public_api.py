@@ -15,7 +15,7 @@ from frappe.utils import cint, date_diff, flt
 
 from kamra.authz import act_as
 from kamra.booking_slugs import resolve_public_slug, slugify
-from kamra.branding import product_name
+from kamra.branding import product_icon, product_logo, product_name
 from kamra.install import AGENT_EMAIL
 from kamra.privacy import scrub_on_unexpected
 
@@ -270,6 +270,8 @@ def site_info():
 		"demo_mode": frappe.db.get_default("kamra_demo_mode") == "1",
 		"app": "kamra",
 		"product_name": product_name(),
+		"product_logo": product_logo(),
+		"product_icon": product_icon(),
 		"version": __version__,
 		# `bench --site <site> set-config kamra_channel nightly` labels a
 		# channel build so it isn't mistaken for the last stable release;

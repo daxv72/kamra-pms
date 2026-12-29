@@ -402,16 +402,16 @@ export function KamraVerifyCard() {
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>{t("{product} Verify")}</CardTitle>
+          <CardTitle>{t("Kamra Verify")}</CardTitle>
           <p className="mt-1 text-sm text-zinc-500">
-            {t("Check a company's GSTIN and read a guest's Aadhaar, passport or licence into the profile. Charged per check to your {product} Connect wallet.")}
+            {t("Check a company's GSTIN and read a guest's Aadhaar, passport or licence into the profile. Charged per check to your Kamra Connect wallet.")}
           </p>
         </div>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {linked ? (
           <div className="flex items-center gap-3">
-            <span className="text-emerald-700">{t("Linked to {product} Connect.")}</span>
+            <span className="text-emerald-700">{t("Linked to Kamra Connect.")}</span>
             <Button variant="ghost" disabled={busy} onClick={() => run("unlink")}>{t("Unlink")}</Button>
           </div>
         ) : (

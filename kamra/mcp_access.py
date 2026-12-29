@@ -27,12 +27,13 @@ from frappe import _
 from frappe.utils import add_to_date, now_datetime
 
 from kamra.authz import ADMIN, IT_ADMIN, require_it_admin, require_perm, restricted_properties
+from kamra.branding import product_name
 
 MCP_READ = "MCP Read"
 MCP_MANAGE = "MCP Manage"
 MCP_ROLES = (MCP_READ, MCP_MANAGE)
 
-NO_ACCESS = ("Your Kamra user has no MCP access. Ask your hotel admin for "
+NO_ACCESS = ("Your {product} user has no MCP access. Ask your hotel admin for "
              "MCP Read or MCP Manage.")
 READ_ONLY = ("Your MCP access is read-only (MCP Read), so the AI can't make "
              "changes. Ask your hotel admin for MCP Manage.")
@@ -89,7 +90,7 @@ def property_policy(property: str | None) -> frappe._dict:
 def access_refusal(user: str, property: str | None = None) -> str | None:
 	"""Why this user can't use MCP (at this property), or None."""
 	if not mcp_level(user):
-		return NO_ACCESS
+		return NO_ACCESS.format(product=product_name())
 	if property:
 		policy = property_policy(property)
 		if not policy.enabled:
@@ -101,7 +102,7 @@ def access_refusal(user: str, property: str | None = None) -> str | None:
 def tool_refusal(spec, level: str | None, policy) -> str | None:
 	"""Why this tool can't run for this level at this property, or None."""
 	if not level:
-		return NO_ACCESS
+		return NO_ACCESS.format(product=product_name())
 	from kamra.service_accounts import tool_refusal as scope_refusal
 	scoped = scope_refusal(spec)
 	if scoped:

@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,இந்த கெஸ்ட்
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,WhatsApp-இல் {0}-இலிருந்து சலுகைகளைப் பெறுவீர்கள். விலக எப்போது வேண்டுமானாலும் STOP என்று பதிலளிக்கவும்.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,இனி {0}-இலிருந்து சலுகைகளைப் பெறமாட்டீர்கள். புக்கிங் மற்றும் தங்குதல் செய்திகள் தொடரும். மீண்டும் சேர START என்று பதிலளிக்கவும்.
 AI Provider,AI வழங்குநர்
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","உங்கள் AI வழங்குநர் உங்கள் பணிப்பங்குக்குள் {0} ஆகச் செயல்படும். விலைகள், வரிகள் மற்றும் இருப்பு Kamra-விலேயே இருக்கும். ஒவ்வொரு செயலும் செயல்பாட்டுப் பதிவில் உங்கள் பெயரில் பதிவாகும்."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","உங்கள் AI வழங்குநர் உங்கள் பணிப்பங்குக்குள் {0} ஆகச் செயல்படும். விலைகள், வரிகள் மற்றும் இருப்பு {product}-விலேயே இருக்கும். ஒவ்வொரு செயலும் செயல்பாட்டுப் பதிவில் உங்கள் பெயரில் பதிவாகும்."
 {0} bill from {1},{1}-இலிருந்து {0} பில்
 {0} to {1},{0} முதல் {1} வரை
 Billed this month,இந்த மாதம் பில் செய்தது

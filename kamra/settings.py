@@ -148,7 +148,7 @@ MODULES: tuple[Module, ...] = (
 				  options=("Keep charged nights", "Credit the difference", "Correct back-dated rates"),
 				  hint="Keep charged nights: charged nights keep their rate, only the nights still to come take "
 				       "the new one; give any difference back as an allowance. Credit the difference: when the "
-				       "new rate is lower, Kamra posts a credit for each charged night, dated today. Correct "
+				       "new rate is lower, {product} posts a credit for each charged night, dated today. Correct "
 				       "back-dated rates: as Keep, plus Finance or a Hotel Admin can correct charged nights to "
 				       "the current rate with a reason and their PIN; each night is reversed and posted again."),
 			)),
@@ -476,7 +476,7 @@ MODULES: tuple[Module, ...] = (
 				       "A different amount for one room type: set Levy amount on the Room Type."),
 				S("room_levy_taxable", "Tax applies to the levy", "check", 1, P),
 				S("rates_include_levy", "Displayed rates include the levy", "check", 0, P,
-				  hint="On: your prices already contain the levy and Kamra backs it out. "
+				  hint="On: your prices already contain the levy and {product} backs it out. "
 				       "Changing this changes what your prices mean for new quotes; "
 				       "bookings already made keep their rates."),
 				S("levy_room_only", "Levy applies to room only", "check", 1, P,
@@ -486,7 +486,7 @@ MODULES: tuple[Module, ...] = (
 				       "Only for a levy that is a percent."),
 				S("whole_price_follows_dates", "A booking priced as a whole follows new dates", "check", 1, P,
 				  hint="On: when a booking sold at a total (an OTA total, an agent total, an amount "
-				       "typed at the desk) is extended or shortened, Kamra adds or removes nights at "
+				       "typed at the desk) is extended or shortened, {product} adds or removes nights at "
 				       "that day's rate and asks you to confirm the new total. Off: the booking keeps "
 				       "its total. Bookings already made are not changed."),
 				S("cleaning_fee", "Cleaning fee per stay", "number", 0, P, min=0),
@@ -538,7 +538,7 @@ MODULES: tuple[Module, ...] = (
 			Section("erpnext", "ERPNext books",
 			        "Only when ERPNext is installed on this site. Night audit posts one journal entry per "
 			        "business date to the ERPNext ledger, and approved supplier bills and their payments "
-			        "post to the supplier's account. Kamra keeps working without ERPNext.", (
+			        "post to the supplier's account. {product} keeps working without ERPNext.", (
 				S("erpnext_gl_posting", "Post the day to ERPNext at night audit", "check", 0,
 				  hint="On: after each night audit, the day's ledger postings go to ERPNext as one "
 				       "submitted journal entry, once per business date."),

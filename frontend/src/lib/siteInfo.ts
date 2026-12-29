@@ -1,5 +1,6 @@
 import { call } from "./api"
 import { setProductName } from "./i18n"
+import { setProductAssets } from "./product"
 
 export type SiteInfo = {
   demo_mode: boolean
@@ -13,6 +14,10 @@ export type SiteInfo = {
   brand_logo?: string | null
   /** The product name this site runs under (kamra_product_name); "Kamra" by default. */
   product_name?: string
+  /** Product logo URL from site config or the kamra_product hook; null = Kamra mark. */
+  product_logo?: string | null
+  /** Favicon / apple-touch URL; falls back to the product logo. */
+  product_icon?: string | null
   frappe_version?: string
 }
 
@@ -24,6 +29,7 @@ export function getSiteInfo(): Promise<SiteInfo> {
       .catch((): SiteInfo => ({ demo_mode: false }))
       .then((info) => {
         setProductName(info.product_name ?? "Kamra")
+        setProductAssets(info.product_logo, info.product_icon)
         return info
       })
   }

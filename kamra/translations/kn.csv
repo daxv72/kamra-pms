@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,ಈ ಅತಿಥಿ ಮಾರ�
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,ನಿಮಗೆ WhatsApp ನಲ್ಲಿ {0} ಅವರಿಂದ ಆಫರ್‌ಗಳು ಬರುತ್ತವೆ. ಯಾವಾಗ ಬೇಕಾದರೂ ನಿಲ್ಲಿಸಲು STOP ಎಂದು ಉತ್ತರಿಸಿ.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,ಇನ್ನು ಮುಂದೆ ನಿಮಗೆ {0} ಅವರಿಂದ ಆಫರ್‌ಗಳು ಬರುವುದಿಲ್ಲ. ಬುಕಿಂಗ್ ಮತ್ತು ವಾಸ್ತವ್ಯದ ಸಂದೇಶಗಳು ಮುಂದುವರಿಯುತ್ತವೆ. ಮತ್ತೆ ಸೇರಲು START ಎಂದು ಉತ್ತರಿಸಿ.
 AI Provider,AI ಪ್ರೊವೈಡರ್
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","ನಿಮ್ಮ AI ಪ್ರೊವೈಡರ್ ನಿಮ್ಮ ಪಾತ್ರದ ಮಿತಿಯೊಳಗೆ {0} ಆಗಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಬೆಲೆಗಳು, ತೆರಿಗೆಗಳು ಮತ್ತು ಲಭ್ಯತೆ Kamra ದಲ್ಲೇ ಇರುತ್ತವೆ. ಪ್ರತಿಯೊಂದು ಕ್ರಿಯೆಯೂ ನಿಮ್ಮ ಹೆಸರಿನಲ್ಲಿ ಚಟುವಟಿಕೆ ಲಾಗ್‌ನಲ್ಲಿ ದಾಖಲಾಗುತ್ತದೆ."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","ನಿಮ್ಮ AI ಪ್ರೊವೈಡರ್ ನಿಮ್ಮ ಪಾತ್ರದ ಮಿತಿಯೊಳಗೆ {0} ಆಗಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಬೆಲೆಗಳು, ತೆರಿಗೆಗಳು ಮತ್ತು ಲಭ್ಯತೆ {product} ದಲ್ಲೇ ಇರುತ್ತವೆ. ಪ್ರತಿಯೊಂದು ಕ್ರಿಯೆಯೂ ನಿಮ್ಮ ಹೆಸರಿನಲ್ಲಿ ಚಟುವಟಿಕೆ ಲಾಗ್‌ನಲ್ಲಿ ದಾಖಲಾಗುತ್ತದೆ."
 {0} bill from {1},{1} ಇಂದ {0} ಬಿಲ್
 {0} to {1},{0} ರಿಂದ {1}
 Billed this month,ಈ ತಿಂಗಳ ಬಿಲ್ ಮೊತ್ತ

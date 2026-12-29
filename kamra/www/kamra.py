@@ -31,11 +31,11 @@ def get_context(context):
 	if not os.path.exists(index_path):
 		frappe.throw(
 			frappe._(
-				"Kamra front-end is not built. Run "
+				"{product} front-end is not built. Run "
 				"<code>cd apps/kamra/frontend && yarn install && yarn build</code> "
 				"(Frappe Cloud runs this automatically on deploy)."
-			),
-			title="Kamra not built",
+			).format(product=product_name()),
+			title=f"{product_name()} not built",
 		)
 
 	with open(index_path, encoding="utf-8") as f:  # nosemgrep: frappe-security-file-traversal -- serves the app's own built index.html from a fixed app path, not user input
@@ -62,7 +62,15 @@ def _with_default_title(html: str) -> str:
 	name = product_name()
 	if name == "Kamra":
 		return html
-	return re.sub(r"<title>.*?</title>", lambda _m: f"<title>{escape(name)}</title>", html, count=1, flags=re.S)
+	html = re.sub(r"<title>.*?</title>", lambda _m: f"<title>{escape(name)}</title>", html, count=1, flags=re.S)
+	desc = f"{escape(name)} - hotel PMS based on Kamra PMS"
+	return re.sub(
+		r'<meta\s+name="description"[^>]*>',
+		f'<meta name="description" content="{desc}" />',
+		html,
+		count=1,
+		flags=re.S,
+	)
 
 
 # Link previews and most crawlers never run the SPA, so the guest pages get

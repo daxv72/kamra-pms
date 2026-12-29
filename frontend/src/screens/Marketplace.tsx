@@ -120,7 +120,7 @@ export default function Marketplace() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="font-semibold text-zinc-800">
-                      {c.name}
+                      {translate(c.name)}
                     </span>
                     <span
                       className={
@@ -168,7 +168,7 @@ export default function Marketplace() {
                   {(c.kind === "custom" || c.kind === "enterprise") && (
                     enquired.has(c.name) ? (
                       <p className="mt-3 text-sm text-violet-700">
-                        {t("Thanks - our team will reach out about {name}.", { name: c.name })}
+                        {t("Thanks - our team will reach out about {name}.", { name: translate(c.name) })}
                       </p>
                     ) : (
                       <Button
@@ -177,7 +177,7 @@ export default function Marketplace() {
                         onClick={() =>
                           call("kamra.marketplace.enterprise_enquiry", {
                             property,
-                            item: c.name,
+                            item: translate(c.name),
                           }).then(() =>
                             setEnquired((s) => new Set(s).add(c.name)),
                           )

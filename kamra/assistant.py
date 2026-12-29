@@ -16,6 +16,7 @@ from frappe.utils import add_days, cint, getdate, nowdate
 
 from kamra.assistant_privacy import processor_disclosure, scrub_for_llm
 from kamra.authz import require_perm
+from kamra.branding import product_name
 from kamra.llm_compat import chat_payload, retry_chat_payload
 # one set of booking-reference parameter docs for MCP and the copilot
 from kamra.mcp_tools import (MEAL_PLAN_PARAM,
@@ -937,7 +938,7 @@ def test_connection(property: str, base_url: str | None = None,
 		frappe.throw(
 			"That looks like an Anthropic / Claude API key. This chat uses "
 			"OpenAI-compatible Chat Completions only. Use Connect Claude "
-			"(MCP) on Kamra Agent, or put Claude behind OpenRouter.")
+			f"(MCP) on {product_name()} Agent, or put Claude behind OpenRouter.")
 
 	base = (base_url or (s.base_url if s else None)
 	        or "https://api.openai.com/v1").rstrip("/")
