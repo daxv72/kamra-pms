@@ -166,7 +166,7 @@ export default function Agents() {
           {canSeeDecisions && (
             <button
               onClick={() => setPanel((p) => (p === "decisions" ? "none" : "decisions"))}
-              title={translate("What Kamra's built-in engines recommend, and how far each may act")}
+              title={translate("What {product}'s built-in engines recommend, and how far each may act")}
               className={
                 "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm " +
                 (panel === "decisions"

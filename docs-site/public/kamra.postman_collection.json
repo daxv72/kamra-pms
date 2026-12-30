@@ -2144,6 +2144,43 @@
      }
     },
     {
+     "name": "search_occupant_field",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.api.search_occupant_field",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.api.search_occupant_field"
+       ]
+      },
+      "description": "Suggestions for a pack occupant field that names a search function,\nwhether it is a Link or a Data code: [{value, label}]. context: the current\nvalues of the fields the pack asked to see (a dict or JSON). The property\nis added so a search that depends on the hotel (a local regulation) can\nread it.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\",\n  \"fieldname\": \"<fieldname>\",\n  \"txt\": \"\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
      "name": "update_occupants",
      "request": {
       "method": "POST",
@@ -4777,10 +4814,10 @@
         "kamra.api.send_precheckin_link"
        ]
       },
-      "description": "Send the guest their self check-in link (mints a token if needed). Sends\nover a connected channel when there is one; otherwise returns the link for\nthe desk to share. Marks when it went out so the arrivals board can show it;\na link nobody was sent is not marked.",
+      "description": "Send the guest their self check-in link (mints a token if needed).\nchannel=None tries Email, then WhatsApp; an explicit \"Email\" or \"WhatsApp\"\ntries only that one. With no working channel the link is returned for the\ndesk to share. Marks when (and how) it went out so the arrivals board can\nshow it; a link nobody was sent is not marked.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"channel\": \"WhatsApp\"\n}",
+       "raw": "{\n  \"reservation\": \"RES-2026-00001\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -24618,7 +24655,7 @@
         "kamra.checkin.skip_checkin_step"
        ]
       },
-      "description": "Skip a step to finish later. Only the room cannot be skipped.",
+      "description": "Skip a step to finish later. Only the room, and any step the country\npack makes hard, cannot be skipped.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"step\": \"<step>\"\n}",
@@ -24655,7 +24692,7 @@
         "kamra.checkin.save_guest_details"
        ]
       },
-      "description": "Correct the primary guest's contact and ID details at the desk, or\nkeep what an ID scan read. Only what is passed changes; an ID type must\nbe one the country recognises. A foreign guest's visa (or India OCI\ncard) is kept beside the ID \u2014 types come from the country pack.",
+      "description": "Correct the primary guest's contact and ID details at the desk, or\nkeep what an ID scan read. Only what is passed changes; an ID type must\nbe one the country recognises. A foreign guest's visa (or India OCI\ncard) is kept beside the ID \u2014 types come from the country pack.\nextra: {fieldname: value} for the pack's occupant fields that also apply\nto the primary guest; unknown keys are ignored.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"phone\": \"+91 90000 00000\",\n  \"email\": \"guest@example.com\"\n}",
@@ -27145,6 +27182,48 @@
    ]
   },
   {
+   "name": "UI extensions (panels and record sections other apps add)",
+   "item": [
+    {
+     "name": "get_ui_extensions",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Authorization",
+        "value": "token {{api_key}}:{{api_secret}}"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.ui_extensions.get_ui_extensions",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.ui_extensions.get_ui_extensions"
+       ]
+      },
+      "description": "The panels and record sections installed apps declared\n(`kamra_ui_extensions` hook) that this user may see on this property:\ntheir app is enabled on the property and they hold the declared\npermission. Malformed declarations are logged and left out.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"property\": \"Your Property\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
    "name": "Public (no auth - booking page, check-in)",
    "item": [
     {
@@ -27372,10 +27451,76 @@
         "kamra.public_api.precheckin_info"
        ]
       },
-      "description": "Stay summary for the pre-arrival check-in page.",
+      "description": "Stay summary for the pre-arrival check-in page.\n\n`lang` is the guest's UI language (Frappe code): field labels, Select\noption labels and the pack notice are translated in that language. The\npage sends it and refetches when the guest switches.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"token\": \"<token>\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "precheckin_search_field",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.public_api.precheckin_search_field",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.public_api.precheckin_search_field"
+       ]
+      },
+      "description": "Suggestions for a pack field with a search on the pre-check-in page: the same\nsearch the desk uses (kamra.api.search_occupant_field), but behind the\nstay's link, only for a field the page shows, with a short query and only\nthe context values the pack asked for. [{value, label}], at most 20.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"fieldname\": \"<fieldname>\",\n  \"txt\": \"\",\n  \"context\": \"\",\n  \"lang\": \"\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "precheckin_mrz_fields",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{base_url}}/api/method/kamra.public_api.precheckin_mrz_fields",
+       "host": [
+        "{{base_url}}"
+       ],
+       "path": [
+        "api",
+        "method",
+        "kamra.public_api.precheckin_mrz_fields"
+       ]
+      },
+      "description": "The guest's phone read a document's MRZ and sends only its text lines.\nThe server parses them again, checks every check digit and returns the\nvalues to prefill: {core, document, pack}. The guest reviews and edits\nthem on the page. A pure function of the text (and the pack's mapping):\nnothing stored about the stay comes back and nothing is written: a pack\nhook must map ONLY from the parsed document (it also gets the stay for\ncontext such as the property, never to copy stored values). A birth or\nexpiry date the document does not give comes back as \"\" (not None, unlike\nid_scan.parse_mrz_parts); the page fills a field only when it is non-empty.\ncf and front_text are optional text the phone read beside the MRZ (a fiscal\ncode, the front's lines). They are re-checked by the pack. warnings lists\nwhy a place was refused, e.g. birth_mismatch. Nothing is written.",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"mrz_text\": \"\",\n  \"cf\": \"\",\n  \"front_text\": \"\",\n  \"address_text\": \"\",\n  \"lang\": \"\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -27408,7 +27553,7 @@
       "description": "Retry a MariaDB snapshot conflict (1020), as create_booking does.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"token\": \"<token>\",\n  \"id_type\": \"<id_type>\",\n  \"id_number\": \"<id_number>\",\n  \"email\": \"guest@example.com\",\n  \"nationality\": \"\",\n  \"address_line\": \"\",\n  \"city\": \"\",\n  \"eta\": \"\",\n  \"special_requests\": \"\",\n  \"signature\": \"\",\n  \"consent\": 0,\n  \"id_image\": \"\",\n  \"address_image\": \"\",\n  \"occupants\": \"\",\n  \"gender\": \"\",\n  \"date_of_birth\": \"\",\n  \"postcode\": \"\",\n  \"country\": \"\"\n}",
+       "raw": "{\n  \"token\": \"<token>\",\n  \"id_type\": \"\",\n  \"id_number\": \"\",\n  \"email\": \"guest@example.com\",\n  \"nationality\": \"\",\n  \"address_line\": \"\",\n  \"city\": \"\",\n  \"eta\": \"\",\n  \"special_requests\": \"\",\n  \"signature\": \"\",\n  \"consent\": 0,\n  \"id_image\": \"\",\n  \"address_image\": \"\",\n  \"occupants\": \"\",\n  \"holder_extra\": \"\",\n  \"draft\": 0,\n  \"gender\": \"\",\n  \"date_of_birth\": \"\",\n  \"postcode\": \"\",\n  \"country\": \"\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -27768,7 +27913,7 @@
         "kamra.public_api.check_voucher"
        ]
       },
-      "description": "Live promo-code feedback on the booking page. Never throws - returns\n{ok, message, discount_type, value} so the guest sees a friendly note.",
+      "description": "Live promo-code feedback on the booking page. Never throws on a bad code -\nreturns {ok, message, discount_type, value}. A code that cannot be used always\ngets the same message, whatever the reason.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"property\": \"Your Property\",\n  \"code\": \"<code>\",\n  \"nights\": 1\n}",

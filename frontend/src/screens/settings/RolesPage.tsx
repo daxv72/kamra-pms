@@ -211,7 +211,7 @@ export function RolesPage() {
                   variant="outline"
                   disabled={busy}
                   onClick={() => {
-                    if (!confirm(t("Put {role} back to Kamra's defaults?", { role: t(current.label) }))) return
+                    if (!confirm(t("Put {role} back to {product}'s defaults?", { role: t(current.label) }))) return
                     run(async () => {
                       await call("kamra.roles.reset_role", { role: current.role })
                       loadGroups(current.role)

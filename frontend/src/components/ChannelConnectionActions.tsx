@@ -238,7 +238,7 @@ function ParityAndContent({ connection }: { connection: string }) {
           {parity.breaks.length > 0 && (
             <table className="w-full text-xs">
               <thead className="text-left text-zinc-500">
-                <tr><th>{t("Date")}</th><th>{t("Room type")}</th><th>{t("Rate plan")}</th><th className="text-right">{t("Kamra sent")}</th><th className="text-right">{t("Channel manager has")}</th></tr>
+                <tr><th>{t("Date")}</th><th>{t("Room type")}</th><th>{t("Rate plan")}</th><th className="text-right">{t("{product} sent")}</th><th className="text-right">{t("Channel manager has")}</th></tr>
               </thead>
               <tbody>
                 {parity.breaks.map((b) => (

@@ -101,7 +101,7 @@ export default function GuestInbox() {
           <li key={s.connection} className={s.error ? "text-rose-600" : s.reviews || s.messages ? "text-zinc-500" : "text-amber-700"}>
             {s.provider}: {s.reviews || s.messages
               ? (s.error ? t(s.error) : t("Messages and reviews arrive here."))
-              : t("This channel manager does not offer messages or reviews to Kamra.")}
+              : t("This channel manager does not offer messages or reviews to {product}.")}
           </li>
         ))}
       </ul>

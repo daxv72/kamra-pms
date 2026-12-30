@@ -19,6 +19,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from kamra.authz import assert_property_access, require_perm
+from kamra.branding import product_name
 
 CHARGE_TYPE = "Card Surcharge"
 KEY_PREFIX = "card-surcharge:"
@@ -83,8 +84,8 @@ def payment_quote(folio: str, amount: float) -> dict:
 def refuse_by_hand(charge_type: str | None) -> None:
 	"""A Card Surcharge line only comes with the card payment it belongs to."""
 	if charge_type == CHARGE_TYPE:
-		frappe.throw(_("A card surcharge is added by Kamra when a payment on a card issued "
-		               "overseas is recorded. Tick Card issued overseas on the payment."))
+		frappe.throw(_("A card surcharge is added by {product} when a payment on a card issued "
+		               "overseas is recorded. Tick Card issued overseas on the payment.").format(product=product_name()))
 
 
 def refuse_loose(row) -> None:

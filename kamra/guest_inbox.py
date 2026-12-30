@@ -27,6 +27,7 @@ from frappe.utils import cint, flt, getdate, now_datetime
 
 from kamra.activity import log_row
 from kamra.authz import require_perm
+from kamra.branding import product_name
 from kamra.channels import provider_for
 
 STYLES = ("formal", "friendly", "casual")
@@ -69,7 +70,8 @@ def inbox_support(property: str) -> list[dict]:
 def _connection(name: str, what: str):
 	conn = frappe.get_doc("Channel Manager Connection", name)
 	if not _supports(conn.provider, what):
-		frappe.throw(_("{0} does not offer guest {1} to Kamra.").format(conn.provider, _(what)))
+		frappe.throw(_("{0} does not offer guest {1} to {product}.").format(
+			conn.provider, _(what), product=product_name()))
 	return conn
 
 

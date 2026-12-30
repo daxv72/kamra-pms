@@ -159,7 +159,7 @@ export function EmailInboxPage({ property }: { property: string }) {
                 </Button>
                 <Button variant="outline" disabled={busy}
                   onClick={() => {
-                    if (!confirm(t("Stop reading this mailbox? Emails already in Kamra stay."))) return
+                    if (!confirm(t("Stop reading this mailbox? Emails already in {product} stay."))) return
                     void run("disconnect_mailbox", {}, (s) => show(s as Status))
                   }}>
                   {t("Disconnect")}

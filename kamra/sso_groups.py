@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import frappe
 from frappe import _
 
+from kamra.branding import product_name
 from kamra.sso import Refused, _address
 from kamra.staff import _user_properties, role_names, set_properties, set_roles
 
@@ -75,7 +76,7 @@ def _sent_groups(claims: dict, claim: str) -> set[str]:
 		sent = [sent]
 	if not isinstance(sent, list):
 		raise Refused(_("Your sign-in provider did not send any groups for you, "
-		                "so Kamra cannot tell what you may do. Ask your administrator."))
+		                "so {product} cannot tell what you may do. Ask your administrator.").format(product=product_name()))
 	return {group for group in sent if isinstance(group, str)}
 
 
@@ -92,14 +93,15 @@ def access_for(provider: str, user: str, claims: dict) -> tuple[set[str], set[st
 	# as on Staff & access: a guest's website account is not staff, and a group
 	# doesn't make it so
 	if not held & set(role_names()) and frappe.db.get_value("User", user, "user_type") != "System User":
-		raise Refused(_("No Kamra account matches this email address. Ask your administrator to add you."))
+		raise Refused(_("No {product} account matches this email address. Ask your administrator to add you.")
+		              .format(product=product_name()))
 	groups = _sent_groups(claims, key.kamra_groups_claim)
 	# asked again: a hotel's own role can gain rights outside Kamra after the save
 	allowed = mappable_roles()
 	rows = [row for row in key.kamra_group_access
 	        if row.group in groups and row.role in allowed and (row.property or row.all_properties)]
 	if not rows:
-		raise Refused(_("None of your groups give access to Kamra. Ask your administrator."))
+		raise Refused(_("None of your groups give access to {product}. Ask your administrator.").format(product=product_name()))
 	everywhere = any(row.all_properties for row in rows)
 	return {row.role for row in rows}, None if everywhere else {row.property for row in rows}
 

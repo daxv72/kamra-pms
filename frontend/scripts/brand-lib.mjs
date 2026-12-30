@@ -16,8 +16,10 @@ export const ATTRIBUTION = "Based on Kamra PMS"
  * kamra.api, Kamra_x, Kamra/x, X-Kamra-Event, kamra-mark. A sentence-final
  * "Kamra." is still brand text, so a dot only protects when a word follows it. */
 const BRAND = /(?<![-\w@./])Kamra(?: PMS)?(?![-\w]|[._/]\w)/g
-/** Placeholder text, not a product: the demo hotel "Grand Kamra Palace". */
-const KEEP = /Grand Kamra Palace/g
+/** Not the product this site runs: the demo hotel "Grand Kamra Palace", and the
+ * services and people of the Kamra company (they keep their name, whatever the
+ * product is called here - a guest must know who reads their ID). */
+const KEEP = /Grand Kamra Palace|Kamra (?:Connect|Verify|Cloud|Enterprise|team|support)\b|Kamra's verification partner/g
 
 export function hasBrand(text) {
   if (text === ATTRIBUTION) return false

@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,Bu misafir pazarlama mesajları
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,{0} tarafından WhatsApp'tan teklifler alacaksınız. İstediğiniz zaman STOP yanıtlayarak vazgeçebilirsiniz.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,Artık {0} tarafından teklif almayacaksınız. Rezervasyon ve konaklama mesajları devam eder. Tekrar katılmak için START yanıtlayın.
 AI Provider,AI Sağlayıcı
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","AI sağlayıcınız, rolünüz dahilinde {0} olarak işlem yapacak. Fiyatlar, vergiler ve müsaitlik Kamra'da kalır. Her işlem Etkinlik günlüğünde adınız altında kaydedilir."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","AI sağlayıcınız, rolünüz dahilinde {0} olarak işlem yapacak. Fiyatlar, vergiler ve müsaitlik {product}'da kalır. Her işlem Etkinlik günlüğünde adınız altında kaydedilir."
 {0} bill from {1},{1}: {0} faturası
 {0} to {1},{0} - {1}
 Billed this month,Bu ay faturalanan
@@ -122,9 +122,9 @@ Room {0} is not in this hotel.,{0} numaralı oda bu otelde yok.
 A ticket can only be linked to one in the same hotel.,Bir talep yalnızca aynı oteldeki bir talebe bağlanabilir.
 This hotel does not sell day-use stays. Book at least one night.,Bu otel günübirlik konaklama satmıyor. En az bir gece için rezervasyon yapın.
 Menu prices cannot include tax or the levy while this property's e-invoicing is on: the e-invoice adds the tax on top of each line.,Bu tesiste e-fatura açıkken menü fiyatlarına vergi veya konaklama vergisi dahil edilemez: e-fatura vergiyi her satırın üzerine ekler.
-"{0} does not let Kamra read back the rates it holds, so parity cannot be checked.","{0}, Kamra'nın tuttuğu fiyatları geri okumasına izin vermiyor, bu yüzden fiyat paritesi kontrol edilemez."
+"{0} does not let {product} read back the rates it holds, so parity cannot be checked.","{0}, {product}'nın tuttuğu fiyatları geri okumasına izin vermiyor, bu yüzden fiyat paritesi kontrol edilemez."
 {0} did not answer the rate check: {1},{0} fiyat kontrolüne yanıt vermedi: {1}
-{0} does not take property content from Kamra. Update photos and descriptions in {0} itself.,"{0}, Kamra'dan tesis içeriği almıyor. Fotoğrafları ve açıklamaları doğrudan {0} üzerinde güncelleyin."
+{0} does not take property content from {product}. Update photos and descriptions in {0} itself.,"{0}, {product}'dan tesis içeriği almıyor. Fotoğrafları ve açıklamaları doğrudan {0} üzerinde güncelleyin."
 Private file: make it public so the channel manager can fetch it.,Özel dosya: Kanal Yöneticisi'nin alabilmesi için herkese açık yapın.
 {0} did not answer the content push: {1},{0} içerik gönderimine yanıt vermedi: {1}
 Thank you for staying at {0},{0} tesisinde konakladığınız için teşekkür ederiz

@@ -11,6 +11,7 @@ from __future__ import annotations
 import frappe
 
 from kamra import api, card_surcharge, cashier, settings
+from kamra.branding import product_name
 from kamra.tests.audit_fixtures import (
 	PROP_A,
 	TODAY,
@@ -147,7 +148,7 @@ class TestCardSurcharge(AuditTestCase):
 		self.assertEqual([round(float(p.amount), 2) for p in _payments(self.folio)], [1000.0, 1035.4])
 
 	def test_the_desk_cannot_post_a_surcharge_by_hand(self):
-		with self.assertRaisesRegex(frappe.ValidationError, "added by Kamra"):
+		with self.assertRaisesRegex(frappe.ValidationError, f"added by {product_name()}"):
 			api.add_folio_charge(self.folio, "Card Surcharge", "by hand", 30)
 
 	# -- void and refund ----------------------------------------------------

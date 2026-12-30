@@ -24,6 +24,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, oauth
 from frappe.utils.password import get_decrypted_password
 
+from kamra.branding import product_name
 
 COOKIE = "kamra_sso"  # what the browser holds between the button and the way back
 ATTEMPT_SECONDS = 10 * 60  # as long as Frappe keeps an attempt
@@ -159,7 +160,7 @@ def _check_browser(state: str) -> None:
 	mine = frappe.request.cookies.get(COOKIE) if frappe.request else None
 	if not (state and mine and hmac.compare_digest(mine.encode(), state.encode())):
 		raise Refused(_("This sign-in was not started in this browser, or it has run out of time. "
-		                "Please start again from Kamra's sign-in screen."))
+		                "Please start again from {product}'s sign-in screen.").format(product=product_name()))
 
 
 def _confirmed(info: dict) -> bool:
@@ -179,13 +180,15 @@ def _check_person(row, info: dict) -> None:
 	if tenant is None:
 		if not _confirmed(info):
 			raise Refused(_("Your sign-in provider has not confirmed this email address, "
-			                "so Kamra cannot sign you in with it."))
+			                "so {product} cannot sign you in with it.").format(product=product_name()))
 	# Microsoft's userinfo address (the guide's setup) sends no `tid`: there the
 	# key's own tenant address is what keeps other tenants out; an ID token says it
 	elif GUID.fullmatch(tenant) and "tid" in info and str(info["tid"] or "").lower() != tenant:
-		raise Refused(_("This account does not belong to the organization this Kamra site is set up for."))
+		raise Refused(_("This account does not belong to the organization this {product} site is set up for.")
+		              .format(product=product_name()))
 	if not (email and frappe.db.exists("User", email)):
-		raise Refused(_("No Kamra account matches this email address. Ask your administrator to add you."))
+		raise Refused(_("No {product} account matches this email address. Ask your administrator to add you.")
+		              .format(product=product_name()))
 	# a Microsoft address is whatever the tenant's own admins typed in, so it
 	# can't be the only thing standing in front of an IT account
 	if tenant is not None and IT_ROLES & set(frappe.get_roles(email)):

@@ -164,7 +164,7 @@ function RequestSheet({
         </label>
         <p className="rounded-lg bg-zinc-50 p-3 text-xs text-zinc-500">
           {sending
-            ? t("Sending shares this request with the Kamra team at kamrapms.com, with your name and email, the property name and country, your plan and your Kamra version, so we can follow up. A copy stays in the Activity log.")
+            ? t("Sending shares this request with the Kamra team at kamrapms.com, with your name and email, the property name and country, your plan and your {product} version, so we can follow up. A copy stays in the Activity log.")
             : t("Sending to the Kamra team is off on this site. This opens a prefilled GitHub issue instead; nothing is sent until you submit it there. A copy stays in the Activity log.")}
         </p>
       </div>
@@ -252,7 +252,7 @@ export default function Marketplace() {
         <Store className="size-5 text-brand-600" aria-hidden />
         <h1 className="text-xl font-semibold tracking-tight">{t("Marketplace")}</h1>
         <p className="ml-2 text-sm text-zinc-500">
-          {t("Your Kamra apps, plus the AI, channels, payments, accounting and country packs you can plug in.")}
+          {t("Your {product} apps, plus the AI, channels, payments, accounting and country packs you can plug in.")}
         </p>
       </header>
 

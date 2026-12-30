@@ -28,6 +28,7 @@ from frappe.utils import cint
 from frappe.utils.password import delete_all_passwords_for, get_decrypted_password, get_encryption_key
 
 from kamra.authz import require_perm, restricted_properties
+from kamra.branding import product_name
 
 DOCTYPE = "Kamra Push Subscription"
 # a person's newest browsers; turning alerts on for one more turns off the one used longest ago
@@ -205,7 +206,7 @@ def _save(endpoint: str, p256dh: str, auth: str, kind: str | None = None):
 	someone else's replaces their row, so nothing they chose carries over;
 	`keep` (no kind) only moves it to whoever signed in, with its choices."""
 	if not allowed_endpoint(endpoint):
-		frappe.throw(_("Kamra does not know this phone's alert service."))
+		frappe.throw(_("{product} does not know this phone's alert service.").format(product=product_name()))
 	if not _readable(p256dh, auth):
 		frappe.throw(_("This phone's alert keys could not be read."))
 	name = _name(endpoint)

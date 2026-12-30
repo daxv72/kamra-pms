@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,ແຂກຄົນນີ້ບ�
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,ທ່ານຈະໄດ້ຮັບຂໍ້ສະເໜີຈາກ {0} ທາງ WhatsApp. ຕອບກັບ STOP ໄດ້ທຸກເວລາເພື່ອຍົກເລີກ.
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,ທ່ານຈະບໍ່ໄດ້ຮັບຂໍ້ສະເໜີຈາກ {0} ອີກ. ຂໍ້ຄວາມກ່ຽວກັບການຈອງ ແລະ ການເຂົ້າພັກຍັງສົ່ງຕໍ່ໄປ. ຕອບກັບ START ເພື່ອຮັບອີກຄັ້ງ.
 AI Provider,ຜູ້ໃຫ້ບໍລິການ AI
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.","ຜູ້ໃຫ້ບໍລິການ AI ຂອງທ່ານຈະເຮັດວຽກແທນ {0} ພາຍໃນບົດບາດຂອງທ່ານ. ລາຄາ, ພາສີ ແລະ ຫ້ອງວ່າງຍັງຢູ່ໃນ Kamra. ທຸກການກະທຳຈະຖືກບັນທຶກໃນຊື່ຂອງທ່ານໃນບັນທຶກກິດຈະກຳ."
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.","ຜູ້ໃຫ້ບໍລິການ AI ຂອງທ່ານຈະເຮັດວຽກແທນ {0} ພາຍໃນບົດບາດຂອງທ່ານ. ລາຄາ, ພາສີ ແລະ ຫ້ອງວ່າງຍັງຢູ່ໃນ {product}. ທຸກການກະທຳຈະຖືກບັນທຶກໃນຊື່ຂອງທ່ານໃນບັນທຶກກິດຈະກຳ."
 {0} bill from {1},ບິນ {0} ຈາກ {1}
 {0} to {1},{0} ເຖິງ {1}
 Billed this month,ເກັບເງິນເດືອນນີ້

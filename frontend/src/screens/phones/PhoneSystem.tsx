@@ -53,7 +53,7 @@ export default function PhoneSystem() {
     <div className="space-y-4">
       <PageHeader
         title={t("Phone system")}
-        description={t("How Kamra reaches the hotel's phone exchange. Kamra decides what each phone may do and the exchange follows.")}
+        description={t("How {product} reaches the hotel's phone exchange. {product} decides what each phone may do and the exchange follows.")}
       />
       <ErrorNote error={error} />
       {!data ? (
@@ -150,7 +150,7 @@ function SystemForm({ data, onChanged }: { data: Data; onChanged: () => void }) 
           </Field>
           {connects ? (
             <>
-              <SwitchRow label={t("Connected")} hint={t("When off, Kamra keeps the records and sends nothing to the phone system.")}>
+              <SwitchRow label={t("Connected")} hint={t("When off, {product} keeps the records and sends nothing to the phone system.")}>
                 <Switch on={enabled} label={t("Connected")} onToggle={() => setEnabled(!enabled)} />
               </SwitchRow>
               <Field
@@ -185,7 +185,7 @@ function SystemForm({ data, onChanged }: { data: Data; onChanged: () => void }) 
                 hint={
                   itOnly
                     ? t("Only IT (System Manager) can change the phone options.")
-                    : t("One option per line, for example allow=opus,ulaw. Kamra sets the context itself. Empty uses the connector's own defaults.")
+                    : t("One option per line, for example allow=opus,ulaw. {product} sets the context itself. Empty uses the connector's own defaults.")
                 }
               >
                 <textarea
@@ -199,7 +199,7 @@ function SystemForm({ data, onChanged }: { data: Data; onChanged: () => void }) 
             </>
           ) : (
             <p className="text-sm text-zinc-500">
-              {t("No phone system is connected. Kamra keeps the room records and wake-up calls but sends nothing to a phone.")}
+              {t("No phone system is connected. {product} keeps the room records and wake-up calls but sends nothing to a phone.")}
             </p>
           )}
           <ErrorNote error={error} />
@@ -241,7 +241,7 @@ function SystemForm({ data, onChanged }: { data: Data; onChanged: () => void }) 
             <p className="text-zinc-500">{t("Not resynced yet.")}</p>
           )}
           <p className="text-xs text-zinc-500">
-            {t("A resync gives the phone system every room, staff and department number again. Kamra is the master copy.")}
+            {t("A resync gives the phone system every room, staff and department number again. {product} is the master copy.")}
           </p>
           <Button
             variant="outline"

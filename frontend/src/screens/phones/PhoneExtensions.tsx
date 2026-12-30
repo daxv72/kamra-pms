@@ -264,7 +264,7 @@ function ExtensionSheet(props: { ext: Ext | null; known: Ext[]; onClose: () => v
     setError(null)
     try {
       const out = await phones<{ ok: boolean; message: string }>("delete_extension", { phone_extension: ext.name })
-      props.onDone(out.ok ? null : t("Deleted in Kamra, but the phone system did not remove it: {message}", { message: out.message || t("no reason given") }))
+      props.onDone(out.ok ? null : t("Deleted in {product}, but the phone system did not remove it: {message}", { message: out.message || t("no reason given") }))
     } catch (e) {
       setError(serverError(e))
       setBusy(false)

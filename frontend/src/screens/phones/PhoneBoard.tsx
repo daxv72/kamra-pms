@@ -214,7 +214,7 @@ export default function PhoneBoard() {
           )}
           {!live && (
             <span>
-              {t("Kamra keeps the room records but sends nothing to a phone.")}{" "}
+              {t("{product} keeps the room records but sends nothing to a phone.")}{" "}
               {perms.manage && (
                 <Link to="/phones/system" className="font-medium text-brand-700 underline underline-offset-2">
                   {t("Phone system")}

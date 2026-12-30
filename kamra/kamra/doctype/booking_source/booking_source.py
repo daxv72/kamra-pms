@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from kamra.booking_sources import RESERVED, booked, native_source, site_key
+from kamra.branding import product_name
 from kamra.channel_manager import OTA_CHANNELS
 
 
@@ -23,7 +24,8 @@ class BookingSource(Document):
 		if not self.source_name:
 			frappe.throw(_("Give the booking source a name."))
 		if key in RESERVED:
-			frappe.throw(_("{0} is a name Kamra already uses. Pick another one.").format(self.source_name))
+			frappe.throw(_("{0} is a name {product} already uses. Pick another one.").format(
+				self.source_name, product=product_name()))
 		for other in frappe.get_all("Booking Source", filters={"name": ("!=", self.name or "")},
 		                            pluck="source_name"):
 			if site_key(other) == key:

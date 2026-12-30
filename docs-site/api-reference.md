@@ -5,7 +5,7 @@ outline: 2
 # REST API reference
 
 Every endpoint below is a whitelisted function - the same governed layer
-the UI and the AI use. **754 endpoints**, generated from the source
+the UI and the AI use. **758 endpoints**, generated from the source
 (`docs-site/gen_api.py`), so this page always matches the code.
 
 ## Calling convention
@@ -911,6 +911,23 @@ are left as they are; age and ID are filled at check-in.
 | --- | --- | --- |
 | `reservation` | yes |  |
 | `names` | yes |  |
+
+### `kamra.api.search_occupant_field`
+
+**GET/POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
+
+Suggestions for a pack occupant field that names a search function,
+whether it is a Link or a Data code: [{value, label}]. context: the current
+values of the fields the pack asked to see (a dict or JSON). The property
+is added so a search that depends on the hotel (a local regulation) can
+read it.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+| `fieldname` | yes |  |
+| `txt` | no | `''` |
+| `context` | no | `None` |
 
 ### `kamra.api.update_occupants`
 
@@ -2107,15 +2124,16 @@ Rooms × dates grid with reservation bars - the front desk's home.
 
 **POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
 
-Send the guest their self check-in link (mints a token if needed). Sends
-over a connected channel when there is one; otherwise returns the link for
-the desk to share. Marks when it went out so the arrivals board can show it;
-a link nobody was sent is not marked.
+Send the guest their self check-in link (mints a token if needed).
+channel=None tries Email, then WhatsApp; an explicit "Email" or "WhatsApp"
+tries only that one. With no working channel the link is returned for the
+desk to share. Marks when (and how) it went out so the arrivals board can
+show it; a link nobody was sent is not marked.
 
 | Param | Required | Default |
 | --- | --- | --- |
 | `reservation` | yes |  |
-| `channel` | no | `'WhatsApp'` |
+| `channel` | no | `None` |
 
 ### `kamra.api.set_stay_times`
 
@@ -10109,7 +10127,8 @@ not true yet - an ID still missing, a deposit not taken.
 
 **POST** · permission: `Reservation: guided_check_in` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Night Auditor`
 
-Skip a step to finish later. Only the room cannot be skipped.
+Skip a step to finish later. Only the room, and any step the country
+pack makes hard, cannot be skipped.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -10125,6 +10144,8 @@ Correct the primary guest's contact and ID details at the desk, or
 keep what an ID scan read. Only what is passed changes; an ID type must
 be one the country recognises. A foreign guest's visa (or India OCI
 card) is kept beside the ID  -  types come from the country pack.
+extra: {fieldname: value} for the pack's occupant fields that also apply
+to the primary guest; unknown keys are ignored.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -10142,6 +10163,7 @@ card) is kept beside the ID  -  types come from the country pack.
 | `visa_type` | no | `None` |
 | `visa_number` | no | `None` |
 | `visa_expiry_date` | no | `None` |
+| `extra` | no | `None` |
 
 ### `kamra.checkin.confirm_billing`
 
@@ -10978,6 +11000,24 @@ tax ID, currency, language, time zone, check-in and check-out times.
 | `property` | yes |  |
 
 
+## UI extensions (panels and record sections other apps add)
+
+> Declared with the kamra_ui_extensions hook; only the ones whose module is on and whose permission the user holds are returned.
+
+### `kamra.ui_extensions.get_ui_extensions`
+
+**GET/POST** · permission: `Property: view_locale` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Finance`, `Revenue Manager`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`, `Night Auditor`, `F&B Manager`, `Kamra Service Account`
+
+The panels and record sections installed apps declared
+(`kamra_ui_extensions` hook) that this user may see on this property:
+their app is enabled on the property and they hold the declared
+permission. Malformed declarations are logged and left out.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
+
+
 ## Public (no auth - booking page, check-in)
 
 > These are allow_guest endpoints: no token needed, rate-limited.
@@ -11107,9 +11147,57 @@ type, else its property. Properties with the booking page off never show.
 
 Stay summary for the pre-arrival check-in page.
 
+`lang` is the guest's UI language (Frappe code): field labels, Select
+option labels and the pack notice are translated in that language. The
+page sends it and refetches when the guest switches.
+
 | Param | Required | Default |
 | --- | --- | --- |
 | `token` | yes |  |
+| `lang` | no | `None` |
+
+### `kamra.public_api.precheckin_search_field` <Badge type='tip' text='public' />
+
+**GET/POST**
+
+Suggestions for a pack field with a search on the pre-check-in page: the same
+search the desk uses (kamra.api.search_occupant_field), but behind the
+stay's link, only for a field the page shows, with a short query and only
+the context values the pack asked for. [{value, label}], at most 20.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `token` | yes |  |
+| `fieldname` | yes |  |
+| `txt` | no | `''` |
+| `context` | no | `''` |
+| `lang` | no | `''` |
+
+### `kamra.public_api.precheckin_mrz_fields` <Badge type='tip' text='public' />
+
+**POST**
+
+The guest's phone read a document's MRZ and sends only its text lines.
+The server parses them again, checks every check digit and returns the
+values to prefill: {core, document, pack}. The guest reviews and edits
+them on the page. A pure function of the text (and the pack's mapping):
+nothing stored about the stay comes back and nothing is written: a pack
+hook must map ONLY from the parsed document (it also gets the stay for
+context such as the property, never to copy stored values). A birth or
+expiry date the document does not give comes back as "" (not None, unlike
+id_scan.parse_mrz_parts); the page fills a field only when it is non-empty.
+cf and front_text are optional text the phone read beside the MRZ (a fiscal
+code, the front's lines). They are re-checked by the pack. warnings lists
+why a place was refused, e.g. birth_mismatch. Nothing is written.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `token` | yes |  |
+| `mrz_text` | no | `''` |
+| `cf` | no | `''` |
+| `front_text` | no | `''` |
+| `address_text` | no | `''` |
+| `lang` | no | `''` |
 
 ### `kamra.public_api.precheckin_submit` <Badge type='tip' text='public' />
 
@@ -11120,8 +11208,8 @@ Retry a MariaDB snapshot conflict (1020), as create_booking does.
 | Param | Required | Default |
 | --- | --- | --- |
 | `token` | yes |  |
-| `id_type` | yes |  |
-| `id_number` | yes |  |
+| `id_type` | no | `''` |
+| `id_number` | no | `''` |
 | `email` | no | `''` |
 | `nationality` | no | `''` |
 | `address_line` | no | `''` |
@@ -11133,6 +11221,8 @@ Retry a MariaDB snapshot conflict (1020), as create_booking does.
 | `id_image` | no | `''` |
 | `address_image` | no | `''` |
 | `occupants` | no | `''` |
+| `holder_extra` | no | `''` |
+| `draft` | no | `0` |
 | `gender` | no | `''` |
 | `date_of_birth` | no | `''` |
 | `postcode` | no | `''` |
@@ -11309,8 +11399,9 @@ Guest access instructions when gates pass (precheckin token).
 
 **GET/POST**
 
-Live promo-code feedback on the booking page. Never throws - returns
-{ok, message, discount_type, value} so the guest sees a friendly note.
+Live promo-code feedback on the booking page. Never throws on a bad code -
+returns {ok, message, discount_type, value}. A code that cannot be used always
+gets the same message, whatever the reason.
 
 | Param | Required | Default |
 | --- | --- | --- |

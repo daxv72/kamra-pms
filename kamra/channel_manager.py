@@ -1208,7 +1208,8 @@ def rate_parity(connection: str, date_from: str | None = None, days: int | None 
 	out = {"connection": conn.name, "provider": conn.provider, "breaks": [], "checked": 0}
 	if not hasattr(provider, "fetch_rates"):
 		return dict(out, supported=False, detail=_(
-			"{0} does not let Kamra read back the rates it holds, so parity cannot be checked.").format(conn.provider))
+			"{0} does not let {product} read back the rates it holds, so parity cannot be checked.").format(
+			conn.provider, product=product_name()))
 	days = min(max(int(days or 30), 1), PARITY_MAX_DAYS)
 	start = getdate(date_from or nowdate())
 	end = add_days(start, days - 1)
@@ -1295,8 +1296,8 @@ def push_content(connection: str) -> dict:
 	out = {"connection": conn.name, "provider": conn.provider, "report": [], "accepted": 0, "rejected": 0}
 	if not hasattr(provider, "push_content"):
 		return dict(out, supported=False, detail=_(
-			"{0} does not take property content from Kamra. Update photos and descriptions in {0} itself.").format(
-			conn.provider))
+			"{0} does not take property content from {product}. Update photos and descriptions in {0} itself.").format(
+			conn.provider, product=product_name()))
 	content = channel_content(conn)
 	report = []
 	for target, block in [("property", content["property"])] + [

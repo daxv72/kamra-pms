@@ -5,7 +5,7 @@ This guest has not agreed to marketing messages.,แขกรายนี้ไ�
 You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.,คุณจะได้รับข้อเสนอจาก {0} ทาง WhatsApp ตอบกลับ STOP ได้ทุกเมื่อเพื่อยกเลิกการรับ
 You will no longer get offers from {0}. Booking and stay messages continue. Reply START to opt in again.,คุณจะไม่ได้รับข้อเสนอจาก {0} อีก ข้อความเกี่ยวกับการจองและการเข้าพักยังส่งตามปกติ ตอบกลับ START เพื่อรับอีกครั้ง
 AI Provider,ผู้ให้บริการ AI
-"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in Kamra. Every action is recorded under your name in the Activity log.",ผู้ให้บริการ AI ของคุณจะทำงานในนาม {0} ภายในขอบเขตบทบาทของคุณ ราคา ภาษี และห้องว่างยังอยู่ใน Kamra ทุกการกระทำจะถูกบันทึกภายใต้ชื่อของคุณในบันทึกกิจกรรม
+"Your AI provider will act as {0}, within your role. Prices, taxes and availability stay in {product}. Every action is recorded under your name in the Activity log.",ผู้ให้บริการ AI ของคุณจะทำงานในนาม {0} ภายในขอบเขตบทบาทของคุณ ราคา ภาษี และห้องว่างยังอยู่ใน {product} ทุกการกระทำจะถูกบันทึกภายใต้ชื่อของคุณในบันทึกกิจกรรม
 {0} bill from {1},บิล {0} จาก {1}
 {0} to {1},{0} ถึง {1}
 Billed this month,ยอดเรียกเก็บเดือนนี้

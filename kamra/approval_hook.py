@@ -33,6 +33,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from kamra.branding import product_name
+
 SCOPE = "approvals.write"
 # kind -> the record a decision is about
 KINDS = {"allowance": "Allowance Request", "pos_void": "POS Order",
@@ -100,7 +102,8 @@ def decide(kind: str, name: str, approve: int = 1, note: str = "") -> dict:
 		             frappe.PermissionError)
 	approve = cint(approve)
 	if not approve and kind in ("cash_variance", "vendor_bill"):
-		frappe.throw(_("This approval can only be approved. A manager cancels it in Kamra."))
+		frappe.throw(_("This approval can only be approved. A manager cancels it in {product}.")
+		             .format(product=product_name()))
 	# the same functions a manager's decision goes through, unwrapped: the
 	# app's own right to decide was checked above, in place of the staff
 	# permission

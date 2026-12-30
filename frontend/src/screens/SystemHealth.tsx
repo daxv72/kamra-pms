@@ -245,7 +245,7 @@ export default function SystemHealth() {
                 <CardTitle>{t("Version")}</CardTitle>
               </CardHeader>
               <CardContent className="text-sm text-zinc-600">
-                {t("Your host installs Kamra updates for you. There is nothing to do here.")}
+                {t("Your host installs {product} updates for you. There is nothing to do here.")}
               </CardContent>
             </Card>
           ) : (

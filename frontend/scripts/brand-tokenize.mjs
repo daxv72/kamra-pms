@@ -80,7 +80,7 @@ const langCols = { arabic: "ar", spanish: "es", portuguese: "pt", chinese: "zh-C
 let catalogEdits = 0
 const params = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((x) => x[1]))].join(" ")
 const body = rows.slice(1).filter((r) => r.length > 1).map((r) => {
-  if (r[0] === ATTRIBUTION) return r
+  if (r[0] === ATTRIBUTION || (r[0].includes("Kamra") && !hasBrand(r[0]))) return r // values follow their key
   if (!hasBrand(r[0]) && !hasBrand(r[idx("english")]) && !Object.keys(langCols).some((c) => hasBrand(r[idx(c)]) || (r[idx(c)] ?? "").includes("كامرا"))) return r
   const next = r.slice()
   next[0] = tokenize(r[0])

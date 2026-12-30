@@ -101,7 +101,7 @@ export default function RoomPhonePanel(props: { room: string; onClose: () => voi
     try {
       const out = await work()
       if (out.ok) setNotice(done ?? null)
-      else setWarning(t("Saved in Kamra, but the phone system did not take it: {message}", { message: out.message || t("no reason given") }))
+      else setWarning(t("Saved in {product}, but the phone system did not take it: {message}", { message: out.message || t("no reason given") }))
       changed()
     } catch (e) {
       setError(serverError(e))

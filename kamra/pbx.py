@@ -43,6 +43,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, cint, get_datetime, getdate
 
+from kamra.branding import product_name
+
 DEFAULT_ADAPTER = "none"
 SYSTEM = "Phone System"
 EXTENSION = "Phone Extension"
@@ -239,8 +241,8 @@ def url_problem(url: str, resolve: bool = True) -> str | None:
 	if not addrs:
 		return _("The phone system's host {0} can't be found.").format(parts.hostname)
 	if any(_ip_blocked(a, private_ok=True) for a in addrs):
-		return _("Kamra doesn't call that address: it is this server, link-local, a cloud metadata service or "
-		         "reserved.")
+		return _("{product} doesn't call that address: it is this server, link-local, a cloud metadata service or "
+		         "reserved.").format(product=product_name())
 	if any(_ip_blocked(a, private_allowed()) for a in addrs):
 		return _("The phone system's address is on a private network. On a server at the hotel, site config "
 		         "kamra_pbx_allow_private set to 1 allows it.")

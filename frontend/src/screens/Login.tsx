@@ -199,7 +199,7 @@ export default function Login(props: {
               ? t("We could not email your set-up link. Ask your hotel admin to check the site's email settings.")
               : step?.firstTime
               ? t("First time here: we emailed you a link to set up your authenticator app. Open it, scan the QR code, then enter the code the app shows. Keep this page open.")
-              : t("Open your authenticator app and enter the code it shows for Kamra.")}
+              : t("Open your authenticator app and enter the code it shows for {product}.")}
           </p>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-[#3f4941]">{t("Code")}</span>
@@ -265,7 +265,7 @@ export default function Login(props: {
           ))}
           {signIn.providers.length > 0 && (
             <p className="text-center text-xs text-[#6f7a71]">
-              {t("Two-step verification is done by your provider, not by Kamra.")}
+              {t("Two-step verification is done by your provider, not by {product}.")}
             </p>
           )}
           {signIn.providers.length > 0 && signIn.password_login && (
