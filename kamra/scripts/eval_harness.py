@@ -4623,26 +4623,11 @@ def t81():
 
 @check("privacy: erasure clears installed pack occupant fields; a later save does not restore the birth date")
 def t_erase_pack_fields():
+	from types import SimpleNamespace
+	from unittest import mock
+
 	from kamra import localization, privacy
 	from kamra.version_privacy import _redacted_fields
-
-	# same list version history already redacts: REDACT plus every pack's OCCUPANT_FIELDS
-	pack_names = set()
-	for country in frappe.get_hooks("kamra_localization") or {}:
-		pack = localization.pack_for_country(country)
-		pack_names.update(f["fieldname"] for f in getattr(pack, "OCCUPANT_FIELDS", None) or [])
-	assert pack_names, "no country pack declares OCCUPANT_FIELDS"
-	redact = _redacted_fields()
-	assert pack_names <= redact, pack_names - redact
-
-	def installed(doctype):
-		meta = frappe.get_meta(doctype)
-		return [n for n in sorted(pack_names) if meta.has_field(n)]
-
-	guest_fields = installed("Guest")
-	occ_fields = installed("Stay Occupant")
-	res_fields = installed("Reservation")
-	assert guest_fields or occ_fields or res_fields, "pack occupant columns not installed"
 
 	def fill(doctype, name, fields):
 		meta = frappe.get_meta(doctype)
@@ -4665,19 +4650,73 @@ def t_erase_pack_fields():
 		row = frappe.db.get_value(doctype, name, fields, as_dict=True) or {}
 		return {k: v for k, v in row.items() if v not in (None, "", 0)}
 
-	# birth_date_field is per property pack: pick a country whose pack keeps its own occupant date
-	born = country = None
-	for c in frappe.get_hooks("kamra_localization") or {}:
-		b = localization.birth_date_field(localization.pack_for_country(c))
-		if b:
-			born, country = b, c
-			break
-	assert born, "no pack occupant birth-date column installed"
-	# passing checks keep their writes: restore country so later checks stay on the eval pack
 	old_country = frappe.db.get_value("Property", P, "country")
-	frappe.db.set_value("Property", P, "country", country)
-	frappe.clear_cache(doctype="Property")
 	try:
+		# Part 1 always runs, including CI with only kamra: a stand-in pack names
+		# core columns that erase_guest does not clear on its own. No Custom Field.
+		fake = SimpleNamespace(OCCUPANT_FIELDS=[
+			{"fieldname": "nationality", "fieldtype": "Data"},
+			{"fieldname": "pickup_note", "fieldtype": "Data"},
+			{"fieldname": "tax_exempt_reason", "fieldtype": "Data"},
+		])
+		real_hooks = frappe.get_hooks
+		real_pack = localization.pack_for_country
+
+		def hooks(hook=None, *args, **kwargs):
+			out = real_hooks(hook, *args, **kwargs)
+			return {**out, "Xland": ["xland.pack"]} if hook == "kamra_localization" else out
+
+		with mock.patch.object(frappe, "get_hooks", side_effect=hooks), \
+				mock.patch.object(localization, "pack_for_country",
+				                  side_effect=lambda c: fake if c == "Xland" else real_pack(c)):
+			assert {"nationality", "pickup_note", "tax_exempt_reason"} <= _redacted_fields()
+			g = _guest("Evalerase Fake", "+91 70000 08110")
+			frappe.db.set_value("Guest", g, "tax_exempt_reason", "PackSecretEval")
+			res = _res(g, "2039-06-08", "2039-06-09", _ledger_room("E8110"))
+			res.append("occupants", {"full_name": "Evalerase Fake Mate", "phone": "+91 70000 08113",
+			                         "id_number": "Z1111111"})
+			res.save(ignore_permissions=True)
+			occ = res.occupants[0].name
+			frappe.db.set_value("Stay Occupant", occ, "nationality", "PackSecretEval")
+			frappe.db.set_value("Reservation", res.name, "pickup_note", "PackSecretEval")
+			privacy.erase_guest(g)
+			left = {
+				"Guest": leftover("Guest", g, ["tax_exempt_reason"]),
+				"Stay Occupant": leftover("Stay Occupant", occ, ["nationality"]),
+				"Reservation": leftover("Reservation", res.name, ["pickup_note"]),
+			}
+			assert not any(left.values()), left
+
+		# Part 2: real installed packs, including the birth-date save. Skip only this.
+		pack_names = set()
+		for country in frappe.get_hooks("kamra_localization") or {}:
+			pack = localization.pack_for_country(country)
+			pack_names.update(f["fieldname"] for f in getattr(pack, "OCCUPANT_FIELDS", None) or [])
+		if not pack_names:
+			return
+
+		def installed(doctype):
+			meta = frappe.get_meta(doctype)
+			return [n for n in sorted(pack_names) if meta.has_field(n)]
+
+		guest_fields = installed("Guest")
+		occ_fields = installed("Stay Occupant")
+		res_fields = installed("Reservation")
+		if not (guest_fields or occ_fields or res_fields):
+			return
+		assert pack_names <= _redacted_fields(), pack_names - _redacted_fields()
+
+		born = country = None
+		for c in frappe.get_hooks("kamra_localization") or {}:
+			b = localization.birth_date_field(localization.pack_for_country(c))
+			if b:
+				born, country = b, c
+				break
+		if not born:
+			return
+
+		frappe.db.set_value("Property", P, "country", country)
+		frappe.clear_cache(doctype="Property")
 		g = _guest("Evalerase Pack", "+91 70000 08111")
 		fill("Guest", g, guest_fields)
 		res = _res(g, "2039-06-10", "2039-06-12", _ledger_room("E8111"))
@@ -4687,7 +4726,6 @@ def t_erase_pack_fields():
 		occ = res.occupants[0].name
 		fill("Stay Occupant", occ, occ_fields)
 		fill("Reservation", res.name, res_fields)
-		# the pack date is what a later save copies onto the core column
 		frappe.db.set_value("Stay Occupant", occ, {born: "1991-02-03", "date_of_birth": "1991-02-03"},
 		                    update_modified=False)
 
