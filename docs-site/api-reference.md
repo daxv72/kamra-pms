@@ -5,7 +5,7 @@ outline: 2
 # REST API reference
 
 Every endpoint below is a whitelisted function - the same governed layer
-the UI and the AI use. **746 endpoints**, generated from the source
+the UI and the AI use. **754 endpoints**, generated from the source
 (`docs-site/gen_api.py`), so this page always matches the code.
 
 ## Calling convention
@@ -30,12 +30,20 @@ Content-Type: application/json
 
 ## Core (front desk, folios, guests, rooms)
 
+### `kamra.api.plan_lock`
+
+**GET/POST**
+
+For the launcher and Settings: the plan's modules (None = no cap), the
+modules it leaves locked, and where the owner unlocks them.
+
 ### `kamra.api.enabled_modules`
 
 **GET/POST** · permission: `Property: view_modules` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Finance`, `Revenue Manager`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`, `Night Auditor`, `F&B Manager`
 
 Which parts of Kamra this property runs. Empty setting = all of
-them, so an existing property keeps working untouched.
+them, so an existing property keeps working untouched. Capped at the
+Kamra Cloud plan (plan_modules).
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -904,21 +912,6 @@ are left as they are; age and ID are filled at check-in.
 | `reservation` | yes |  |
 | `names` | yes |  |
 
-### `kamra.api.search_occupant_field`
-
-**GET/POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
-
-Suggestions for a pack occupant field of type Link, from the search
-function its country pack names: [{value, label}]. context: the current
-values of the fields the pack asked to see (a dict or JSON).
-
-| Param | Required | Default |
-| --- | --- | --- |
-| `property` | yes |  |
-| `fieldname` | yes |  |
-| `txt` | no | `''` |
-| `context` | no | `None` |
-
 ### `kamra.api.update_occupants`
 
 **GET/POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
@@ -1333,7 +1326,8 @@ Statement fields (stable for integrations):
   charge_type, description, qty, rate, amount (pre-tax), gst_rate,
   gst_amount, total, service_code, transaction_code, gl_code (as
   posted), corrects_row (a correction's original line), reservation,
-  is_alcohol, auto_posted
+  is_alcohol, auto_posted, extra_bed (1 on the extra bed's part of a
+  room night and on the levy on it)
 - `payments`: row, posting_date, payment_kind, mode, amount (refunds
   negative), reference, currency, fx_amount, exchange_rate,
   transaction_code, gl_code, refund_of (the payment a refund is against),
@@ -1512,10 +1506,11 @@ stays are left untouched.
 The booking was keyed in under the wrong site, or as direct when it came
 through one: correct where it came from, before check-in.
 
-Pass `booked_via` (the booking site) and its `ota_ref`, or neither for a
-direct booking. Only the source, the site, its reference and the site's
-commission change. The price, the bill and who pays stay as they were
-(`company` in the answer lets the desk check who pays).
+Pass `booked_via` (a name from Settings > Booking sources) and, for a
+booking site, its `ota_ref`; or neither for a plain direct booking. Only
+the source, the site, its reference and the site's commission change. The
+price, the bill and who pays stay as they were (`company` in the answer
+lets the desk check who pays).
 
 Refused from check-in on, for a booking the channel manager brought in (its
 changes and cancellations are matched on what it sent), and for a reference
@@ -1682,6 +1677,18 @@ every role the app actually grants.
 | --- | --- | --- |
 | `reservation` | yes |  |
 
+### `kamra.api.remove_id_document`
+
+**POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
+
+Delete the booking's ID scan for good: the wrong card, or a picture
+that should not be kept. The booking then has no ID picture, as if none
+had been taken. Also needs Guest: delete_id_picture.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+
 ### `kamra.api.verify_precheckin`
 
 **POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
@@ -1773,6 +1780,7 @@ work as in create_booking (the stay's source is then OTA). night_prices
 books nights at the desk's own prices, as in create_booking, and so do
 the extra guests by arrangement (over_capacity_*), pets and an exempt
 stay (levy_exempt): the stay saved is the one the desk was quoted.
+extra_beds asks housekeeping for that many beds (kamra.extra_bed).
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -1814,6 +1822,7 @@ stay (levy_exempt): the stay saved is the one the desk was quoted.
 | `over_capacity_charge` | no | `0` |
 | `pets` | no | `0` |
 | `levy_exempt` | no | `0` |
+| `extra_beds` | no | `0` |
 
 ### `kamra.api.upload_occupant_id`
 
@@ -1830,6 +1839,32 @@ rules find it. Checkout discards the ID, never the photo.
 | `reservation` | yes |  |
 | `row` | yes |  |
 | `image` | yes |  |
+| `kind` | no | `'id'` |
+
+### `kamra.api.occupant_picture`
+
+**GET/POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
+
+One occupant's ID picture or photo as a data URL, for the desk to
+check. Served here for the same reason as id_document_image.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+| `row` | yes |  |
+| `kind` | no | `'id'` |
+
+### `kamra.api.remove_occupant_picture`
+
+**POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
+
+Delete one occupant's ID picture or photo for good. What was typed
+about them stays. An ID picture also needs Guest: delete_id_picture.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+| `row` | yes |  |
 | `kind` | no | `'id'` |
 
 ### `kamra.api.upload_guest_document`
@@ -2072,16 +2107,15 @@ Rooms × dates grid with reservation bars - the front desk's home.
 
 **POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
 
-Send the guest their self check-in link (mints a token if needed).
-channel=None tries Email, then WhatsApp; an explicit "Email" or "WhatsApp"
-tries only that one. With no working channel the link is returned for the
-desk to share. Marks when (and how) it went out so the arrivals board can
-show it; a link nobody was sent is not marked.
+Send the guest their self check-in link (mints a token if needed). Sends
+over a connected channel when there is one; otherwise returns the link for
+the desk to share. Marks when it went out so the arrivals board can show it;
+a link nobody was sent is not marked.
 
 | Param | Required | Default |
 | --- | --- | --- |
 | `reservation` | yes |  |
-| `channel` | no | `None` |
+| `channel` | no | `'WhatsApp'` |
 
 ### `kamra.api.set_stay_times`
 
@@ -2247,6 +2281,8 @@ page: what the guest pays for each night now (`price`, tax and the levy
 inside when the property's rates include them), the rate card's price for
 that date today (`rate`), whether the night is already on the bill
 (`posted`: its price is closed) and whether the desk typed it (`hand_set`).
+Guests above the room's base occupancy pay on top of `price` and `rate`:
+`extra` now, `extra_typed` once a price is typed for the night.
 `editable` is false, with `why_not`, when something else sets the
 booking's price; `can_set` says whether the caller may change it (a
 Revenue Manager or Hotel Admin, as on a new booking). Not an agent tool.
@@ -2694,8 +2730,8 @@ Create a Group Booking plus one reservation per requested room.
 `stay_details` (as in create_booking, e.g. needs_connecting) goes on
 every room.
 `rooms` = [{"room_type": &lt;name>, "count": 2, "room": &lt;optional>,
-"guest_name": &lt;optional>, "night_prices": &lt;optional>}, ...] (JSON string
-ok). A row's `night_prices` ([{date, price}], as in create_booking) price
+"guest_name": &lt;optional>, "night_prices": &lt;optional>, "extra_beds":
+&lt;optional, beds each room needs>}, ...] (JSON string ok). A row's `night_prices` ([{date, price}], as in create_booking) price
 that row's rooms night by night; every row keeps its own.
 
 `master_index` picks the main room (the index of the room as expanded
@@ -4519,6 +4555,9 @@ One of the profile's images as a data URL.
 
 **POST** · permission: `Guest: handle_guests` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
 
+Delete one of the profile's images for good. The ID also needs Guest:
+delete_id_picture.
+
 | Param | Required | Default |
 | --- | --- | --- |
 | `guest` | yes |  |
@@ -4868,6 +4907,44 @@ Tick (or untick) one checklist step on an open clean.
 | `task` | yes |  |
 | `step` | yes |  |
 | `done` | no | `1` |
+
+
+## Guest count and extra beds of a booking
+
+> Preview the new total first, then save with it. An extra bed asks housekeeping; the guest pays the room type's extra adult or child price.
+
+### `kamra.extra_bed.guests_preview`
+
+**GET/POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
+
+What another number of guests would do to the booking's total, before
+anything is saved. Extra adults and children pay the room type's own extra
+adult / child price. Nights already on the bill stay as they are
+(`kept_nights`).
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+| `adults` | yes |  |
+| `children` | no | `0` |
+
+### `kamra.extra_bed.set_guests`
+
+**POST** · permission: `Reservation: handle_stays` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Kamra Agent`
+
+Change how many adults and children stay on a confirmed or in-house
+booking, and whether they need extra beds (`beds`): housekeeping is asked on
+the arrival day, or at once for a guest in house. The bed itself costs
+nothing; the extra guest does. Call guests_preview first, show the new
+total, and send it as expected_total.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `reservation` | yes |  |
+| `adults` | yes |  |
+| `children` | no | `0` |
+| `beds` | no | `0` |
+| `expected_total` | no | `None` |
 
 
 ## Room assets (rooms x items sheet, housekeeping counts, missing items at checkout)
@@ -9311,7 +9388,11 @@ pending, open cashiers and POS bills, and the number of blockers.
 **GET/POST** · permission: `Agent Action Log: view_activity` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Finance`, `Kamra Agent`, `Revenue Manager`
 
 The one ledger: every action anyone took - human or AI - newest first.
-actor_kind filters to "human" or "agent".
+actor_kind filters to "human" or "agent"; actor (a user) or agent_name to
+one of them. q searches every column, and the booking, guest and room a row
+belongs to. from_date and to_date are both included. A row of the whole
+chain (a guest profile, say) has no property: who may see every property
+sees it under each of them.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -9320,6 +9401,22 @@ actor_kind filters to "human" or "agent".
 | `action_type` | no | `None` |
 | `limit` | no | `50` |
 | `start` | no | `0` |
+| `q` | no | `None` |
+| `from_date` | no | `None` |
+| `to_date` | no | `None` |
+| `actor` | no | `None` |
+| `agent_name` | no | `None` |
+
+### `kamra.agents_api.activity_people`
+
+**GET/POST** · permission: `Agent Action Log: view_activity` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Finance`, `Kamra Agent`, `Revenue Manager`
+
+Everyone in this property's ledger, for the activity log's person
+filter: a user as actor, or an AI or Kamra routine as agent_name.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
 
 ### `kamra.agents_api.activity_detail`
 
@@ -9339,7 +9436,8 @@ snapshots that are too heavy for the feed.
 Who signed in to and out of Kamra, newest first: Frappe's own Login /
 Logout records (Activity Log), limited to this property's staff. Only
 what Frappe already stores is shown - who, when, in or out, and whether
-the attempt worked. IP addresses are left out.
+the attempt worked. IP addresses are left out. q searches the person and
+what happened; from_date and to_date are both included.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -9347,6 +9445,19 @@ the attempt worked. IP addresses are left out.
 | `limit` | no | `50` |
 | `start` | no | `0` |
 | `user` | no | `None` |
+| `q` | no | `None` |
+| `from_date` | no | `None` |
+| `to_date` | no | `None` |
+
+### `kamra.agents_api.sign_in_people`
+
+**GET/POST** · permission: `Agent Action Log: view_sign_ins` · default roles: `System Manager`, `Hotel Admin`, `Finance`
+
+This property's staff, for the sign-ins person filter.
+
+| Param | Required | Default |
+| --- | --- | --- |
+| `property` | yes |  |
 
 ### `kamra.agents_api.engine_settings`
 
@@ -9725,7 +9836,8 @@ early, or anything else stops a check-out: use the full Check out then.
 
 **GET/POST**
 
-Language codes sign-in, the staff app and guest pages may offer.
+Language codes sign-in, the staff app and guest pages may offer, and
+the one the staff app starts in.
 
 English is always included. With nothing saved, every shipped language
 is included.
@@ -9997,8 +10109,7 @@ not true yet - an ID still missing, a deposit not taken.
 
 **POST** · permission: `Reservation: guided_check_in` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Night Auditor`
 
-Skip a step to finish later. Only the room, and any step the country
-pack makes hard, cannot be skipped.
+Skip a step to finish later. Only the room cannot be skipped.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -10014,8 +10125,6 @@ Correct the primary guest's contact and ID details at the desk, or
 keep what an ID scan read. Only what is passed changes; an ID type must
 be one the country recognises. A foreign guest's visa (or India OCI
 card) is kept beside the ID  -  types come from the country pack.
-extra: {fieldname: value} for the pack's occupant fields that also apply
-to the primary guest; unknown keys are ignored.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -10033,7 +10142,6 @@ to the primary guest; unknown keys are ignored.
 | `visa_type` | no | `None` |
 | `visa_number` | no | `None` |
 | `visa_expiry_date` | no | `None` |
-| `extra` | no | `None` |
 
 ### `kamra.checkin.confirm_billing`
 
@@ -10870,24 +10978,6 @@ tax ID, currency, language, time zone, check-in and check-out times.
 | `property` | yes |  |
 
 
-## UI extensions (panels and record sections other apps add)
-
-> Declared with the kamra_ui_extensions hook; only the ones whose module is on and whose permission the user holds are returned.
-
-### `kamra.ui_extensions.get_ui_extensions`
-
-**GET/POST** · permission: `Property: view_locale` · default roles: `System Manager`, `Hotel Admin`, `Front Desk`, `Finance`, `Revenue Manager`, `Housekeeping`, `Kamra Agent`, `Housekeeping Supervisor`, `Night Auditor`, `F&B Manager`, `Kamra Service Account`
-
-The panels and record sections installed apps declared
-(`kamra_ui_extensions` hook) that this user may see on this property:
-their app is enabled on the property and they hold the declared
-permission. Malformed declarations are logged and left out.
-
-| Param | Required | Default |
-| --- | --- | --- |
-| `property` | yes |  |
-
-
 ## Public (no auth - booking page, check-in)
 
 > These are allow_guest endpoints: no token needed, rate-limited.
@@ -11017,82 +11107,21 @@ type, else its property. Properties with the booking page off never show.
 
 Stay summary for the pre-arrival check-in page.
 
-`lang` is the guest's UI language (Frappe code): field labels, Select
-option labels and the pack notice are translated in that language. The
-page sends it and refetches when the guest switches.
-
 | Param | Required | Default |
 | --- | --- | --- |
 | `token` | yes |  |
-| `lang` | no | `None` |
-
-### `kamra.public_api.precheckin_search_field` <Badge type='tip' text='public' />
-
-**GET/POST**
-
-Suggestions for a pack Link field on the pre-check-in page: the same
-search the desk uses (kamra.api.search_occupant_field), but behind the
-stay's link, only for a field the page shows, with a short query and only
-the context values the pack asked for. [{value, label}], at most 20.
-
-| Param | Required | Default |
-| --- | --- | --- |
-| `token` | yes |  |
-| `fieldname` | yes |  |
-| `txt` | no | `''` |
-| `context` | no | `''` |
-
-### `kamra.public_api.precheckin_mrz_fields` <Badge type='tip' text='public' />
-
-**POST**
-
-The guest's phone read a document's MRZ and sends only its text lines.
-The server parses them again, checks every check digit and returns the
-values to prefill: {core, document, pack}. The guest reviews and edits
-them on the page. A pure function of the text (and the pack's mapping):
-nothing stored about the stay comes back and nothing is written: a pack
-hook must map ONLY from the parsed document (it also gets the stay for
-context such as the property, never to copy stored values). A birth or
-expiry date the document does not give comes back as "" (not None, unlike
-id_scan.parse_mrz_parts); the page fills a field only when it is non-empty.
-cf and front_text are optional text the phone read beside the MRZ (a fiscal
-code, the front's lines). They are re-checked by the pack. warnings lists
-why a place was refused, e.g. birth_mismatch. Nothing is written.
-
-| Param | Required | Default |
-| --- | --- | --- |
-| `token` | yes |  |
-| `mrz_text` | no | `''` |
-| `cf` | no | `''` |
-| `front_text` | no | `''` |
-| `address_text` | no | `''` |
-| `lang` | no | `''` |
 
 ### `kamra.public_api.precheckin_submit` <Badge type='tip' text='public' />
 
 **POST**
 
-Guest completes pre-arrival check-in and signs the registration card
-(PRD FR-20 - details + declaration + e-signature; the signed card becomes
-the paperless GRC the desk views at arrival). The guest can attach a
-photo of their ID - camera capture or upload - stored privately.
-
-Partial by design: what the guest leaves out the desk completes at
-arrival, so the ID and the pack's fields are optional. holder_extra is
-{fieldname: value} for the core Guest fields and holder fields the
-country pack asks on this page (localization.guest_form_core /
-guest_form_holder_fields), stored on Guest or Reservation by their
-"store"; occupants carry their own pack fields and ID (see
-_merge_precheckin_occupants). draft=1 saves without signing: the status
-is left as it is. Every value is checked before anything is written, then
-the pack is told once (on_register_change), with
-frappe.flags.kamra_guest_form up while it runs.
+Retry a MariaDB snapshot conflict (1020), as create_booking does.
 
 | Param | Required | Default |
 | --- | --- | --- |
 | `token` | yes |  |
-| `id_type` | no | `''` |
-| `id_number` | no | `''` |
+| `id_type` | yes |  |
+| `id_number` | yes |  |
 | `email` | no | `''` |
 | `nationality` | no | `''` |
 | `address_line` | no | `''` |
@@ -11104,8 +11133,10 @@ frappe.flags.kamra_guest_form up while it runs.
 | `id_image` | no | `''` |
 | `address_image` | no | `''` |
 | `occupants` | no | `''` |
-| `holder_extra` | no | `''` |
-| `draft` | no | `0` |
+| `gender` | no | `''` |
+| `date_of_birth` | no | `''` |
+| `postcode` | no | `''` |
+| `country` | no | `''` |
 
 ### `kamra.public_api.precheckin_upload_id` <Badge type='tip' text='public' />
 
@@ -11262,6 +11293,7 @@ supports booking multiple rooms in a single checkout transaction.
 | `marketing_consent` | no | `0` |
 | `source_tag` | no | `''` |
 | `rooms` | no | `None` |
+| `bot_check_token` | no | `''` |
 
 ### `kamra.public_api.access_info` <Badge type='tip' text='public' />
 
@@ -11277,9 +11309,8 @@ Guest access instructions when gates pass (precheckin token).
 
 **GET/POST**
 
-Live promo-code feedback on the booking page. Never throws on a bad code -
-returns {ok, message, discount_type, value}. A code that cannot be used always
-gets the same message, whatever the reason.
+Live promo-code feedback on the booking page. Never throws - returns
+{ok, message, discount_type, value} so the guest sees a friendly note.
 
 | Param | Required | Default |
 | --- | --- | --- |

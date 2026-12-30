@@ -126,7 +126,7 @@ def record_step(res, key: str, state: str = "done", note: str | None = None,
 	what = "skipped" if state == "skipped" else "done"
 	log_action(f"checkin_{key}", "Reservation", res.name, res.property,
 	           rationale=f"Check-in step {key} {what} for {res.guest_name}"
-	                     + (f": {str(note)[:140]}" if note else ""))
+	                     + (f": {str(note)[:500]}" if note else ""))
 	return rec
 
 
@@ -136,6 +136,34 @@ def _symbol(property: str) -> str:
 	from kamra.localization import pack_for
 	prop = frappe.get_cached_doc("Property", property)
 	return pack_for(property).locale(prop).get("currency_symbol", "")
+
+
+def _stay_details(res) -> dict:
+	"""Answers kept on the stay when the check-in link does not own the profile."""
+	if not res.get("precheckin_details"):
+		return {}
+	try:
+		return frappe.parse_json(res.precheckin_details) or {}
+	except ValueError:
+		return {}
+
+
+def _to_confirm(res, pack) -> bool:
+	"""Stay-only answers the desk has not saved yet, where the country pack has
+	its own guest form: its register reads the profile, which still holds what
+	an earlier stay left there."""
+	from kamra.localization import has_guest_form
+	mine = _stay_details(res)
+	return bool(mine) and not mine.get("confirmed") and has_guest_form(pack)
+
+
+def _stay_answers(mine: dict) -> dict:
+	"""Stay-only answers as Guest fields, for the desk's save. The name is left
+	out: the profile was matched by it and the desk's form does not show it."""
+	core = ("id_type", "id_number", "nationality", "gender", "date_of_birth", "address_line", "city")
+	return {**{k: mine[k] for k in core if mine.get(k)},
+	        **{k: v for k, v in (mine.get("extra") or {}).items()
+	           if v and k not in ("first_name", "last_name")}}
 
 
 def _ids(res, guest) -> dict:
@@ -150,10 +178,13 @@ def _ids(res, guest) -> dict:
 	occupant_cols = installed_occupant_fields(pack, "Stay Occupant")
 	need = [f for f in occupant_cols if f.get("required")]
 	need_holder = [f for f in holder_fields(pack) if f.get("required")]
+	mine = _stay_details(res)
 	primary_ok = bool(guest and (guest.get("id_number") or guest.get("id_file"))
-	                  or res.get("id_document"))
+	                  or res.get("id_document") or mine.get("id_number"))
 	if not primary_ok:
 		missing.append(res.guest_name or _("the guest"))
+	if _to_confirm(res, pack):
+		missing.append(_("{0}: confirm what was typed online").format(res.guest_name or _("the guest")))
 	for f in need_holder:
 		holder = res if f["store"] == "Reservation" else guest
 		if not (holder and holder.get(f["fieldname"])):
@@ -182,7 +213,7 @@ def _ids(res, guest) -> dict:
 			"guest_stated_age": o.get("guest_stated_age") or None,
 			"gender": o.gender, "nationality": o.nationality, "id_type": o.id_type,
 			"id_number": _mask(o.id_number), "has_id": has, "exempt": not needs_id,
-			"has_photo": bool(o.get("photo")),
+			"has_photo": bool(o.get("photo")), "has_id_picture": bool(o.get("id_file")),
 			"extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in occupant_cols},
 		})
 	# whatever else the pack's register needs for this stay
@@ -306,17 +337,21 @@ def _ota_key(name: str | None) -> str:
 
 
 def _ota_account_for(channel: str | None) -> tuple[str | None, str | None]:
-	"""(the company account that is this OTA's, why the one by its name can't
-	be used). One OTA, one account: a name that is already taken - switched
-	off, or not on credit - is never opened a second time. Looks at every
-	account whoever asks (get_all): one this person may not see is still taken."""
+	"""(the company account that is this OTA's, why it can't be used). The one
+	linked in Settings > Booking sources, else the one by its name. One OTA,
+	one account: a name that is already taken - switched off, or not on credit -
+	is never opened a second time. Looks at every account whoever asks
+	(get_all): one this person may not see is still taken."""
 	key = _ota_key(channel)
 	if not key:
 		return None, None
+	from kamra.booking_sources import find
+	linked = (find(channel) or {}).get("ar_account")
 	taken = None
 	for a in frappe.get_all("Corporate Account", order_by="company_name asc",
+	                        filters={"name": linked} if linked else None,
 	                        fields=["name", "company_name", "credit_allowed", "disabled"]):
-		if _ota_key(a.company_name) != key:
+		if not linked and _ota_key(a.company_name) != key:
 			continue
 		if not a.disabled and a.credit_allowed:
 			return a.name, None
@@ -690,6 +725,7 @@ def _till(property: str) -> dict:
 
 
 def _flow_payload(res, steps, ctx, guest) -> dict:
+	from kamra.extra_bed import state as guest_state
 	from kamra.localization import (
 		age_on,
 		birth_date_field,
@@ -700,8 +736,24 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		pack_for,
 	)
 	pack = pack_for(res.property)
-	born = guest.get("date_of_birth") if guest else None
-	holder_age = age_on(born, res.check_in_date) if born and birth_date_field(pack) else None
+	# a matched returning profile is left untouched, so the desk starts from
+	# what this stay's guest typed online
+	mine = _stay_details(res)
+	shown_nat = mine.get("nationality") or (guest.get("nationality") if guest else None)
+	shown_id_type = mine.get("id_type") or (guest.get("id_type") if guest else None)
+	shown_id = mine.get("id_number") or (guest.get("id_number") if guest else None)
+	shown_email = (guest.get("email") if guest else None) or res.get("booked_by_email")
+	shown_gender = mine.get("gender") or (guest.get("gender") if guest else None)
+	shown_dob = mine.get("date_of_birth") or (
+		str(guest.get("date_of_birth") or "") if guest else "")
+	holder_age = age_on(shown_dob, res.check_in_date) if shown_dob and birth_date_field(pack) else None
+	shown_address = ", ".join(x for x in [
+		mine.get("address_line") or (guest.get("address_line") if guest else None),
+		mine.get("city") or (guest.get("city") if guest else None),
+	] if x)
+	id_on_file = bool(
+		(guest and (guest.get("id_number") or guest.get("id_file")))
+		or res.get("id_document") or mine.get("id_number"))
 	return {
 		"reservation": {
 			"name": res.name, "status": res.status,
@@ -719,23 +771,23 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			"name": guest.name if guest else None,
 			"full_name": guest.full_name if guest else res.guest_name,
 			"phone": guest.get("phone") if guest else None,
-			"email": guest.get("email") if guest else None,
-			"nationality": guest.get("nationality") if guest else None,
-			"id_type": guest.get("id_type") if guest else None,
-			"id_number": _mask(guest.get("id_number")) if guest else None,
-			"id_on_file": bool(guest and (guest.get("id_number") or guest.get("id_file"))
-			                   or res.get("id_document")),
+			"email": shown_email,
+			"nationality": shown_nat,
+			"id_type": shown_id_type,
+			"id_number": _mask(shown_id) if shown_id else None,
+			"id_on_file": id_on_file,
+			# where the ID picture on file hangs: this stay, or the profile
+			"id_picture": "stay" if res.get("id_document")
+			else "profile" if guest and guest.get("id_file") else None,
 			# what the profile already holds, so the desk can reuse it instead
 			# of asking again; warnings only, never a reason to stop a check-in
 			"id_expiry_date": str(guest.get("id_expiry_date") or "") or None if guest else None,
-			"id_status": id_status(guest.get("id_expiry_date"), bool(
-				guest.get("id_number") or guest.get("id_file") or res.get("id_document")))
+			"id_status": id_status(guest.get("id_expiry_date") if guest else None, id_on_file)
 			if guest else "none",
 			"id_used_count": used_stays_count(guest.name) if guest else 0,
 			"has_photo": bool(guest and guest.get("photo")),
 			# a foreign national's visa / entry document (India Form C: visa or OCI)
-			"foreign": is_foreign_national(pack_for(res.property),
-			                               guest.get("nationality") if guest else None),
+			"foreign": is_foreign_national(pack_for(res.property), shown_nat),
 			# what counts as the home nationality, so the desk can show the
 			# visa fields as soon as a foreign nationality is typed
 			"home_nationality": home_nationalities(pack_for(res.property)),
@@ -750,15 +802,18 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			# Verify & Discard refuses a visa photo on the profile; hide the upload
 			"keeps_id_images": (frappe.db.get_value("Property", res.property, "id_retention")
 			                    or "Store") != "Verify & Discard",
-			"gender": guest.get("gender") if guest else None,
-			# the pack's holder fields as stored on the profile
-			"extra": {f["fieldname"]: str((res if f["store"] == "Reservation" else guest)
-			                              .get(f["fieldname"]) or "")
-			          for f in holder_fields(pack_for(res.property))} if guest else {},
-			"date_of_birth": str(guest.get("date_of_birth") or "") or None if guest else None,
+			"gender": shown_gender,
+			# the pack's holder fields: as typed for this stay, else as on the profile
+			"extra": {f["fieldname"]: str((res.get(f["fieldname"]) if f["store"] == "Reservation"
+			                               else _stay_answers(mine).get(f["fieldname"])
+			                               or guest.get(f["fieldname"])) or "")
+			          for f in holder_fields(pack)} if guest else {},
+			# typed through a link that does not own the profile: the desk's
+			# save of this form is what puts it there
+			"to_confirm": _to_confirm(res, pack),
+			"date_of_birth": shown_dob or None,
 			"age": holder_age,
-			"address": ", ".join(x for x in [guest.get("address_line"), guest.get("city")]
-			                     if x) if guest else "",
+			"address": shown_address,
 		},
 		"vocabulary": front_desk_vocabulary(pack_for(res.property)),
 		"steps": steps,
@@ -772,6 +827,7 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		# the night audit is overdue: check_in needs a supervisor (or the
 		# property turned the block off)
 		"audit_block": audit_block(res),
+		"guest_count": guest_state(res),
 		"request_presets": [{"key": k, "label": v[0], "priced": bool(v[3])}
 		                    for k, v in REQUEST_PRESETS.items()],
 		# the deposit step takes money: is the operator's till open, or can
@@ -868,7 +924,7 @@ def save_guest_details(reservation: str, phone: str | None = None,
 	if not res.guest:
 		frappe.throw(_("This booking has no guest profile."))
 	from kamra.localization import validate_id_type, validate_visa_type
-	changes, stay_changes = {}, {}
+	changes, stay_changes, pack_typed = {}, {}, {}
 	if phone is not None:
 		changes["phone"] = phone.strip() or None
 	if email is not None:
@@ -904,7 +960,8 @@ def save_guest_details(reservation: str, phone: str | None = None,
 				name = f["fieldname"]
 				if name in extra and extra[name] is not None:
 					value = validate_occupant_value(f, extra[name])
-					(stay_changes if f["store"] == "Reservation" else changes)[name] = value
+					(stay_changes if f["store"] == "Reservation" else pack_typed)[name] = value
+			changes.update(pack_typed)
 	if id_type:
 		if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
 			validate_id_type(res.property, id_type)
@@ -924,11 +981,26 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			changes["id_number"] = stored
 		elif "•" not in id_number:
 			changes["id_number"] = id_number.strip()
+	from kamra.localization import has_guest_form
+	pack = pack_for(res.property)
+	if _to_confirm(res, pack):
+		# the form shows this stay's answers: saving it confirms all of them, so
+		# the profile never mixes a new ID type with an old number
+		changes = {**_stay_answers(_stay_details(res)), **changes}
 	current = frappe.db.get_value("Guest", res.guest, list(changes), as_dict=True) \
 		if changes else {}
 	changes = {k: v for k, v in changes.items() if (current or {}).get(k) != v}
 	# stay-level holder fields live on the booking, not the profile
 	stay_changes = {k: v for k, v in stay_changes.items() if (res.get(k) or None) != v}
+	# a scan that brings a new street replaces leftover postcode and country
+	# on the profile, the same way stay-only answers are cleared below
+	if changes.get("address_line") or changes.get("city"):
+		on_file = frappe.db.get_value("Guest", res.guest, ["postcode", "country"],
+		                              as_dict=True) or {}
+		if on_file.get("postcode"):
+			changes["postcode"] = ""
+		if on_file.get("country"):
+			changes["country"] = ""
 	if changes or stay_changes:
 		# field names only: the activity log never holds the ID number itself
 		changed = ", ".join(sorted({**changes, **stay_changes}))
@@ -941,6 +1013,48 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		           rationale=f"Desk updated {changed}")
 		from kamra.localization import on_register_change, pack_for
 		on_register_change(pack_for(res.property), res.name)
+	# stay-only answers are what the card shows: a desk correction has to
+	# land there too, or a reload brings the online answer back. Apply the
+	# values the desk typed, even when the Guest profile already matched.
+	mine = _stay_details(res)
+	if mine:
+		typed = {
+			"nationality": nationality.strip() or None if nationality is not None else None,
+			"id_type": id_type or None,
+			"gender": gender if gender in ("Male", "Female", "Other") else None,
+			"date_of_birth": str(getdate(date_of_birth)) if date_of_birth else None,
+			"address_line": address_line.strip()[:140] if address_line and address_line.strip() else None,
+			"city": city.strip()[:140] if city and city.strip() else None,
+		}
+		if id_number is not None and id_number.strip() and "•" not in id_number:
+			# keep what the country stores (India masks an Aadhaar), never the
+			# raw number the desk typed a second time
+			from kamra.localization import pack_for, store_id_number
+			stored = store_id_number(pack_for(res.property),
+			                         id_type or frappe.db.get_value("Guest", res.guest, "id_type"),
+			                         id_number)
+			typed["id_number"] = stored if stored is not None else id_number.strip()
+		# a scan that brings a new street replaces the online postcode and country
+		new_street = typed.get("address_line") and typed["address_line"] != (mine.get("address_line") or "")
+		new_city = typed.get("city") and typed["city"] != (mine.get("city") or "")
+		if new_street or new_city:
+			mine["postcode"] = ""
+			mine["country"] = ""
+		updated = False
+		if has_guest_form(pack):
+			# what the pack derives (an ID type from its own code) and its own
+			# fields, and from here on the profile holds these answers
+			typed.update({k: derived[k] for k in ("id_type", "nationality") if derived.get(k)})
+			mine["extra"] = {**(mine.get("extra") or {}), **pack_typed}
+			mine["confirmed"] = 1
+			updated = True
+		for key, value in typed.items():
+			if value is not None:
+				mine[key] = value
+				updated = True
+		if updated:
+			frappe.db.set_value("Reservation", res.name, "precheckin_details",
+			                    frappe.as_json(mine, indent=None), update_modified=False)
 	return checkin_flow(reservation)
 
 
@@ -987,6 +1101,8 @@ def _open_ota_account(res, offer: dict) -> str:
 			frappe.throw(blocked or _("The account for {0} could not be opened.").format(offer["channel"]))
 		return match
 	save_ar_account(res.property, doc.name)
+	from kamra.booking_sources import link_account
+	link_account(offer["channel"], doc.name)
 	return doc.name
 
 
@@ -1159,6 +1275,7 @@ def log_checkin_requests(reservation: str, requests=None, note: str | None = Non
 	if isinstance(prices, str):
 		prices = frappe.parse_json(prices) if prices.strip() else {}
 	from kamra.api import create_ticket, post_stay_charge
+	from kamra.extra_bed import sync as sync_extra_bed
 	tickets = []
 	# the step can be saved again (back, or a retry): a request already on
 	# the bill is not charged twice. The row lock makes two saves at once
@@ -1182,6 +1299,13 @@ def log_checkin_requests(reservation: str, requests=None, note: str | None = Non
 				post_stay_charge(res.name, charge_type, subject, amount,
 				                 _request_tax_rate(res, charge_type), levy=1)
 				billed.append(key)
+			if key == "extra_bed" and res.status in ("Confirmed", "Checked In"):
+				# housekeeping's own request, the one the booking may have made
+				if cint(res.get("extra_beds")) < 1:
+					frappe.db.set_value("Reservation", res.name, "extra_beds", 1)
+					res.extra_beds = 1
+				sync_extra_bed(res)
+				continue
 			tickets.append(create_ticket(
 				res.property, f"{subject} ({res.guest_name})", category,
 				priority=priority, room=res.room, reservation=res.name,
