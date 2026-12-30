@@ -186,6 +186,8 @@
   ". The margin above is optimistic until they carry a cost: choose the menu's dishes, or put a cost rate on the service in the catalogue.": ". Il margine indicato sopra è ottimistico finché non hanno un costo: scegli i piatti del menu oppure imposta un tasso di costo sul servizio nel catalogo.",
   ". The secret is shown once - copy it now.": ". Il segreto viene mostrato una sola volta: copialo ora.",
   ". There is no separate “create till” form - opening a session starts the shift.": ". Non esiste un modulo separato “crea cassa”: l'apertura di una sessione avvia il turno.",
+  "The guest typed another name online: {name}. Check the document.": "L'ospite ha scritto online un nome diverso: {name}. Controlla il documento.",
+  "Use the name typed online": "Usa il nome scritto online",
   "…and {n} more": "…e altri {n}",
   "…or paste the rows here": "…oppure incolla qui le righe",
   "· in ": "· in ",

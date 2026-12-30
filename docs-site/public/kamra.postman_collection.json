@@ -24692,7 +24692,7 @@
         "kamra.checkin.save_guest_details"
        ]
       },
-      "description": "Correct the primary guest's contact and ID details at the desk, or\nkeep what an ID scan read. Only what is passed changes; an ID type must\nbe one the country recognises. A foreign guest's visa (or India OCI\ncard) is kept beside the ID \u2014 types come from the country pack.\nextra: {fieldname: value} for the pack's occupant fields that also apply\nto the primary guest; unknown keys are ignored.",
+      "description": "Correct the primary guest's contact and ID details at the desk, or\nkeep what an ID scan read. Only what is passed changes; an ID type must\nbe one the country recognises. A foreign guest's visa (or India OCI\ncard) is kept beside the ID \u2014 types come from the country pack.\nextra: {fieldname: value} for the pack's occupant fields that also apply\nto the primary guest; unknown keys are ignored.\nconfirm: 1 from the check-in form only, which shows what the guest typed\nonline on a link that does not own the profile: those answers move to the\nprofile. Without it they keep waiting. use_typed_name: 1 with confirm also\ngives the profile the name typed online.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"phone\": \"+91 90000 00000\",\n  \"email\": \"guest@example.com\"\n}",

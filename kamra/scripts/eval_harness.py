@@ -15812,8 +15812,14 @@ def t_guest_form_stay_only_desk_save():
 			(frappe.parse_json(frappe.db.get_value("Reservation", name, "precheckin_details")).get("confirmed"),
 			 frappe.db.get_value("Guest", gname, "id_number")))
 		# the form sends back what it shows; the masked number is not on it
+		# another screen that saves one field (the registration card) confirms nothing else
+		flow = checkin.save_guest_details(res.name, nationality="French")
+		assert flow["guest"]["to_confirm"] and flow["guest"]["nationality"] == "French", flow["guest"]
+		assert frappe.db.get_value("Guest", gname, ["nationality", "id_number", "city"]) == \
+			("French", "OLD111", "Pune")
+		told.clear()
 		flow = checkin.save_guest_details(res.name, nationality="Italian", id_type="Passport",
-		                                  extra=flow["guest"]["extra"])
+		                                  extra=flow["guest"]["extra"], confirm=1)
 		assert not flow["guest"]["to_confirm"], flow["guest"]
 		assert not any("typed online" in m for m in flow["ids"]["missing"]), flow["ids"]
 		assert told == [(1, "GK7654321")], told
@@ -15831,8 +15837,71 @@ def t_guest_form_stay_only_desk_save():
 		# the profile already says the same: confirming alone tells the pack too
 		frappe.db.set_value("Guest", gname, "city", "Pisa")
 		told.clear()
-		checkin.save_guest_details(res.name)
+		checkin.save_guest_details(res.name, confirm=1)
 		assert told == [(1, "GK7654321")], told
+
+
+@check("guest form: a new document typed online never keeps the old one's issuer or expiry")
+def t_guest_form_new_document_is_one_group():
+	from unittest import mock
+
+	from kamra import checkin, localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_submit_pack([])
+	# a stand-in for "place of issue": a plain Guest text column marked as part of the document
+	pack.OCCUPANT_FIELDS = [*pack.OCCUPANT_FIELDS, {
+		"fieldname": "visa_number", "label": "Issued by", "fieldtype": "Data", "required": False,
+		"holder": True, "document": True}]
+	gname = _guest("Eval GFDoc", "+91 70035 10036")
+	res = _res(gname, "2037-01-25", "2037-01-27")
+	old = {"id_type": "Driving License", "id_number": "OLD111", "id_expiry_date": "2036-01-01",
+	       "visa_number": "Rome", "email": None}
+	frappe.db.set_value("Guest", gname, old)
+	frappe.db.set_value("Reservation", res.name, "booked_by_email", "booker@x.it")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	cols = ["id_type", "id_number", "id_expiry_date", "visa_number"]
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		# the same document again: what the profile knows of it stays
+		pub.precheckin_submit(token, id_type="Driving License", id_number="old 111", draft=1)
+		g = checkin.checkin_flow(res.name)["guest"]
+		assert (g["extra"]["visa_number"], g["id_expiry_date"]) == ("Rome", "2036-01-01"), g
+		# another document, issuer left blank: asked, not taken from the old one
+		pub.precheckin_submit(token, id_type="Passport", id_number="GK7654321", draft=1)
+		g = checkin.checkin_flow(res.name)["guest"]
+		assert (g["extra"]["visa_number"], g["id_expiry_date"]) == ("", None), g
+		checkin.save_guest_details(res.name, id_type="Passport", confirm=1)
+		assert frappe.db.get_value("Guest", gname, cols) == ("Passport", "GK7654321", None, None)
+
+
+@check("guest form: a different name typed online is shown to the desk, and used only when it says so")
+def t_guest_form_typed_name():
+	from unittest import mock
+
+	from kamra import checkin, localization
+	from kamra import public_api as pub
+
+	pack = _guest_form_submit_pack([])
+	gname = _guest("Eval GFName", "+91 70035 10037")
+	frappe.db.set_value("Guest", gname, {"first_name": "Mario", "last_name": "Rossi",
+	                                     "full_name": "Mario Rossi", "email": None})
+	res = _res(gname, "2037-01-29", "2037-01-31")
+	frappe.db.set_value("Reservation", res.name, "booked_by_email", "booker@x.it")
+	token = frappe.db.get_value("Reservation", res.name, "precheckin_token")
+	names = lambda: frappe.db.get_value("Guest", gname, ["first_name", "last_name", "full_name"])  # noqa: E731
+	with mock.patch.object(localization, "pack_for", lambda *a, **k: pack):
+		pub.precheckin_submit(token, id_type="Passport", id_number="GK7654321", draft=1,
+		                      holder_extra=json.dumps({"first_name": "MARIO", "last_name": "rossi"}))
+		assert not checkin.checkin_flow(res.name)["guest"]["typed_name"]
+		pub.precheckin_submit(token, draft=1, holder_extra=json.dumps({"first_name": "Mario Giovanni"}))
+		assert checkin.checkin_flow(res.name)["guest"]["typed_name"] == "Mario Giovanni rossi"
+		checkin.save_guest_details(res.name, confirm=1)
+		assert names() == ("Mario", "Rossi", "Mario Rossi")
+		pub.precheckin_submit(token, draft=1, holder_extra=json.dumps({"last_name": "De Rossi"}))
+		flow = checkin.save_guest_details(res.name, confirm=1, use_typed_name=1)
+	assert names() == ("Mario Giovanni", "De Rossi", "Mario Giovanni De Rossi")
+	assert not flow["guest"]["typed_name"] and flow["guest"]["full_name"] == "Mario Giovanni De Rossi", flow["guest"]
+	assert flow["reservation"]["guest_name"] == "Mario Giovanni De Rossi", flow["reservation"]
 
 
 @check("occupants: the pack's birth date fills the core date of birth")
@@ -18219,7 +18288,7 @@ def execute():
 		           t_guest_form_unknown_lang, t_guest_form_hides_desk_only_fields,
 		           t_guest_form_values_no_documents, t_guest_form_field_search, t_guest_form_link_labels,
 		           t_guest_form_needs_id_matches_save, t_guest_form_stated_age_online,
-		           t_guest_form_stay_only_link, t_guest_form_stay_only_desk_save,
+		           t_guest_form_stay_only_link, t_guest_form_stay_only_desk_save, t_guest_form_new_document_is_one_group, t_guest_form_typed_name,
 		           t_pack_birth_date_fills_core, t_guest_form_full_details_generic_only,
 		           t_guest_form_stay_only_photo, t_guest_form_submit_saves,
 		           t_guest_form_submit_atomic, t_guest_form_submit_locked_row,

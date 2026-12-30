@@ -118,6 +118,8 @@ interface Flow {
     extra?: Record<string, string>
     /** typed online on a link that does not own the profile: saving this form confirms it */
     to_confirm?: boolean
+    /** another name than the profile's, typed online: the desk may use it */
+    typed_name?: string | null
     gender?: string | null
     date_of_birth?: string | null
     age?: number | null
@@ -377,6 +379,8 @@ export default function CheckInDialog(props: {
     visa_type: "", visa_number: "", visa_expiry_date: "",
   })
   const [detailsDirty, setDetailsDirty] = useState(false)
+  // the name typed online differs from the profile's and the desk accepted it
+  const [useTypedName, setUseTypedName] = useState(false)
   // the country pack's extra fields for the main guest
   const [holderExtra, setHolderExtra] = useState<Record<string, string>>({})
   const loc = useLocale()
@@ -437,6 +441,7 @@ export default function CheckInDialog(props: {
       setHolderExtra({ ...(f.guest.extra ?? {}) })
       // Continue then saves what is shown, even with nothing retyped
       setDetailsDirty(!!f.guest.to_confirm)
+      setUseTypedName(false)
       setPayer((f.records.billing_check as { payer?: string } | undefined)?.payer ?? f.billing.payer)
       setKeyCount(f.keys.count || Math.max(1, Math.min(f.reservation.adults || 1, 4)))
       setKeyCards(f.keys.cards || "")
@@ -551,6 +556,9 @@ export default function CheckInDialog(props: {
       visa_number: details.visa_number,
       visa_expiry_date: details.visa_expiry_date || undefined,
       extra: holderFields.length ? holderExtra : undefined,
+      // this form shows what the guest typed online: saving it confirms it
+      confirm: flow?.guest.to_confirm ? 1 : undefined,
+      use_typed_name: flow?.guest.typed_name && useTypedName ? 1 : undefined,
     }, false)
     if (f) {
       setDetailsDirty(false)
@@ -852,6 +860,19 @@ export default function CheckInDialog(props: {
                       when: flow.ids.precheckin_on ? ` (${when(flow.ids.precheckin_on)})` : "",
                     })}
                   </p>
+                </div>
+              )}
+              {flow.guest.typed_name && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <p>{t("The guest typed another name online: {name}. Check the document.", { name: flow.guest.typed_name })}</p>
+                  <label className="mt-2 flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={useTypedName}
+                      onChange={(e) => setUseTypedName(e.target.checked)}
+                    />
+                    {t("Use the name typed online")}
+                  </label>
                 </div>
               )}
               <dl className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white px-4">

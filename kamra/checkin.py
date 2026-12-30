@@ -159,11 +159,61 @@ def _to_confirm(res, pack) -> bool:
 
 def _stay_answers(mine: dict) -> dict:
 	"""Stay-only answers as Guest fields, for the desk's save. The name is left
-	out: the profile was matched by it and the desk's form does not show it."""
+	out: the profile was matched by it, so the desk decides (_typed_name)."""
 	core = ("id_type", "id_number", "nationality", "gender", "date_of_birth", "address_line", "city")
 	return {**{k: mine[k] for k in core if mine.get(k)},
 	        **{k: v for k, v in (mine.get("extra") or {}).items()
 	           if v and k not in ("first_name", "last_name")}}
+
+
+def _plain(value) -> str:
+	return "".join(str(value or "").split()).casefold()
+
+
+def _other_document(mine: dict, guest) -> bool:
+	"""Whether the guest typed another ID document than the one on the profile.
+	Type, number, issuer and expiry then belong together: what was left blank
+	is asked, never taken from the old document."""
+	if not guest:
+		return False
+	number, id_type = mine.get("id_number"), mine.get("id_type")
+	return bool(
+		number and _plain(number) != _plain(guest.get("id_number"))
+		or id_type and guest.get("id_type") and id_type != guest.get("id_type"))
+
+
+def _document_fields(pack) -> list[str]:
+	"""The pack's Guest fields that describe the ID document itself."""
+	from kamra.localization import holder_fields
+	return [f["fieldname"] for f in holder_fields(pack)
+	        if f["store"] == "Guest" and (f.get("document") or f.get("replaces") == "id_type")]
+
+
+def _typed_name(mine: dict, guest) -> tuple[str, str] | None:
+	"""(first, last) typed online when it differs from the profile's name."""
+	typed = mine.get("extra") or {}
+	if not guest or not (typed.get("first_name") or typed.get("last_name")):
+		return None
+	name = tuple(" ".join(str(typed.get(k) or guest.get(k) or "").split())
+	             for k in ("first_name", "last_name"))
+	same = _plain("".join(name)) == _plain(f"{guest.get('first_name') or ''}{guest.get('last_name') or ''}")
+	return None if same else name
+
+
+def _rename_guest(res, name: tuple[str, str]) -> None:
+	"""Give the profile the name the desk accepted, first and last as typed."""
+	from kamra.kamra.doctype.guest.guest import sync_guest_name, validate_guest_name
+	full = validate_guest_name(" ".join(p for p in name if p))
+	doc = frappe.get_doc("Guest", res.guest)
+	before = (doc.full_name or "").strip()
+	doc.first_name, doc.last_name = name
+	# as in update_guest_name: only this property's open records follow
+	doc.flags.skip_guest_name_sync = True
+	doc.save(ignore_permissions=True)
+	sync_guest_name(doc.name, full, properties={res.property}, previous_name=before)
+	note = _("Guest name updated from {0} to {1}.").format(before or "-", full)
+	doc.add_comment("Comment", note)
+	res.add_comment("Comment", note)
 
 
 def _ids(res, guest) -> dict:
@@ -739,6 +789,13 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 	# a matched returning profile is left untouched, so the desk starts from
 	# what this stay's guest typed online
 	mine = _stay_details(res)
+	to_confirm = _to_confirm(res, pack)
+	typed_name = _typed_name(mine, guest) if to_confirm else None
+	# another document typed online: the old one's details are not shown as its own
+	doc_fields = _document_fields(pack) if to_confirm and _other_document(mine, guest) else None
+	if doc_fields is not None:
+		guest = frappe._dict(guest.as_dict() if hasattr(guest, "as_dict") else guest)
+		guest.update(dict.fromkeys(["id_type", "id_number", "id_expiry_date", *doc_fields]))
 	shown_nat = mine.get("nationality") or (guest.get("nationality") if guest else None)
 	shown_id_type = mine.get("id_type") or (guest.get("id_type") if guest else None)
 	shown_id = mine.get("id_number") or (guest.get("id_number") if guest else None)
@@ -770,6 +827,8 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		"guest": {
 			"name": guest.name if guest else None,
 			"full_name": guest.full_name if guest else res.guest_name,
+			# another name typed online: the desk checks the document and may use it
+			"typed_name": " ".join(p for p in typed_name if p) if typed_name else None,
 			"phone": guest.get("phone") if guest else None,
 			"email": shown_email,
 			"nationality": shown_nat,
@@ -810,7 +869,7 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			          for f in holder_fields(pack)} if guest else {},
 			# typed through a link that does not own the profile: the desk's
 			# save of this form is what puts it there
-			"to_confirm": _to_confirm(res, pack),
+			"to_confirm": to_confirm,
 			"date_of_birth": shown_dob or None,
 			"age": holder_age,
 			"address": shown_address,
@@ -912,13 +971,19 @@ def save_guest_details(reservation: str, phone: str | None = None,
                        visa_type: str | None = None,
                        visa_number: str | None = None,
                        visa_expiry_date: str | None = None,
-                       extra: dict | str | None = None):
+                       extra: dict | str | None = None,
+                       confirm: int | str | None = None,
+                       use_typed_name: int | str | None = None):
 	"""Correct the primary guest's contact and ID details at the desk, or
 	keep what an ID scan read. Only what is passed changes; an ID type must
 	be one the country recognises. A foreign guest's visa (or India OCI
 	card) is kept beside the ID — types come from the country pack.
 	extra: {fieldname: value} for the pack's occupant fields that also apply
-	to the primary guest; unknown keys are ignored."""
+	to the primary guest; unknown keys are ignored.
+	confirm: 1 from the check-in form only, which shows what the guest typed
+	online on a link that does not own the profile: those answers move to the
+	profile. Without it they keep waiting. use_typed_name: 1 with confirm also
+	gives the profile the name typed online."""
 	res = _res(reservation)
 	_open(res)
 	if not res.guest:
@@ -983,10 +1048,16 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			changes["id_number"] = id_number.strip()
 	from kamra.localization import has_guest_form
 	pack = pack_for(res.property)
-	if _to_confirm(res, pack):
+	confirming = bool(cint(confirm)) and _to_confirm(res, pack)
+	new_name = None
+	if confirming:
 		# the form shows this stay's answers: saving it confirms all of them, so
-		# the profile never mixes a new ID type with an old number
-		changes = {**_stay_answers(_stay_details(res)), **changes}
+		# the profile never mixes a new document with an old one
+		answers, on_file = _stay_details(res), frappe.get_doc("Guest", res.guest)
+		blank = dict.fromkeys(["id_type", "id_number", "id_expiry_date", *_document_fields(pack)]) \
+			if _other_document(answers, on_file) else {}
+		changes = {**blank, **_stay_answers(answers), **changes}
+		new_name = _typed_name(answers, on_file) if cint(use_typed_name) else None
 	current = frappe.db.get_value("Guest", res.guest, list(changes), as_dict=True) \
 		if changes else {}
 	changes = {k: v for k, v in changes.items() if (current or {}).get(k) != v}
@@ -1001,9 +1072,11 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			changes["postcode"] = ""
 		if on_file.get("country"):
 			changes["country"] = ""
-	if changes or stay_changes:
+	if new_name:
+		_rename_guest(res, new_name)
+	if changes or stay_changes or new_name:
 		# field names only: the activity log never holds the ID number itself
-		changed = ", ".join(sorted({**changes, **stay_changes}))
+		changed = ", ".join(sorted({**changes, **stay_changes, **({"name": 1} if new_name else {})}))
 		if changes:
 			frappe.db.set_value("Guest", res.guest, changes)
 		if stay_changes:
@@ -1041,13 +1114,15 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			mine["country"] = ""
 		updated = False
 		if has_guest_form(pack):
-			# what the pack derives (an ID type from its own code) and its own
-			# fields, and from here on the profile holds these answers
+			# what the pack derives (an ID type from its own code) and its own fields
 			typed.update({k: derived[k] for k in ("id_type", "nationality") if derived.get(k)})
-			mine["extra"] = {**(mine.get("extra") or {}), **pack_typed}
-			confirmed_now = not mine.get("confirmed")
-			mine["confirmed"] = 1
-			updated = True
+			if pack_typed:
+				mine["extra"] = {**(mine.get("extra") or {}), **pack_typed}
+				updated = True
+			if confirming:
+				# from here on the profile holds these answers
+				mine["confirmed"] = 1
+				confirmed_now = updated = True
 		for key, value in typed.items():
 			if value is not None:
 				mine[key] = value

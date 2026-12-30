@@ -10146,6 +10146,10 @@ be one the country recognises. A foreign guest's visa (or India OCI
 card) is kept beside the ID  -  types come from the country pack.
 extra: {fieldname: value} for the pack's occupant fields that also apply
 to the primary guest; unknown keys are ignored.
+confirm: 1 from the check-in form only, which shows what the guest typed
+online on a link that does not own the profile: those answers move to the
+profile. Without it they keep waiting. use_typed_name: 1 with confirm also
+gives the profile the name typed online.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -10164,6 +10168,8 @@ to the primary guest; unknown keys are ignored.
 | `visa_number` | no | `None` |
 | `visa_expiry_date` | no | `None` |
 | `extra` | no | `None` |
+| `confirm` | no | `None` |
+| `use_typed_name` | no | `None` |
 
 ### `kamra.checkin.confirm_billing`
 

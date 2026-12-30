@@ -483,6 +483,9 @@ def occupant_fields(pack) -> list[dict]:
 	"from_core": "first_name" marks a register field that repeats a core Guest
 	field: when the guest reads a document on the pre-check-in page, the reviewed
 	value is copied into it too (first_name, last_name, date_of_birth).
+	"document": True marks a holder field that describes the ID document (its
+	place of issue): it is not carried over to another document. A field that
+	replaces id_type is one already.
 	"replaces": "id_type", "nationality" or "full_name" hides that core field:
 	the desk fills only the pack field, and pack.core_value writes the core
 	value. full_name needs two fields, replaces_part "first" and "last"."""
