@@ -16,6 +16,7 @@
   "sb_who",
   "room",
   "reservation",
+  "room_unverified",
   "sb_items",
   "items",
   "sb_totals",
@@ -65,7 +66,10 @@
   "cancelled_by",
   "cancelled_at",
   "cancel_approved_by",
-  "business_date"
+  "business_date",
+  "alerts_open",
+  "alerts_sent",
+  "last_alert_at"
  ],
  "fields": [
   {
@@ -123,6 +127,14 @@
    "fieldtype": "Link",
    "label": "Reservation",
    "options": "Reservation"
+  },
+  {
+   "default": "0",
+   "description": "A guest's QR room order proved only by room number and last name, not by their stay link. Confirm with the room before charging it.",
+   "fieldname": "room_unverified",
+   "fieldtype": "Check",
+   "label": "Room charge not verified",
+   "read_only": 1
   },
   {
    "fieldname": "sb_items",
@@ -444,12 +456,36 @@
    "label": "Business Date",
    "read_only": 1,
    "description": "The business date the bill closed on: the night audit report counts it on this day"
+  },
+  {
+   "default": "0",
+   "fieldname": "alerts_open",
+   "fieldtype": "Check",
+   "label": "Kitchen Alerts Running",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "alerts_sent",
+   "fieldtype": "Int",
+   "label": "Kitchen Alerts Sent",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_alert_at",
+   "fieldtype": "Datetime",
+   "label": "Last Kitchen Alert",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-06 12:00:00.000000",
+ "modified": "2026-12-15 00:35:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "POS Order",

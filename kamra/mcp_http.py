@@ -9,8 +9,10 @@ client can start OAuth.
 
 from __future__ import annotations
 
+import base64
 import hmac
 import json
+from urllib.parse import unquote
 
 import frappe
 from werkzeug.wrappers import Response
@@ -29,7 +31,7 @@ from kamra.mcp_oauth import (
 )
 from kamra.mcp_access import (
 	access_refusal,
-	mcp_level,
+	grant_level,
 	permitted_tools,
 	property_policy,
 	tool_refusal,
@@ -43,6 +45,34 @@ from kamra.mcp_tools import (
 	call_tool,
 	mcp_tool_list,
 )
+
+# A personal connector key (kamra.api.my_connector_credentials) starts with
+# this, and works on /mcp only: see connector_key_only_on_mcp.
+CONNECTOR_KEY_PREFIX = "mcp-"
+# ...and carries its last day, mcp-YYYYMMDD-<hash>, so the hook checks the
+# expiry without a database read (the key itself is matched by Frappe)
+CONNECTOR_KEY_DAYS = 90
+
+
+def new_connector_key() -> str:
+	from frappe.utils import add_days, getdate
+	expires = add_days(getdate(), CONNECTOR_KEY_DAYS)
+	return f"{CONNECTOR_KEY_PREFIX}{expires:%Y%m%d}-{frappe.generate_hash(length=15)}"
+
+
+def connector_key_expired(api_key: str, today=None) -> bool:
+	"""True once the key's last day has passed, or when it carries no date."""
+	from datetime import date, datetime
+	stamp = api_key[len(CONNECTOR_KEY_PREFIX):].partition("-")[0]
+	try:
+		last_day = datetime.strptime(stamp, "%Y%m%d").date()
+	except ValueError:
+		return True
+	return (today or date.today()) > last_day
+
+
+CONNECTOR_KEY_EXPIRED = (f"This connector key has expired (they last {CONNECTOR_KEY_DAYS} "
+                         "days). Make a new one in Settings.")
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-03-26", "2024-11-05")
 CORS_HEADERS = {
@@ -87,6 +117,38 @@ def authenticate():
 	grant = _bearer(request)
 	if grant and frappe.db.get_value("User", grant.user, "enabled"):
 		frappe.set_user(grant.user)  # nosemgrep: frappe-setuser -- validated Kamra OAuth bearer, scoped to /mcp; Frappe still enforces the user's IP restrictions
+
+
+def _header_api_key(request) -> str:
+	"""The API key in the Authorization header, read the way Frappe reads
+	it (token key:secret, or Basic base64(key:secret)); "" for anything else."""
+	kind, _, token = (request.headers.get("Authorization") or "").strip().partition(" ")
+	if kind.lower() == "basic":
+		try:
+			token = base64.b64decode(token).decode()
+		except (ValueError, UnicodeDecodeError):
+			return ""
+	elif kind.lower() != "token":
+		return ""
+	return token.strip().partition(":")[0]
+
+
+def connector_key_only_on_mcp():
+	"""auth_hooks: a personal connector key is refused everywhere but /mcp.
+	It is issued to Front Desk, Housekeeping and the other staff roles with
+	no two-step code and no expiry, so on Frappe's REST API it would be a
+	way round two-step sign-in; on /mcp it meets the MCP roles and the
+	property's MCP switches."""
+	request = getattr(frappe.local, "request", None)
+	api_key = _header_api_key(request) if request else ""
+	if not api_key.startswith(CONNECTOR_KEY_PREFIX):
+		return
+	if connector_key_expired(api_key):
+		raise frappe.AuthenticationError(CONNECTOR_KEY_EXPIRED)
+	# Frappe runs `cmd` in place of the path (see authenticate)
+	if request.path == "/mcp" and not frappe.form_dict.get("cmd"):
+		return
+	raise frappe.PermissionError("This key works only on Kamra MCP (/mcp).")
 
 
 def after_request(request, response):
@@ -254,10 +316,13 @@ def _api_key(request):
 	user = _key_user(key, secret)
 	if not user:
 		return None, None
+	if key.startswith(CONNECTOR_KEY_PREFIX) and connector_key_expired(key):
+		return None, _json({"error": "invalid_token",
+		                    "error_description": CONNECTOR_KEY_EXPIRED}, 401)
 
 	from kamra.authz import restricted_properties
 	allowed = restricted_properties(user)
-	wanted = (request.headers.get("X-Kamra-Property") or "").strip()
+	wanted = unquote((request.headers.get("X-Kamra-Property") or "").strip()).strip()
 	if wanted:
 		if (allowed is not None and wanted not in allowed) or \
 				not frappe.db.exists("Property", wanted):
@@ -345,7 +410,7 @@ def _dispatch_method(method: str, params: dict, grant) -> dict:
 		return {}
 	if method == "tools/list":
 		tools = permitted_tools(allowed_tools(property=grant.property),
-		                        mcp_level(grant.user), property_policy(grant.property))
+		                        grant_level(grant), property_policy(grant.property))
 		return {"tools": mcp_tool_list(tools)}
 	if method == "tools/call":
 		return _tools_call(params, grant)
@@ -361,7 +426,7 @@ def _tools_call(params: dict, grant) -> dict:
 			"content": [{"type": "text", "text": f"Unknown tool: {name}"}],
 			"isError": True,
 		}
-	refused = tool_refusal(spec, mcp_level(grant.user), property_policy(grant.property))
+	refused = tool_refusal(spec, grant_level(grant), property_policy(grant.property))
 	if refused:
 		return {"content": [{"type": "text", "text": refused}], "isError": True}
 	try:

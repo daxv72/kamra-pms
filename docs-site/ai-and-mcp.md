@@ -68,6 +68,19 @@ The page also lists **connected AI clients** (who, which client, when it
 connected and was last used) with **Disconnect**, and links to every AI
 action in **Activity**.
 
+### Read only connection
+
+When you click **Allow**, the sign-in page asks for **Access**:
+
+- **Full access** - the AI can look and make the changes your role allows.
+- **Read only** - the AI can look but not change anything. Tools that
+  change data are hidden and refused for this connection, even if you
+  have MCP Manage.
+
+People with MCP Read are always read only, so they don't see the choice.
+An AI client that asks only for the `kamra.mcp.read` scope gets a read
+only connection. To change your choice, disconnect and connect again.
+
 ### Needs approval in Claude
 
 Every tool tells the client what it does (MCP tool annotations):
@@ -77,6 +90,12 @@ audit), `idempotentHint` where the same call twice does no more than
 once, and `openWorldHint` for tools that message a guest. In Claude's
 connector settings, leave reads on and set the write tools to **Needs
 approval** while your team gets used to it.
+
+Each tool is also marked **Read**, **Write** or **Sensitive write**
+(`_meta` `kamra/classification`). A sensitive write can't simply be
+undone, messages a guest, or records or moves money (payments, refunds,
+deposits, waivers): ask for approval on every use. The full list is in
+the [MCP tool reference](mcp-tools.md).
 
 ## 1. Connect Claude (the usual path)
 
@@ -130,7 +149,8 @@ and add it again.
 ### n8n and other clients
 
 **Unattended workflows** (an n8n agent with nobody to click Allow): use
-an API key. Give the key's user MCP Read or MCP Manage, then send
+an API key, such as your personal connector key from Connect your AI
+(`mcp-…`: `/mcp` only, valid 90 days, then make a new one in Settings). Give the key's user MCP Read or MCP Manage, then send
 `Authorization: token <api_key>:<api_secret>` to `/mcp` with Streamable
 HTTP, and `X-Kamra-Property: <property>` if the user can reach more than
 one property.
@@ -146,8 +166,10 @@ server URL `https://pms.yourhotel.com/mcp`.
 
 If the origin is `http://` or `*.localhost`, Connect Claude is disabled:
 Anthropic cannot reach you. Use Claude Code against the same `/mcp`
-URL on that machine, or the stdio sidecar in `mcp/kamra_mcp.py` with a
-personal API key from Developers.
+URL on that machine, or the stdio sidecar in `mcp/kamra_mcp.py` with an
+API key from Developers or a service account key. The sidecar calls the
+REST API, so a personal connector key (`mcp-…`, `/mcp` only) won't work
+with it.
 
 ### Cloudflare / WAF
 

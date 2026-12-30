@@ -16,7 +16,16 @@
   "amount",
   "paid",
   "payment_mode",
-  "renewed_from"
+  "renewed_from",
+  "frozen_on",
+  "history",
+  "members",
+  "company",
+  "company_folio",
+  "voucher",
+  "discount",
+  "discount_reason",
+  "expiry_notice_sent"
  ],
  "fields": [
   {
@@ -69,7 +78,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Active\nExpired\nCancelled",
+   "options": "Active\nFrozen\nExpired\nCancelled",
    "default": "Active",
    "reqd": 1
   },
@@ -103,10 +112,68 @@
    "label": "Renewal Of",
    "options": "Recreation Membership",
    "read_only": 1
+  },
+  {
+   "fieldname": "frozen_on",
+   "fieldtype": "Date",
+   "label": "Frozen On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "history",
+   "fieldtype": "Table",
+   "label": "History",
+   "options": "Recreation Membership Change",
+   "read_only": 1
+  },
+  {
+   "fieldname": "members",
+   "fieldtype": "Table",
+   "label": "Family Members",
+   "options": "Recreation Membership Member"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Corporate Account"
+  },
+  {
+   "fieldname": "company_folio",
+   "fieldtype": "Link",
+   "label": "Company Bill",
+   "options": "Folio",
+   "read_only": 1
+  },
+  {
+   "fieldname": "voucher",
+   "fieldtype": "Link",
+   "label": "Voucher",
+   "options": "Discount Voucher",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount",
+   "fieldtype": "Currency",
+   "label": "Discount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_reason",
+   "fieldtype": "Data",
+   "label": "Discount Reason",
+   "read_only": 1,
+   "depends_on": "discount"
+  },
+  {
+   "fieldname": "expiry_notice_sent",
+   "fieldtype": "Date",
+   "label": "Expiry Notice Sent",
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-11-23 12:00:00.000000",
+ "modified": "2026-12-25 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Recreation Membership",
@@ -118,7 +185,8 @@
    "delete": 1,
    "read": 1,
    "write": 1,
-   "report": 1
+   "report": 1,
+   "give_discount": 1
   },
   {
    "role": "Hotel Admin",
@@ -126,7 +194,8 @@
    "delete": 1,
    "read": 1,
    "write": 1,
-   "report": 1
+   "report": 1,
+   "give_discount": 1
   },
   {
    "role": "Front Desk",

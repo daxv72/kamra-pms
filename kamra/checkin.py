@@ -228,7 +228,7 @@ def _unbilled_stay_money(res) -> tuple[float, float] | None:
 	after = _checkout_projection([res.name]).get(res.name)
 	if not after:
 		return None
-	held = flt(deposit_state(res).get("held"))
+	held = flt(sum(p["amount"] for p in deposit_state(res)["held_on"] if p["own"]))
 	return flt(after.paid) - held, max(0.0, flt(flt(after.due) + held, 6))
 
 
@@ -267,7 +267,8 @@ def _billing(res) -> dict:
 	elif payer == "OTA prepaid":
 		balance = 0.0
 	else:
-		balance = max(0.0, round(total - paid, 2))
+		from kamra.ledger import calc_digits
+		balance = max(0.0, round(total - paid, calc_digits(res.property)))
 	# a company's stay too: what the company pays is not the guest's to pay
 	if payer in ("Guest", "OTA, guest pays here", "Company"):
 		paid, balance = _unbilled_stay_money(res) or (paid, balance)
@@ -405,6 +406,7 @@ def _free_rooms(res) -> list[dict]:
 
 
 def _deposit(res) -> dict:
+	from kamra.ledger import calc_digits, cent_tol
 	from kamra.api import _deposit_state
 	from kamra.deposit import deposit_satisfied, deposit_state
 	sec = deposit_state(res)
@@ -412,7 +414,7 @@ def _deposit(res) -> dict:
 	sec_applies = flt(sec.get("required")) > 0 and sec.get("status") != "None"
 	adv_due = flt(adv.get("due")) if adv.get("can_take") else 0.0
 	return {
-		"applies": bool(sec_applies or adv_due > 0.009),
+		"applies": bool(sec_applies or adv_due > cent_tol(0.009, calc_digits(res.property))),
 		"satisfied": deposit_satisfied(res.name),
 		"security": sec,
 		"advance": adv,
@@ -449,12 +451,14 @@ def build_context(res, room_override: str | None = None) -> dict:
 	if room_override and not room["room_number"]:
 		room["room_number"] = frappe.db.get_value(
 			"Room", room_override, "room_number") or room_override
+	from kamra.ledger import calc_digits, cent_tol
 	deposit = _deposit(res)
 	records = _records(res)
 	payer = (records.get("billing_check") or {}).get("payer") or billing["payer"]
 	held = flt(deposit["security"].get("held"))
 	return {
 		"currency_symbol": _symbol(res.property),
+		"money_digits": calc_digits(res.property),
 		"records": records,
 		"ids": _ids(res, guest),
 		"billing": billing,
@@ -467,7 +471,7 @@ def build_context(res, room_override: str | None = None) -> dict:
 		"room_charges": {
 			"allowed": bool(cint(res.get("room_charges_allowed")
 			                     if res.get("room_charges_allowed") is not None else 1)),
-			"recommend_block": payer == "OTA prepaid" and held <= 0.009,
+			"recommend_block": payer == "OTA prepaid" and held <= cent_tol(0.009, calc_digits(res.property)),
 		},
 		"_guest": guest,
 	}
@@ -541,6 +545,68 @@ def early_arrival_to(res) -> str | None:
 	from kamra.business_date import get_business_date
 	today = max(get_business_date(res.property), nowdate())
 	return today if str(res.check_in_date) > today else None
+
+
+def audit_overdue(property: str) -> str | None:
+	"""The open business date when its night audit is overdue and the
+	property blocks check-in for it (block_check_in_audit_pending), else
+	None. Overdue: the business date is before the property's calendar date
+	and the day's audit time (night_audit_time + grace) has passed, or it is
+	two or more days behind. Between midnight and the audit time the open
+	date is yesterday by design, so that is not overdue."""
+	from datetime import timedelta
+
+	from frappe.utils import getdate
+
+	from kamra.business_date import get_business_date
+	from kamra.folio import audit_clock, audit_due_at
+	from kamra.settings import get_setting
+	if not cint(get_setting(property, "block_check_in_audit_pending")):
+		return None
+	now = audit_clock(property)
+	today = now.date()
+	bd = getdate(get_business_date(property))
+	if bd >= today:
+		return None
+	if bd < today - timedelta(days=1) or now >= audit_due_at(property, today):
+		return str(bd)
+	return None
+
+
+def audit_block(res) -> dict | None:
+	"""What the check-in screen shows when the audit is overdue: the open
+	date, and whether the user approves themselves or picks a supervisor."""
+	# a walk-in (also one deferred to the guided check-in) is never turned
+	# away for a late audit, as walk_in books it on the calendar date
+	if res.status != "Confirmed" or res.get("source") == "Walk-in":
+		return None
+	bd = audit_overdue(res.property)
+	if not bd:
+		return None
+	from kamra.authz import is_supervisor, supervisors_for
+	mine = is_supervisor()
+	return {"business_date": bd, "can_approve": mine,
+	        "approvers": [] if mine else supervisors_for(res.property)}
+
+
+def assert_audit_closed(res, supervisor: str | None = None,
+                        supervisor_pin=None) -> str | None:
+	"""Refuse a check-in while the night audit is overdue (audit_overdue),
+	unless a supervisor approves: the caller, or one who types their own
+	PIN here, as for a cash refund over the limit. Walk-ins are never
+	blocked. Returns the approving supervisor when the block was lifted."""
+	block = audit_block(res)
+	if not block:
+		return None
+	if block["can_approve"]:
+		return frappe.session.user
+	if not supervisor:
+		frappe.throw(_("The night audit for {0} has not run, so check-in "
+		               "is blocked. Close the day in End of Day, or have a supervisor "
+		               "approve this check-in.").format(block["business_date"]),
+		             title=_("Night audit overdue"))
+	from kamra.authz import verify_supervisor
+	return verify_supervisor(res.property, supervisor, supervisor_pin)
 
 
 def after_check_in(res) -> dict | None:
@@ -703,6 +769,9 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		"rooms": _free_rooms(res) if not res.room else [],
 		# booked to arrive after today: check_in moves the arrival here
 		"early_arrival_to": early_arrival_to(res),
+		# the night audit is overdue: check_in needs a supervisor (or the
+		# property turned the block off)
+		"audit_block": audit_block(res),
 		"request_presets": [{"key": k, "label": v[0], "priced": bool(v[3])}
 		                    for k, v in REQUEST_PRESETS.items()],
 		# the deposit step takes money: is the operator's till open, or can
@@ -965,6 +1034,7 @@ def bill_room_to_ota_account(reservation: str, company: str | None = None, creat
 			  "the room to it later with Change company on the bill.").format(
 				name, " ".join(blocked.reasons)),
 			CreditBlocked, title=_("Company credit"))
+	frappe.db.set_value("Corporate Account", company, "travel_agent", 1)
 	res.reload()
 	record_step(res, "billing_check", "done", payer="Company",
 	            note=_("Room billed to {0}").format(name))

@@ -1,31 +1,31 @@
 import json
 import os
 import re
+import secrets
 from html import escape
 
 import frappe
 from frappe.utils import get_url, strip_html
 
 from kamra.branding import product_name
+from kamra.csrf import session_csrf_token
 
 # The SPA owns its own routing; never cache the boot shell.
 no_cache = 1
 
 
 def get_context(context):
-	"""Serve the built React SPA shell with the session CSRF token injected.
+	"""Serve the built React SPA shell with the session CSRF token injected
+	(staff paths only) under a Content-Security-Policy.
 
 	The front-end is built by Vite into kamra/public/frontend (served by Frappe
 	at /assets/kamra/frontend/). We read that index.html at request time — so
 	asset hashes never need to be hard-coded — and inject window.csrf_token so
 	the SPA can POST to whitelisted endpoints once the user is logged in.
 	"""
-	# Website Settings.home_page = "kamra" serves this shell at "/", but the
-	# router's basename is /kamra: nothing matches and the page renders blank.
 	path = frappe.request.path if frappe.request else "/kamra"
-	if path != "/kamra" and not path.startswith("/kamra/"):
-		frappe.local.flags.redirect_location = "/kamra"
-		raise frappe.Redirect(302)
+	if path.strip("/") in ("", "index"):
+		_leave_front_page()
 
 	index_path = frappe.get_app_path("kamra", "public", "frontend", "index.html")
 	if not os.path.exists(index_path):
@@ -41,15 +41,27 @@ def get_context(context):
 	with open(index_path, encoding="utf-8") as f:  # nosemgrep: frappe-security-file-traversal -- serves the app's own built index.html from a fixed app path, not user input
 		html = f.read()
 
-	csrf = frappe.sessions.get_csrf_token()
+	booking = bool(_BOOKING.match(path))
 	# The socket.io namespace is the site name, which is not the hostname on
 	# a custom domain - without it live updates silently never arrive.
 	site = json.dumps(frappe.local.site).replace("<", "\\u003c")
-	boot = f'<script>window.csrf_token = "{csrf}"; window.kamra_site = {site};</script>'
+	boot = f"window.kamra_site = {site};"
+	# The booking pages run the hotel's GA/Meta tags and never need the token
+	# (guest calls are exempt); a staff session that opens one fetches it on
+	# its first refused POST (api.ts refreshCsrfToken).
+	if not booking:
+		boot = f'window.csrf_token = "{session_csrf_token()}"; ' + boot
+	elif frappe.session.user != "Guest":
+		# a signed-in session never loads the hotel's trackers (lib/tracking.ts):
+		# they could read this origin's API as that user, and staff testing the
+		# page are not visitors or conversions
+		boot += " window.kamra_signed_in = true;"
+	nonce = secrets.token_urlsafe(16)
+	frappe.local.response_headers["Content-Security-Policy"] = _csp(nonce, booking)
 	# Inject before the module script so the token is set before the app boots.
-	html = html.replace("</head>", boot + "</head>", 1)
+	html = html.replace("</head>", f'<script nonce="{nonce}">{boot}</script></head>', 1)
 	html = _with_default_title(html)
-	html = _with_meta(html, frappe.request.path if frappe.request else "/")
+	html = _with_meta(html, path)
 
 	context.spa_html = html
 	context.no_cache = 1
@@ -71,6 +83,57 @@ def _with_default_title(html: str) -> str:
 		count=1,
 		flags=re.S,
 	)
+
+
+def _leave_front_page():
+	"""The SPA only draws under /kamra, so the bare address must go somewhere:
+	staff to their desk, guests to the booking page once there are rooms to
+	sell, everyone else to sign-in."""
+	target = "/kamra"
+	if frappe.session.user == "Guest":
+		live = frappe.get_all("Property", {"booking_engine_enabled": 1, "disabled": 0}, pluck="name")
+		if live and frappe.db.exists("Room", {"property": ("in", live)}):
+			target = "/kamra/book"
+	query = frappe.request.query_string.decode("latin-1")  # keeps ad and campaign tags
+	frappe.local.flags.redirect_location = target + (f"?{query}" if query else "")
+	# 302: the answer changes when rooms are added or someone signs in
+	raise frappe.Redirect(302)
+
+
+# Guest booking pages: GA4 and Meta Pixel load here after consent (lib/tracking.ts).
+_BOOKING = re.compile(r"^/kamra/(?:book|stay)(?:/|$)")
+_TRACKER_SCRIPTS = "https://www.googletagmanager.com https://connect.facebook.net"
+_TRACKER_CONNECT = (
+	"https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com"
+	" https://*.g.doubleclick.net https://www.google.com https://www.facebook.com https://connect.facebook.net"
+)
+
+
+def _csp(nonce: str, booking: bool) -> str:
+	"""Scripts only from this site (the built app has no inline script; the
+	boot script carries the nonce), plus the trackers on booking pages.
+	Images and video come from wherever the hotel hosts them; maps embed
+	Google or OpenStreetMap. Not framed by other sites: the booking page is
+	linked to, not embedded."""
+	script = f"'self' 'nonce-{nonce}'" + (f" {_TRACKER_SCRIPTS}" if booking else "")
+	connect = "'self'" + (f" {_TRACKER_CONNECT}" if booking else "")
+	return "; ".join((
+		"default-src 'self'",
+		f"script-src {script}",
+		# React style props are CSSOM (not governed); receipt/report previews
+		# and rich-text descriptions carry style attributes and <style> blocks
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob: https:",
+		"media-src 'self' data: blob: https:",
+		"font-src 'self' data:",
+		f"connect-src {connect}",
+		"frame-src https://maps.google.com https://www.google.com https://www.openstreetmap.org",
+		"worker-src 'self'",
+		"manifest-src 'self'",
+		"object-src 'none'",
+		"base-uri 'self'",
+		"frame-ancestors 'self'",
+	))
 
 
 # Link previews and most crawlers never run the SPA, so the guest pages get

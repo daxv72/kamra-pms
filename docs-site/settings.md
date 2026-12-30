@@ -36,7 +36,7 @@ each page title lists those roles; Hotel Admin can change all of them.
 | Property | Name, legal name, short code (numbers allowance vouchers; changing it starts a new series, invoice numbers are not affected), logo, country (which selects the tax and invoicing pack), currency, time zone, address, tax registration number, invoice footer (your own lines under the tax note on every invoice, such as a company's CIN and bank details for transfers) | [Country setup](/country-setup) |
 | Stay policies | Check-in and check-out times, minimum stay, free cancellation window, cancellation, no-show and early departure charges, deposits | [Reservations](/reservations) |
 | Privacy & data | How long guest data and messages are kept, the privacy contact | |
-| Front Desk | Arrivals, guest alerts (WhatsApp room charge messages), holds, no-shows and the day view | [Front desk](/front-desk) |
+| Front Desk | Arrivals, guest messages, guest alerts (WhatsApp room charge messages), messages after the stay, holds, no-shows and the day view | [Front desk](/front-desk) |
 | Housekeeping | Task deadlines, room turnover and laundry pricing | [Housekeeping](/housekeeping) |
 | Operations | Guest request deadlines by priority | [Operations](/operations) |
 | F&B | Auto-accept KOT, void slips, table reservation window, kitchen printers, POS speed check | [F&B](/fnb#settings) |
@@ -140,7 +140,8 @@ on. Hotel Admin only.
 
 The choice is for the whole site, not one property. A language you
 switch off is kept: a browser that had it selected comes back to it if
-you switch it on again. Until then the staff app uses English. Guests
+you switch it on again. Until then the staff app uses the site's own
+language, or English. Guests
 fall back to the property's booking language when that one is still on,
 then to English. A language added in a later release is on until you
 switch it off.
@@ -148,7 +149,9 @@ switch it off.
 ## Appearance
 
 **Settings → Appearance** sets the theme (light, dark or follow the
-system) and the language for this browser only. The list is the
+system) and the language for this browser only. Until someone picks one,
+Kamra opens in the language chosen at sign-up (**System Settings →
+Language** in Desk), or English if that language is off. The list is the
 languages switched on under **Settings → Languages**. A right-to-left
 language, such as Arabic, flips the layout.
 

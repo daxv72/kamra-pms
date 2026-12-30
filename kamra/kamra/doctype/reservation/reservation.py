@@ -18,6 +18,25 @@ class InventoryRefused(frappe.ValidationError):
 # fallback, so the two can never drift apart.
 NON_VILLA_SQL = "(rt.room_category != 'Villa' OR rt.room_category IS NULL)"
 
+# The price and what was paid: set by the pricing engine and Kamra's own
+# endpoints (set_stay_total, amend_stay, payments), never by a plain edit.
+_MONEY_FIELDS = ("auto_price", "amount_before_tax", "tax_amount", "amount_after_tax",
+                 "advance_paid", "advance_due", "agreed_rate", "discount_amount",
+                 "voucher_cap", "commission_amount", "cancellation_fee",
+                 "exempt_tax_amount", "levy_exempt", "over_capacity_charge",
+                 "rate_lock_key", "price_kept_for", "package_override")
+_MONEY_ROWS = {"night_rates": ("stay_date", "rate", "gst_rate", "meal_amount",
+                               "hand_price", "demand_premium_pct"),
+               "addons": ("experience", "qty", "rate", "amount", "gst_rate",
+                          "levy_percent", "posted")}
+
+
+def _money_rows(doc, table) -> list[tuple]:
+	return [tuple(str(r.get(f)) if f == "stay_date" else
+	              (round(flt(r.get(f)), 6) if f != "experience" else r.get(f))
+	              for f in _MONEY_ROWS[table])
+	        for r in doc.get(table) or []]
+
 
 def _nights_between(check_in, check_out) -> list[str]:
 	"""The stay's nights as YYYY-MM-DD."""
@@ -27,8 +46,10 @@ def _nights_between(check_in, check_out) -> list[str]:
 
 def _night_basis(doc) -> list[tuple]:
 	"""A booking's locked nights, to tell whether a save brought new ones."""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(doc.property)
 	return sorted((str(getdate(r.stay_date)), round(flt(r.rate), 4),
-	               round(flt(r.gst_rate), 2), round(flt(r.get("hand_price")), 2))
+	               round(flt(r.gst_rate), 2), round(flt(r.get("hand_price")), digits))
 	              for r in doc.get("night_rates") or [])
 
 
@@ -124,8 +145,17 @@ def villa_lockout_bookings(property: str, room_type: str | None, check_in,
 	A property with no villa type never matches (the join finds nothing)."""
 	if not room_type:
 		return []
-	side = NON_VILLA_SQL if is_entire_place(room_type) \
-		else "rt.room_category = 'Villa'"
+	villa = is_entire_place(room_type)
+	if not villa and not frappe.db.sql(
+			"""SELECT name FROM `tabRoom Type` WHERE property = %s
+			   AND room_category = 'Villa' LIMIT 1"""
+			+ (" LOCK IN SHARE MODE" if for_update else ""), property):
+		# no whole villa here to lock a room out: skip the scan (and, on the
+		# write path, its lock on every live stay of the property) (#984).
+		# A current read when locking, so a villa type added since this
+		# transaction began is still seen
+		return []
+	side = NON_VILLA_SQL if villa else "rt.room_category = 'Villa'"
 	return frappe.db.sql(  # nosemgrep: frappe-sql-format-injection -- interpolated text is module constants (_LIVE_SQL, NON_VILLA_SQL) or a fixed clause; every value is bound
 		f"""
 		SELECT r.name, r.check_in_date, r.check_out_date FROM `tabReservation` r
@@ -290,16 +320,10 @@ class Reservation(Document):
 		if self.voucher and not frappe.flags.get("kamra_skip_voucher_consume"):
 			from kamra.pricing import consume_voucher_use
 			consume_voucher_use(self.voucher)
-		# WhatsApp booking confirmation - enqueued so a booking never
-		# waits on Meta; skipped entirely unless the property connected
-		# its own number (Channel Provider Connection, Meta Business)
+		# booking confirmation by email / WhatsApp, as the property set it
+		# (kamra.guest_messages) - enqueued so a booking never waits on it
 		if self.status == "Confirmed":
-			from kamra import whatsapp
-			if whatsapp.has_connection(self.property):
-				frappe.enqueue(
-					"kamra.whatsapp.notify_booking_confirmed",
-					reservation=self.name, queue="short",
-					enqueue_after_commit=True)
+			self._notify_confirmed()
 		# ADR-009: open deposit liability when property policy requires one.
 		try:
 			from kamra.deposit import ensure_deposit_for_reservation
@@ -416,7 +440,17 @@ class Reservation(Document):
 		return (str(old.check_in_date), str(old.check_out_date), old.room_type) \
 			!= (str(self.check_in_date), str(self.check_out_date), self.room_type)
 
+	def load_doc_before_save(self, *, raise_exception: bool = False):
+		# Frappe locks this booking's row here, before validate() locks the
+		# property. A new booking takes the property first, then reservation
+		# rows: the opposite order, a deadlock when both run at once. Take the
+		# property first on every save, as booking does. (#985)
+		if not self.is_new() and self.property:
+			lock_property_for_inventory(self.property)
+		return super().load_doc_before_save(raise_exception=raise_exception)
+
 	def validate(self):
+		self.guard_client_edit()
 		# Before any other inventory lock, so villa vs room and category
 		# capacity take this row in the same order as booking and accept.
 		if self.property:
@@ -448,6 +482,9 @@ class Reservation(Document):
 		self.split_held_nights_again()
 		self.follow_new_dates()  # see whole_price_change
 		self.apply_pricing()
+		from kamra import tax_exempt
+		tax_exempt.guard(self)
+		tax_exempt.stay_totals(self)
 		self.stamp_room_assignment()
 
 	def validate_levy_exempt(self):
@@ -462,6 +499,23 @@ class Reservation(Document):
 			if before is None or cint(before.get("levy_exempt")):
 				return
 		refuse_levy_exempt_by_pack(self.property)
+
+	def guard_client_edit(self):
+		"""A plain edit (Desk, /api/resource, frappe.client) may not set the
+		stay's price or what was paid: that would mark a booking paid or price
+		it at 1 with no rate right, reason or log. Notes, contacts and the
+		like stay editable; the price goes through Kamra's endpoints."""
+		from kamra.authz import generic_edit
+		# money_correction: kamra.api.correct_stay_money, which checked the rate right
+		if self.flags.money_correction or not generic_edit():
+			return
+		old = (None if self.is_new() else self.get_doc_before_save()) \
+			or frappe.new_doc("Reservation")
+		# `or 0`: 100 from a client and 100.0 from the database are the same
+		if any((self.get(f) or 0) != (old.get(f) or 0) for f in _MONEY_FIELDS) \
+				or any(_money_rows(self, t) != _money_rows(old, t) for t in _MONEY_ROWS):
+			frappe.throw(_("A booking's price and payments are changed from the booking's "
+			               "own screen, not by editing the record."), frappe.PermissionError)
 
 	def stamp_room_assignment(self):
 		"""Who put the guest in this room, and when. Every writer that
@@ -507,8 +561,12 @@ class Reservation(Document):
 		# Season that already prices those nights.
 		from kamra.pricing import stay_season_rules
 
+		# package_override is stored, set only by create_booking after the
+		# rate right and a reason (a plain edit can't touch it: _MONEY_FIELDS),
+		# so later saves - check-in, a room move - keep the exception
 		rules = stay_season_rules(self.property, self.check_in_date,
-		                          self.check_out_date, self.room_type)
+		                          self.check_out_date, self.room_type,
+		                          skip_package_minimum=bool(self.get("package_override")))
 		if rules["minimum_nights"] > nights:
 			frappe.throw(
 				_("{0} needs a stay of at least {1} nights.").format(
@@ -525,8 +583,11 @@ class Reservation(Document):
 				self.has_value_changed(f) for f in (
 					"check_in_date", "check_out_date", "room_type", "rate_plan"))):
 			from kamra.pricing import assert_stay_restrictions
+			# the cut-off and max advance judge when a stay is booked: a stay
+			# already on the books keeps its place when only its type or end moves
 			assert_stay_restrictions(self.property, self.room_type, self.rate_plan,
-			                         self.check_in_date, self.check_out_date)
+			                         self.check_in_date, self.check_out_date,
+			                         lead_time=self.is_new() or self.has_value_changed("check_in_date"))
 
 	def validate_status_transition(self):
 		if self.is_new():
@@ -795,7 +856,7 @@ class Reservation(Document):
 		nights; after a date, room-type or party change, the typed nights
 		still in the stay are kept and Kamra prices the others. With none
 		left the booking goes back to auto pricing."""
-		if self.get("auto_price") or not self.room_type:
+		if self.get("auto_price") or not self.room_type or self.flags.get("keep_price"):
 			return
 		if not any(flt(r.get("hand_price")) > 0 for r in self.get("night_rates") or []):
 			return  # priced by hand as a whole (OTA total, desk amount)
@@ -882,6 +943,8 @@ class Reservation(Document):
 		without what the bill adds on top. False for an amount edited apart
 		from its nights, and for a booking whose dates were changed while its
 		total stood still (every stored night still adds up to it)."""
+		from kamra.ledger import calc_digits, cent_tol
+		digits = calc_digits(self.property)
 		total = flt(self.amount_after_tax)
 
 		def span(dates):
@@ -890,7 +953,7 @@ class Reservation(Document):
 			high = sum(sum(self._night_money(r)) for r in rows)
 			if rows:
 				high += sum(self._fixed_levy_money(len(rows), rows[0].gst_rate))
-			return len(rows), low, high, 0.01 * (len(rows) + 1)
+			return len(rows), low, high, cent_tol(0.01, digits) * (len(rows) + 1)
 
 		from kamra.ledger import rounding_slack
 		extra = rounding_slack(self.property)
@@ -970,8 +1033,10 @@ class Reservation(Document):
 		an exempt stay."""
 		from kamra.pricing import fixed_levy_night, fixed_levy_nights
 		prop = frappe.get_cached_doc("Property", self.property)
+		from kamra.ledger import calc_digits
+		digits = calc_digits(self.property)
 		one = flt(fixed_levy_night(prop, self.adults, self.children,
-		                           cint(self.get("levy_exempt"))), 2)
+		                           cint(self.get("levy_exempt"))), digits)
 		base = one * fixed_levy_nights(prop, nights)
 		return base, base * flt(gst) / 100 if self._levy_is_taxed() else 0.0
 
@@ -992,9 +1057,11 @@ class Reservation(Document):
 		"""Put new dates on a whole-price booking (whole_price_change). A save
 		that brings its own total or its own night rows (a channel's modify, an
 		amount changed by hand) is left as it is."""
+		from kamra.ledger import calc_digits, cent_tol
+		digits = calc_digits(self.property)
 		before = self.get_doc_before_save()
 		if not before or before.get("auto_price") \
-				or abs(flt(before.amount_after_tax) - flt(self.amount_after_tax)) >= 0.005 \
+				or abs(flt(before.amount_after_tax) - flt(self.amount_after_tax)) >= cent_tol(0.005, digits) \
 				or _night_basis(before) != _night_basis(self):
 			return
 		change = self.whole_price_change(before.check_in_date, before.check_out_date)
@@ -1074,6 +1141,9 @@ class Reservation(Document):
 		             extras_carry_levy=carries,
 		             check_voucher_limits=check_voucher_limits,
 		             check_restrictions=False,
+		             override_package=bool(self.get("package_override")),
+		             # early-bird / last-minute count from the day it was booked
+		             booked_on=None if self.is_new() else getdate(self.creation),
 		             exclude_reservation=None if self.is_new() else self.name)
 
 	def apply_pricing(self):
@@ -1094,8 +1164,10 @@ class Reservation(Document):
 			self.voucher_cap = 0
 		inputs = self.quote_inputs()
 		key = self.rate_lock_key_for(inputs)
+		# keep_price: a save that only corrects a record (see change_booking_source)
+		# must not re-price, even when the lock is older than the rate card
 		if (not self.is_new() and self.get("night_rates")
-				and self.get("rate_lock_key") == key
+				and (self.get("rate_lock_key") == key or self.flags.get("keep_price"))
 				and not self.has_value_changed("auto_price")):
 			# the rooms keep their price; the levy the pack bills may have moved
 			self.sync_pack_levy()
@@ -1131,11 +1203,12 @@ class Reservation(Document):
 		# get their adjustment lines): the totals follow the same nights
 		d_base, d_tax = self.set_night_rates(q)
 		if d_base or d_tax:
-			self.amount_before_tax = round(flt(self.amount_before_tax) + d_base, 2)
-			self.tax_amount = round(flt(self.tax_amount) + d_tax, 2)
-			from kamra.ledger import booked_total
+			from kamra.ledger import booked_total, calc_digits
+			digits = calc_digits(self.property)
+			self.amount_before_tax = round(flt(self.amount_before_tax) + d_base, digits)
+			self.tax_amount = round(flt(self.tax_amount) + d_tax, digits)
 			self.amount_after_tax = booked_total(self.property, round(
-				flt(self.amount_before_tax) + flt(self.tax_amount), 2))
+				flt(self.amount_before_tax) + flt(self.tax_amount), digits))
 		self.rate_lock_key = key
 		self._apply_commission()
 
@@ -1396,6 +1469,7 @@ class Reservation(Document):
 		Mutates `rows` so each charged night carries what the folio will
 		hold for it. Returns {base, tax} - the change against the quote's
 		totals - plus `lines` to post and `nights` for a preview."""
+		from kamra.ledger import calc_digits, cent_tol
 		out = {"base": 0.0, "tax": 0.0, "lines": [], "nights": [],
 		       "policy": None}
 		if self.is_new() or not rows:
@@ -1538,7 +1612,7 @@ class Reservation(Document):
 				continue
 			new, new_gst = flt(row["rate"]), flt(row["gst_rate"])
 			base, gst = c["base"], c["gst_rate"]
-			changed = abs(new - base) >= 0.01 or (correct and abs(new_gst - gst) >= 0.01)
+			changed = abs(new - base) >= cent_tol(0.01, digits) or (correct and abs(new_gst - gst) >= cent_tol(0.01, digits))
 			action = "kept" if changed else "same"
 			if b:
 				pass  # never corrected or credited: nothing of it is on a folio
@@ -1579,7 +1653,7 @@ class Reservation(Document):
 				out["nights"].append({"date": night, "charged": c["base"],
 				                      "new": round(new, digits), "action": action})
 			row["rate"], row["gst_rate"] = round(base, digits), gst
-		out["base"], out["tax"] = round(out["base"], 2), round(out["tax"], 2)
+		out["base"], out["tax"] = round(out["base"], digits), round(out["tax"], digits)
 		return out
 
 	def _apply_commission(self):
@@ -1795,13 +1869,9 @@ class Reservation(Document):
 			self._notify_confirmed()
 
 	def _notify_confirmed(self):
-		from kamra import whatsapp
-		if whatsapp.has_connection(self.property):
-			frappe.enqueue(
-				"kamra.whatsapp.notify_booking_confirmed",
-				reservation=self.name, queue="short",
-				enqueue_after_commit=True,
-			)
+		from kamra.guest_messages import queue_confirmation
+		queue_confirmation(self)
+
 	def _occupied_rooms(self, checking_in=True) -> list[str]:
 		"""The rooms this stay holds: its assigned room, or for a whole-villa
 		booking whose villa type has no rooms of its own, the member rooms
@@ -1844,6 +1914,8 @@ class Reservation(Document):
 		reopened them)."""
 		self.db_set({"actual_check_out": None, "check_out_business_date": None},
 		            update_modified=False)
+		from kamra.desk_extras import reverse_stay_points
+		reverse_stay_points(self)
 		# occupied again; it stays Dirty (the guest used it) for the next service
 		for room in self._occupied_rooms(checking_in=False):
 			frappe.db.set_value("Room", room, "occupancy_status", "Occupied")
@@ -1890,6 +1962,8 @@ class Reservation(Document):
 			)
 			task.insert(ignore_permissions=True)
 		self.log_action("check_out", minutes_saved=12)
+		from kamra.desk_extras import earn_for_stay
+		earn_for_stay(self)
 
 	def log_action(self, action_type, minutes_saved=0):
 		from kamra.savings import log_action
@@ -1902,3 +1976,11 @@ class Reservation(Document):
 			minutes_saved=minutes_saved if self.source == "AI Agent" else 0,
 			rationale=f"Reservation {self.name} moved to {self.status}",
 		)
+
+
+def on_doctype_update():
+	"""Indexes for the locking reads in validate(): without them each
+	FOR UPDATE scans, and locks, every reservation. (#984)"""
+	frappe.db.add_index("Reservation", ["room_type", "status", "check_in_date"])
+	frappe.db.add_index("Reservation", ["room", "status", "check_in_date"])
+	frappe.db.add_index("Reservation", ["property", "status", "check_in_date"])

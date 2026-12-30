@@ -28,6 +28,8 @@ MODULE_ROLES = {
 	"events": {"Front Desk", "Revenue Manager"},
 	"finance": {"Finance", "Front Desk", "Night Auditor"},
 	"revenue": {"Revenue Manager"},
+	# hotel phones: missed wake-up calls, emergency calls, call charges waiting (kamra.pbx)
+	"phones": {"Front Desk", "Night Auditor"},
 }
 
 STAFF = ("Front Desk", "Night Auditor", "Housekeeping", "Housekeeping Supervisor",
@@ -316,11 +318,10 @@ def _seen_key(property: str) -> str:
 
 def visible_modules(property: str, user: str | None = None) -> list[str]:
 	"""The modules whose notifications this person sees on this property."""
-	from kamra.api import ALL_MODULES
+	from kamra.api import running_modules
 
 	roles = set(frappe.get_roles(user))
-	raw = frappe.db.get_value("Property", property, "enabled_modules")
-	running = [m.strip() for m in (raw or "").split(",") if m.strip()] or list(ALL_MODULES)
+	running = running_modules(property)
 	admin = bool(roles & set(ADMIN))
 	return [m for m in MODULE_ROLES
 	        if m in running and (admin or roles & MODULE_ROLES[m])]

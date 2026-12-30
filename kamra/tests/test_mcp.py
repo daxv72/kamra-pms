@@ -7,6 +7,7 @@ import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlparse
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -142,6 +143,14 @@ class TestMCPFrameworkAuth(unittest.TestCase):
 			mcp_http.after_request(self.context.request, response)
 			self.assertEqual(response.get_json(), {"issuer": "https://hotel.example"})
 
+	def test_connector_key_expires_after_its_last_day(self):
+		from datetime import date
+		key = "mcp-20270101-abc123"
+		self.assertFalse(mcp_http.connector_key_expired(key, today=date(2027, 1, 1)))
+		self.assertTrue(mcp_http.connector_key_expired(key, today=date(2027, 1, 2)))
+		# an mcp- key with no date in it is never good
+		self.assertTrue(mcp_http.connector_key_expired("mcp-abc123", today=date(2020, 1, 1)))
+
 
 class FakeRequest:
 	def __init__(self, method="GET", data=b"", headers=None, args=None, form=None):
@@ -245,7 +254,7 @@ class TestRemoteMCP(IntegrationTestCase):
 		self.assertEqual(status, 201)
 		return body["client_id"]
 
-	def _grant_tokens(self, user, *, property=None):
+	def _grant_tokens(self, user, *, property=None, scope="kamra.mcp"):
 		from frappe.utils import add_to_date, now_datetime
 
 		client_id = self._register()
@@ -256,7 +265,7 @@ class TestRemoteMCP(IntegrationTestCase):
 			"property": property or self.property,
 			"client": client_id,
 			"redirect_uri": "https://claude.ai/api/mcp/auth_callback",
-			"scope": "kamra.mcp",
+			"scope": scope,
 			"code_hash": mcp_oauth.hash_token("spent"),
 			"code_challenge": mcp_oauth.pkce_s256(verifier),
 			"code_expires": add_to_date(now_datetime(), minutes=5),
@@ -489,6 +498,112 @@ class TestRemoteMCP(IntegrationTestCase):
 		self.assertIsNone(refused)
 		self.assertEqual((grant.user, grant.property), ("mcp.agent@test.local", self.property))
 
+	def test_password_change_ends_the_api_secret_and_mcp_sign_ins(self):
+		email = "mcp.pwd@test.local"
+		auth = self._key_user(email)
+		bearer = "Bearer " + self._grant_tokens(email)["access_token"]
+		self.assertEqual(self._call(auth).status_code, 200)
+		self.assertEqual(self._call(bearer).status_code, 200)
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- the desk changes the password
+		app_token = frappe.get_doc({"doctype": "OAuth Bearer Token", "user": email, "status": "Active",
+		                            "access_token": frappe.generate_hash(length=30)})
+		app_token.db_insert()     # a token from one of Frappe's own OAuth apps
+		user = frappe.get_doc("User", email)
+		user.new_password = "Changed-pass-" + frappe.generate_hash(length=8)
+		user.save(ignore_permissions=True)
+		self.assertEqual(self._call(auth).status_code, 401)
+		self.assertEqual(self._call(bearer).status_code, 401)
+		self.assertEqual(frappe.db.get_value("OAuth Bearer Token", app_token.name, "status"), "Revoked")
+
+	def test_reset_link_ends_the_key_but_asking_for_a_reset_does_not(self):
+		from frappe.core.doctype.user.user import reset_user_data
+		email = "mcp.reset@test.local"
+		auth = self._key_user(email)
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- reset_password runs as anyone
+		# what reset_password runs before mailing the link: anyone may ask
+		frappe.get_doc("User", email).validate_reset_password()
+		self.assertEqual(self._call(auth).status_code, 200)
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- update_password, after the new password is stored
+		doc, _url = reset_user_data(email)
+		doc.validate_reset_password()
+		self.assertEqual(self._call(auth).status_code, 401)
+
+	def test_personal_connector_key_works_on_mcp_only(self):
+		import base64
+
+		from kamra import api
+		email = "mcp.connector@test.local"
+		self._key_user(email)
+		frappe.set_user(email)  # nosemgrep: frappe-setuser -- the staff member makes their own key
+		with patch.object(frappe.db, "commit"):
+			creds = api.my_connector_credentials.__wrapped__(self.property)
+		self.assertTrue(creds["api_key"].startswith(mcp_http.CONNECTOR_KEY_PREFIX))
+		auth = f"token {creds['api_key']}:{creds['api_secret']}"
+		self.assertEqual(self._call(auth).status_code, 200)
+		basic = "Basic " + base64.b64encode(
+			f"{creds['api_key']}:{creds['api_secret']}".encode()).decode()
+		try:
+			frappe.local.request = SimpleNamespace(path="/mcp", headers={"Authorization": auth})
+			mcp_http.connector_key_only_on_mcp()
+			for path, header in (("/api/method/kamra.api.get_folio", auth),
+			                     ("/api/resource/Guest", basic)):
+				frappe.local.request = SimpleNamespace(path=path, headers={"Authorization": header})
+				with self.assertRaises(frappe.PermissionError):
+					mcp_http.connector_key_only_on_mcp()
+			# Frappe would run `cmd` in place of /mcp
+			frappe.local.request = SimpleNamespace(path="/mcp", headers={"Authorization": auth})
+			frappe.form_dict["cmd"] = "frappe.client.get_list"
+			with self.assertRaises(frappe.PermissionError):
+				mcp_http.connector_key_only_on_mcp()
+			frappe.form_dict.pop("cmd")
+			# a key from the Developers page is not limited
+			frappe.local.request = SimpleNamespace(path="/api/resource/Guest", headers={
+				"Authorization": self._key_user("mcp.dev@test.local")})
+			mcp_http.connector_key_only_on_mcp()
+		finally:
+			frappe.local.request = None
+			frappe.form_dict.pop("cmd", None)
+
+	def test_expired_connector_key_is_refused_everywhere(self):
+		email = "mcp.expired@test.local"
+		self._key_user(email)
+		key, secret = "mcp-20200101-" + frappe.generate_hash(length=15), frappe.generate_hash(length=15)
+		user = frappe.get_doc("User", email)
+		user.api_key, user.api_secret = key, secret
+		user.save(ignore_permissions=True)
+		auth = f"token {key}:{secret}"
+		resp = self._call(auth)
+		self.assertEqual(resp.status_code, 401)
+		self.assertIn("Make a new one in Settings", resp.get_data(as_text=True))
+		try:
+			frappe.local.request = SimpleNamespace(path="/mcp", headers={"Authorization": auth})
+			with self.assertRaises(frappe.AuthenticationError):
+				mcp_http.connector_key_only_on_mcp()
+		finally:
+			frappe.local.request = None
+
+	def test_patch_ends_connector_keys_issued_before_the_mcp_prefix(self):
+		from frappe.utils.password import get_decrypted_password
+
+		from kamra.patches.v49 import end_old_connector_keys
+		from kamra.savings import log_action
+		old, new, admin = "mcp.oldkey@test.local", "mcp.newkey@test.local", "mcp.itadmin@test.local"
+		self._key_user(old)  # an unprefixed key, as my_connector_credentials made them
+		self._key_user(new)
+		self._key_user(admin)  # may be an integration's Developers-page key
+		frappe.get_doc("User", admin).add_roles("System Manager")
+		frappe.db.set_value("User", new, "api_key", mcp_http.new_connector_key())
+		for email in (old, new, admin):
+			log_action("connector_key_issued", "User", email, rationale="ut")
+		end_old_connector_keys.execute()
+		self.assertIsNone(get_decrypted_password("User", old, "api_secret", raise_exception=False))
+		self.assertTrue(get_decrypted_password("User", new, "api_secret", raise_exception=False))
+		self.assertTrue(get_decrypted_password("User", admin, "api_secret", raise_exception=False))
+		self.assertTrue(frappe.db.exists("Agent Action Log", {
+			"action_type": "connector_key_ended", "reference_name": old}))
+		self.assertFalse(frappe.db.exists("Agent Action Log", {
+			"action_type": "connector_key_ended", "reference_name": new}))
+
 	def test_api_key_wrong_secret_or_disabled_user_is_401(self):
 		auth = self._key_user("mcp.agent2@test.local")
 		self.assertEqual(self._call(auth[:-1] + "x").status_code, 401)
@@ -505,6 +620,75 @@ class TestRemoteMCP(IntegrationTestCase):
 		self.assertEqual(self._call(auth).status_code, 403)
 		resp = self._call(auth, **{"X-Kamra-Property": self.property})
 		self.assertEqual(resp.status_code, 200)
+
+	def test_api_key_accepts_url_encoded_property_header(self):
+		from urllib.parse import quote
+		auth = self._key_user("mcp.agent5@test.local", restrict=False)
+		utf8_prop = "Pousada O Paraíso do Thiago"
+		if not frappe.db.exists("Property", utf8_prop):
+			frappe.get_doc({
+				"doctype": "Property",
+				"property_name": utf8_prop,
+				"currency": "BRL",
+			}).insert(ignore_permissions=True)
+		resp = self._call(auth, **{"X-Kamra-Property": quote(utf8_prop)})
+		self.assertEqual(resp.status_code, 200)
+
+	def test_read_only_token_lists_and_runs_only_reads(self):
+		auth = "Bearer " + self._grant_tokens(
+			"Administrator", scope=mcp_oauth.READ_SCOPE)["access_token"]
+		tools = self._tools(auth)
+		self.assertIn("quote", tools)
+		self.assertNotIn("create_booking", tools)
+		self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools.values()))
+		self.assertTrue(all(t["_meta"]["kamra/classification"] == "read" for t in tools.values()))
+		resp = self._call(auth, "tools/call", {"name": "create_booking", "arguments": {}})
+		result = json.loads(resp.get_data(as_text=True))["result"]
+		self.assertTrue(result["isError"])
+		self.assertIn("read-only", result["content"][0]["text"])
+
+	def test_full_token_unchanged(self):
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- the grant is issued as admin
+		tokens = self._grant_tokens("Administrator")
+		self.assertEqual(tokens["scope"], "kamra.mcp")
+		tools = self._tools("Bearer " + tokens["access_token"])
+		self.assertIn("create_booking", tools)
+		self.assertIn("cancel_booking", tools)
+
+	def _authorize(self, **extra):
+		client_id = self._register()
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- the consent form is posted by the signed-in user
+		status, _ctype, location = mcp_oauth.handle_authorize_post({
+			"decision": "allow", "client_id": client_id,
+			"redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+			"code_challenge": mcp_oauth.pkce_s256("f" * 43), "state": "s",
+			"property": self.property, **extra,
+		})
+		self.assertEqual(status, 302, location)
+		code = parse_qs(urlparse(location).query)["code"][0]
+		return frappe.db.get_value(
+			"MCP OAuth Grant", {"code_hash": mcp_oauth.hash_token(code)}, "scope")
+
+	def test_consent_read_only_choice_sets_the_scope(self):
+		self.assertEqual(self._authorize(), "kamra.mcp")
+		self.assertEqual(self._authorize(access="full", scope="kamra.mcp"), "kamra.mcp")
+		self.assertEqual(self._authorize(access="read"), mcp_oauth.READ_SCOPE)
+		# a client that asked for read only never gets more
+		self.assertEqual(self._authorize(access="full", scope=mcp_oauth.READ_SCOPE),
+		                 mcp_oauth.READ_SCOPE)
+		self.assertIn(mcp_oauth.READ_SCOPE, mcp_oauth.authorization_server_doc()["scopes_supported"])
+
+	def test_consent_page_offers_read_only(self):
+		client_id = self._register()
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- the consent page is rendered for the signed-in user
+		status, _ctype, body = mcp_oauth.handle_authorize_get({
+			"response_type": "code", "client_id": client_id,
+			"redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+			"code_challenge": mcp_oauth.pkce_s256("e" * 43),
+			"code_challenge_method": "S256", "state": "s",
+		})
+		self.assertEqual(status, 200, body)
+		self.assertIn('name="access" value="read"', body)
 
 	def test_revoke_kills_access(self):
 		tokens = self._grant_tokens("Administrator")

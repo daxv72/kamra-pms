@@ -67,7 +67,14 @@ const toggle = (list: string[], value: string) =>
 /** Marketplace, Connected apps (IT only): read an app's signed manifest,
  *  consent to its scopes and properties, hand over a one-time pairing code,
  *  and disconnect. */
-export default function ConnectApp() {
+export default function ConnectApp({
+  canTrust = false,
+  address,
+}: {
+  canTrust?: boolean
+  /** a Marketplace app card's Connect: check this address (n changes per click) */
+  address?: { url: string; n: number }
+}) {
   const { t } = useT()
   const [reg, setReg] = useState<Registry | null>(null)
   const [url, setUrl] = useState("")
@@ -98,15 +105,21 @@ export default function ConnectApp() {
     }
   }
 
-  async function check() {
+  async function check(address = url) {
     setCode(null)
-    const p = await run(() => call<Preview>("kamra.apps.preview", { app_url: url.trim() }))
+    setUrl(address)
+    const p = await run(() => call<Preview>("kamra.apps.preview", { app_url: address.trim() }))
     if (!p) return
     setPreview(p)
     setScopes(p.scopes.map((s) => s.scope))
     const here = getCurrentProperty()
     setProps(p.properties.some((x) => x.name === here) && here ? [here] : [])
   }
+
+  useEffect(() => {
+    if (address?.url) void check(address.url)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address?.n])
 
   async function approve() {
     const c = await run(() =>
@@ -149,12 +162,12 @@ export default function ConnectApp() {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          <Button disabled={busy || !url.trim()} onClick={check}>
+          <Button disabled={busy || !url.trim()} onClick={() => check()}>
             <PlugZap className="size-4" aria-hidden />
             {t("Connect")}
           </Button>
         </div>
-        <label className="flex items-center gap-2 text-xs text-zinc-500">
+        {canTrust ? <label className="flex items-center gap-2 text-xs text-zinc-500">
           <input
             type="checkbox"
             checked={!!reg?.unsigned_allowed}
@@ -164,7 +177,7 @@ export default function ConnectApp() {
             }
           />
           {t("Allow unsigned apps (self-hosted apps you run yourself)")}
-        </label>
+        </label> : null}
 
         {preview && (
           <div className="space-y-3 rounded-lg bg-zinc-50 p-3">

@@ -2,10 +2,14 @@
 
 Deterministic by design: agents and humans both get quotes from this module;
 no LLM ever computes money. Resolution order per night:
-  season-adjusted occupancy rate -> long-stay discount (guardrail floor)
+  season-adjusted occupancy rate -> long-stay discount -> early-bird or
+  last-minute discount (both above the guardrail floor)
   -> rate-plan modifier -> meal plan -> voucher discount -> tax.
 """
 
+import functools
+import re
+import unicodedata
 from decimal import Decimal
 
 import frappe
@@ -256,26 +260,115 @@ def demand_adjust(property: str, room_type: str, date, rate: Decimal,
 	return rate, tier
 
 
+_CANONICAL_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_WEEKDAY_ALIASES = {
+	"mon": "mon", "monday": "mon", "lun": "mon", "lunes": "mon",
+	"seg": "mon", "segunda": "mon", "segunda-feira": "mon", "segunda feira": "mon", "2a": "mon",
+	"tue": "tue", "tues": "tue", "tuesday": "tue", "mar": "tue", "martes": "tue",
+	"ter": "tue", "terca": "tue", "terca-feira": "tue", "terca feira": "tue", "3a": "tue",
+	"wed": "wed", "wednesday": "wed", "mie": "wed", "mier": "wed", "miercoles": "wed",
+	"qua": "wed", "quarta": "wed", "quarta-feira": "wed", "quarta feira": "wed", "4a": "wed",
+	"thu": "thu", "thur": "thu", "thurs": "thu", "thursday": "thu", "jue": "thu", "jueves": "thu",
+	"qui": "thu", "quinta": "thu", "quinta-feira": "thu", "quinta feira": "thu", "5a": "thu",
+	"fri": "fri", "friday": "fri", "vie": "fri", "viernes": "fri",
+	"sex": "fri", "sexta": "fri", "sexta-feira": "fri", "sexta feira": "fri", "6a": "fri",
+	"sat": "sat", "saturday": "sat", "sab": "sat", "sabado": "sat",
+	"sun": "sun", "sunday": "sun", "dom": "sun", "domingo": "sun",
+}
+_WEEKEND_ALIASES = {"weekend", "weekends", "fin de semana", "fines de semana", "fim de semana", "fds"}
+_WEEKDAY_GROUP_ALIASES = {
+	"weekday", "weekdays", "entre semana", "dia de semana", "dias de semana",
+	"dias uteis", "dia util", "dias habiles", "dia habil",
+}
+_ALL_DAYS_ALIASES = {"all", "every day", "everyday", "todos", "todas", "todos los dias", "todos os dias", "*"}
+
+
+def _strip_accents(value: str) -> str:
+	return unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
+
+
+def _resolve_days_set(days_of_week: str | None) -> set[str] | None:
+	"""Parse a day list into canonical 3-letter English abbreviations, or None when it covers every day."""
+	if not days_of_week or not str(days_of_week).strip():
+		return None
+	tokens = [t for t in re.split(r"[,;/|]+", str(days_of_week)) if t.strip()]
+	if not tokens:
+		return None
+	matched: set[str] = set()
+	for raw_tok in tokens:
+		tok = " ".join(_strip_accents(raw_tok).strip().lower().split())
+		if not tok:
+			continue
+		if tok in _ALL_DAYS_ALIASES:
+			return None
+		if tok in _WEEKEND_ALIASES:
+			matched.update(("sat", "sun"))
+		elif tok in _WEEKDAY_GROUP_ALIASES:
+			matched.update(("mon", "tue", "wed", "thu", "fri"))
+		elif tok in _WEEKDAY_ALIASES:
+			matched.add(_WEEKDAY_ALIASES[tok])
+		elif "-" not in tok and len(tok) >= 3 and tok[:3] in _WEEKDAY_ALIASES:
+			matched.add(_WEEKDAY_ALIASES[tok[:3]])
+		else:
+			matched.add(tok[:3])
+	if not matched or all(d in matched for d in _CANONICAL_DAYS):
+		return None
+	return matched
+
+
+def expand_day_ranges(days_of_week: str | None) -> str | None:
+	"""Rewrite day ranges as day lists: "mon-fri" -> "mon, tue, wed, thu, fri",
+	"fri-mon" wraps through the weekend. Returns None when a token is
+	neither a known day name nor a range of two. Used to repair lists saved
+	before ranges were refused (#1024)."""
+	out = []
+	for raw in re.split(r"[,;/|]+", str(days_of_week or "")):
+		tok = " ".join(_strip_accents(raw).lower().split())
+		if not tok or tok in _ALL_DAYS_ALIASES or tok in _WEEKEND_ALIASES \
+				or tok in _WEEKDAY_GROUP_ALIASES or tok in _WEEKDAY_ALIASES:
+			out.append(raw.strip())
+			continue
+		# try each hyphen as the split, so "segunda-feira-sexta-feira" works
+		ends = next(((_WEEKDAY_ALIASES[a], _WEEKDAY_ALIASES[b])
+		             for i, ch in enumerate(tok) if ch == "-"
+		             for a, b in [(tok[:i].strip(), tok[i + 1:].strip())]
+		             if a in _WEEKDAY_ALIASES and b in _WEEKDAY_ALIASES), None)
+		if not ends:
+			return None
+		i, j = _CANONICAL_DAYS.index(ends[0]), _CANONICAL_DAYS.index(ends[1])
+		out += [_CANONICAL_DAYS[(i + k) % 7] for k in range((j - i) % 7 + 1)]
+	return ", ".join(t for t in out if t)
+
+
+def canonical_days_of_week(days_of_week: str | None) -> str:
+	"""Normalize a day-of-week selector (EN/ES/PT/shorthands) into canonical 'mon, tue' or '' (every day)."""
+	for raw in re.split(r"[,;/|]+", str(days_of_week or "")):
+		tok = " ".join(_strip_accents(raw).lower().split())
+		# "mon-fri" would be saved as Monday alone, by its first three letters
+		if tok and not (tok in _ALL_DAYS_ALIASES or tok in _WEEKEND_ALIASES
+		                or tok in _WEEKDAY_GROUP_ALIASES or tok in _WEEKDAY_ALIASES
+		                or ("-" not in tok and tok[:3] in _WEEKDAY_ALIASES)):
+			frappe.throw(f"Days of week: '{raw.strip()}' is not a day. List each day, "
+			             "for example 'mon, tue, wed'.")
+	resolved = _resolve_days_set(days_of_week)
+	return ", ".join(d for d in _CANONICAL_DAYS if d in resolved) if resolved else ""
+
+
 def days_cover(days_of_week: str | None, day_abbr: str) -> bool:
 	"""Does a comma-separated day list cover this weekday?
 
 	A blank list runs every day; otherwise the weekday has to be listed, with
-	the weekend/weekday shorthands expanded. Shared by seasons, rate
-	guardrails and small-group pricing so all three read a day list the same
-	way - note that "weekend" means Sat+Sun, so a property whose weekend is
-	Fri+Sat spells the days out.
+	the weekend/weekday shorthands and EN/ES/PT names expanded. Shared by
+	seasons, rate guardrails and small-group pricing so all three read a day
+	list the same way - note that "weekend" means Sat+Sun, so a property
+	whose weekend is Fri+Sat spells the days out.
 	"""
-	if not days_of_week:
+	resolved = _resolve_days_set(days_of_week)
+	if resolved is None:
 		return True
-	normalized_days = set()
-	for d in (x.strip().lower() for x in str(days_of_week).split(",")):
-		if d in ("weekend", "weekends"):
-			normalized_days.update(["sat", "sun"])
-		elif d in ("weekday", "weekdays"):
-			normalized_days.update(["mon", "tue", "wed", "thu", "fri"])
-		else:
-			normalized_days.add(d[:3])
-	return day_abbr in normalized_days
+	day_key = _strip_accents(str(day_abbr or "")).strip().lower()
+	day_key = _WEEKDAY_ALIASES.get(day_key, day_key[:3])
+	return day_key in resolved
 
 
 def rail_for_day(guardrails, room_type: str | None, day_abbr: str):
@@ -308,12 +401,105 @@ def long_stay_rule(property: str, room_type: str, nights: int):
 	                                 1 if r.room_type else 0))
 
 
+# Booking Window Discount.rule
+EARLY_BIRD, LAST_MINUTE = "Early bird", "Last minute"
+
+
+def booking_window_rules(property: str, room_type: str, check_in, booked_on=None) -> list:
+	"""The early-bird and last-minute discounts a booking made on `booked_on`
+	(today when None) for an arrival on `check_in` earns. Early bird: booked
+	at least `days` days before arrival; last minute: at most `days` days
+	before. Room-type rules replace house-wide ones, as for long stays."""
+	lead = date_diff(check_in, booked_on or nowdate())
+	rules = [r for r in frappe.get_all(
+		"Booking Window Discount",
+		filters={"property": property, "disabled": 0,
+		         "room_type": ("in", [room_type, "", None])},
+		fields=["name", "rule", "days", "discount_type", "value", "room_type"])
+		if (lead >= cint(r.days) if r.rule == EARLY_BIRD else 0 <= lead <= cint(r.days))]
+	return [r for r in rules if r.room_type] or rules
+
+
+def booking_window_rate(rules: list, rate: Decimal):
+	"""(the lowest price `rules` give a night at `rate`, the rule giving it);
+	(rate, None) when none lowers it. Percent comes off the rate; Amount comes
+	off each night. Never below zero."""
+	best = (rate, None)
+	for r in rules:
+		v = _dec(r.value)
+		off = rate * (Decimal(1) - v / Decimal(100)) if r.discount_type == "Percent" else rate - v
+		off = max(off, Decimal(0))
+		if off < best[0]:
+			best = (off, r)
+	return best
+
+
 def _season_covers_day(season, day_abbr: str) -> bool:
 	return days_cover(season.days_of_week, day_abbr)
 
 
-def active_season(property: str, date, room_type: str | None = None):
+# Lookups the engine repeats for every night (the night's occupancy prices,
+# its season, the room type a derived one follows) are read once for a whole
+# quote, Rate calendar or ARI push: a function that loops over nights is
+# wrapped in price_cache. Only for the length of that call, so a price saved
+# after it (or between two calls) is always read fresh.
+PRICE_CACHE_DAYS = 92  # nights read at once, from the first one asked for
+
+
+def price_cache(fn):
+	@functools.wraps(fn)
+	def wrapper(*args, **kwargs):
+		if _price_cache() is not None:
+			return fn(*args, **kwargs)  # inside another priced call: share its reads
+		frappe.local.kamra_price_cache = {}
+		try:
+			return fn(*args, **kwargs)
+		finally:
+			frappe.local.kamra_price_cache = None
+	return wrapper
+
+
+def _price_cache() -> dict | None:
+	return getattr(frappe.local, "kamra_price_cache", None)
+
+
+def forget_prices(*_args) -> None:
+	"""Drop what the current priced call has read (a price was just saved)."""
+	cache = _price_cache()
+	if cache:
+		cache.clear()
+
+
+def _window_rows(key, day, load) -> list:
+	"""`load(first, last)`'s rows for the PRICE_CACHE_DAYS nights from `day`,
+	read once per price_cache call while `day` stays inside them."""
+	cache = _price_cache()
+	hit = cache.get(key)
+	if not hit or not hit[0] <= day <= hit[1]:
+		hit = cache[key] = (day, add_days(day, PRICE_CACHE_DAYS), load(day, add_days(day, PRICE_CACHE_DAYS)))
+	return hit[2]
+
+
+SEASON_FIELDS = ["name", "season_name", "adjustment_type", "adjustment_value",
+                 "extra_adult_price", "child_price", "days_of_week",
+                 "room_type", "rate_plan", "priority", "start_date", "end_date"]
+
+
+def own_price_plan(rate_plan: str | None) -> str | None:
+	"""`rate_plan` when it keeps its own nightly prices (Rate Plan
+	own_prices), else None: a plan that follows the room type's price."""
+	if rate_plan and frappe.db.get_value("Rate Plan", rate_plan, "own_prices"):
+		return rate_plan
+	return None
+
+
+def active_season(property: str, date, room_type: str | None = None,
+                  rate_plan: str | None = None):
 	"""The season that prices `date` for this room type, or None.
+
+	`rate_plan` (own_price_plan) reads only that plan's own seasons; without
+	it only the seasons of no plan count, so a plan's own prices never move
+	the room type's.
 
 	A season that names a room type moves only that room type's rate; one
 	with the field left blank is house-wide - "blank = all", as the Seasons
@@ -322,24 +508,35 @@ def active_season(property: str, date, room_type: str | None = None):
 	rate guardrails use. Called without a room_type only house-wide seasons
 	apply, so one room type's rate can never be charged for another.
 	"""
-	seasons = frappe.get_all(
-		"Season",
-		filters={
-			"property": property,
-			"disabled": 0,
-			"start_date": ("<=", date),
-			"end_date": (">=", date),
-			"room_type": ("in", [room_type, "", None]),
-		},
-		fields=["name", "season_name", "adjustment_type", "adjustment_value",
-		        "days_of_week", "room_type", "priority", "start_date", "end_date"],
-		order_by="priority desc",
-	)
+	day = getdate(date)
+	if _price_cache() is None:
+		seasons = frappe.get_all(
+			"Season",
+			filters={
+				"property": property,
+				"disabled": 0,
+				"start_date": ("<=", date),
+				"end_date": (">=", date),
+				"room_type": ("in", [room_type, "", None]),
+				"rate_plan": rate_plan or ("is", "not set"),
+			},
+			fields=SEASON_FIELDS,
+			order_by="priority desc",
+		)
+	else:
+		# every season of the house touching the window, filtered here the way
+		# the query above filters (kept in its priority order)
+		seasons = [s for s in _window_rows(("season", property), day, lambda lo, hi: frappe.get_all(
+			"Season", filters={"property": property, "disabled": 0,
+			                   "start_date": ("<=", hi), "end_date": (">=", lo)},
+			fields=SEASON_FIELDS, order_by="priority desc"))
+			if getdate(s.start_date) <= day <= getdate(s.end_date)
+			and (s.room_type or None) in (room_type or None, None)
+			and (s.rate_plan or None) == (rate_plan or None)]
 	if not seasons:
 		return None
 
-	from frappe.utils import getdate
-	day_abbr = getdate(date).strftime("%a").lower()
+	day_abbr = day.strftime("%a").lower()
 	todays = [s for s in seasons if _season_covers_day(s, day_abbr)]
 	if not todays:
 		return None
@@ -380,11 +577,12 @@ def is_final_price(season) -> bool:
 	return is_calendar_season(season) and season.adjustment_type == "Absolute"
 
 
-def is_calendar_night(property: str, date, room_type: str | None = None) -> bool:
+def is_calendar_night(property: str, date, room_type: str | None = None,
+                      rate_plan: str | None = None) -> bool:
 	"""Is this night priced by the Rate calendar? Only when its Season is the
 	one that prices it (a hotel's own season with a higher priority for the
 	room type wins, as it does over any other season)."""
-	return is_calendar_season(active_season(property, date, room_type))
+	return is_calendar_season(active_season(property, date, room_type, rate_plan))
 
 
 def seasoned_rate(season, rt, adults: int, children: int, date=None,
@@ -394,13 +592,118 @@ def seasoned_rate(season, rt, adults: int, children: int, date=None,
 
 	A price typed in the Rate calendar is the price of the room as sold, so
 	adults beyond its base occupancy and children pay their own price on top of
-	it. Every other season moves, or replaces, the party's occupancy rate."""
+	it. Every other season moves, or replaces, the party's occupancy rate.
+
+	A room type that follows another (parent_room_type) sells at the other's
+	rate for the same party and night, moved by its difference
+	(derived_price), unless a season, calendar price or night occupancy price
+	of its own covers the night: that overrides the link for its dates."""
+	set_here = night_occupancy(rt, date) if date is not None else {}
+	parent = rt.get("parent_room_type")
+	if parent and date is not None and not set_here and not (season and season.room_type == rt.name):
+		cache = _price_cache()
+		prt = cache.get(("room type", parent)) if cache is not None else None
+		if prt is None:
+			prt = frappe.get_doc("Room Type", parent)
+			if cache is not None:
+				cache[("room type", parent)] = prt
+		return derived_price(rt, seasoned_rate(
+			active_season(prt.property, date, parent), prt, adults, children, date,
+			allow_small_group=allow_small_group))
+	rt = with_night_occupancy(rt, set_here)
 	if is_final_price(season):
 		adults = max(1, int(adults or 1))
-		return (_dec(season.adjustment_value) + _extra_adult_charge(rt, adults)
+		# a one-guest price set for this very night beats the typed room price
+		room = (_dec(set_here["single_occupancy_price"])
+		        if adults == 1 and "single_occupancy_price" in set_here
+		        else _dec(season.adjustment_value))
+		return (room + _extra_adult_charge(rt, adults)
 		        + _child_charge(rt, adults, int(children or 0)))
+
+	def _season_val(field: str) -> Decimal:
+		if not season:
+			return Decimal(0)
+		raw = season.get(field) if hasattr(season, "get") else getattr(season, field, 0)
+		return max(Decimal(0), _dec(raw))
+
+	season_extra_adult = Decimal(0) if "extra_adult_price" in set_here else _season_val("extra_adult_price")
+	season_child = _season_val("child_price")
+	if season_extra_adult > 0 or season_child > 0:
+		adults_n = max(1, int(adults or 1))
+		children_n = int(children or 0)
+		overrides_zero: dict = {}
+		if season_extra_adult > 0:
+			overrides_zero["extra_adult_price"] = 0
+		if season_child > 0:
+			overrides_zero["child_price"] = 0
+		rt_base = with_night_occupancy(rt, overrides_zero)
+		base_total = apply_season(
+			season,
+			occupancy_rate(rt_base, adults_n, children_n, date,
+			               allow_small_group=allow_small_group),
+		)
+		counts_children = bool(rt.get("children_within_base_occupancy"))
+		guests = adults_n + children_n if counts_children else adults_n
+		small_priced = allow_small_group and _small_group_rate(rt, guests, date) is not None
+		if season_extra_adult > 0 and not small_priced and not (adults_n == 1 and rt.get("single_occupancy_price")):
+			base_total += _extra_adult_charge(
+				with_night_occupancy(rt, {"extra_adult_price": season_extra_adult}),
+				adults_n,
+			)
+		if season_child > 0 and not (small_priced and counts_children):
+			base_total += _child_charge(
+				with_night_occupancy(rt, {"child_price": season_child}),
+				adults_n,
+				children_n,
+				priced_per_head=small_priced,
+			)
+		return base_total
+
 	return apply_season(season, occupancy_rate(rt, adults, children, date,
 	                                           allow_small_group=allow_small_group))
+
+
+# Occupancy prices set for one night in the Rate calendar (Night Occupancy
+# Price): the one-guest price and the price per extra adult replace the room
+# type's own for that night. Blank (0) keeps the room type's.
+OCCUPANCY_FIELDS = ("single_occupancy_price", "extra_adult_price")
+
+
+def night_occupancy(rt, date) -> dict:
+	"""The occupancy prices set for this room type on this night only:
+	{field: price} for the ones set, {} when none is."""
+	name = rt.get("name")
+	if not name:
+		return {}
+	day = getdate(date)
+	if _price_cache() is None:
+		row = frappe.db.get_value("Night Occupancy Price", {"room_type": name, "date": day},
+		                          OCCUPANCY_FIELDS, as_dict=True)
+	else:
+		row = next((r for r in _window_rows(("night occupancy", name), day, lambda lo, hi: frappe.get_all(
+			"Night Occupancy Price", filters={"room_type": name, "date": ("between", [lo, hi])},
+			fields=["date", *OCCUPANCY_FIELDS], order_by="date"))
+			if getdate(r.date) == day), None)
+	return {f: row[f] for f in OCCUPANCY_FIELDS if flt(row[f])} if row else {}
+
+
+def with_night_occupancy(rt, set_here: dict):
+	"""`rt` with the night's occupancy prices (night_occupancy) on it."""
+	if not set_here:
+		return rt
+	out = frappe._dict(rt.as_dict() if hasattr(rt, "as_dict") else rt)
+	out.update(set_here)
+	return out
+
+
+def derived_price(rt, parent_price) -> Decimal:
+	"""A derived room type's price from the price of the room type it follows:
+	plus or minus a percentage or an amount, never below zero."""
+	v = _dec(rt.get("derived_adjustment_value"))
+	price = _dec(parent_price)
+	if rt.get("derived_adjustment_type") == "Amount":
+		return max(Decimal(0), price + v)
+	return max(Decimal(0), price * (Decimal(1) + v / Decimal(100)))
 
 
 def season_adjust(property: str, date, base: Decimal,
@@ -491,13 +794,18 @@ def package_covering_date(property: str, date, room_type: str | None = None):
 	return max(packages, key=lambda x: (1 if x.room_type else 0, float(x.priority or 0)))
 
 
-def room_gst_rate(property: str, room_type_doc, nightly_rate: Decimal) -> Decimal:
+def room_gst_rate(property: str, room_type_doc, nightly_rate: Decimal,
+                  nights: int = 0) -> Decimal:
 	"""Room-night tax rate, resolved by the property's localization pack
 	(India = GST slab/fixed; other countries = their own). Kept named
-	room_gst_rate for its many callers; the logic lives in the pack."""
-	from kamra.localization import pack_for
-	return pack_for(property).calculate_room_tax(
-		property, room_type_doc, nightly_rate)
+	room_gst_rate for its many callers; the logic lives in the pack.
+	`nights` is the stay's length where the caller knows it: a pack may
+	exempt a long stay (US permanent residents)."""
+	from kamra.localization import charges_no_tax, long_stay_exempt, pack_for
+	pack = pack_for(property)
+	if charges_no_tax(property) or long_stay_exempt(pack, property, nights):
+		return Decimal(0)
+	return pack.calculate_room_tax(property, room_type_doc, nightly_rate)
 
 
 def rates_include_tax(property: str) -> bool:
@@ -663,8 +971,12 @@ def room_rate_digits(property: str) -> int:
 	split by division, and the pieces only add back up to the shown price when
 	the pre-tax rate keeps 6 decimals (100 with 10% tax inside is 90.909091;
 	stored as 90.91 it bills 100.001). A property that shows prices before tax
-	and levy keeps the 2 decimals it always had."""
-	return 6 if rates_include_tax(property) or rates_include_levy(property) else 2
+	and levy keeps the currency's decimals (kamra.ledger.calc_digits): cents,
+	or thousandths for a dinar."""
+	from kamra.ledger import calc_digits
+	if rates_include_tax(property) or rates_include_levy(property):
+		return 6
+	return calc_digits(property)
 
 
 def meal_night_net(property: str, plan, adults, children,
@@ -681,13 +993,16 @@ def meal_night_net(property: str, plan, adults, children,
 def levy_digits(property: str) -> int:
 	"""Decimals a posted levy line keeps: 6 only when the levy sits inside the
 	displayed price, where it has to add back to that price exactly. Otherwise
-	it is a charge on top of the price, in whole cents."""
-	return 6 if rates_include_levy(property) else 2
+	it is a charge on top of the price, in the decimals a calculation keeps for
+	the currency (kamra.ledger.calc_digits): cents, or thousandths for a dinar."""
+	from kamra.ledger import calc_digits
+	return 6 if rates_include_levy(property) else calc_digits(property)
 
 
 def room_net_rate(property: str, room_type_doc, displayed, over_cap=0, *,
                   tax_included: bool | None = None,
-                  bed_holds_levy: bool | None = None) -> tuple[Decimal, Decimal]:
+                  bed_holds_levy: bool | None = None,
+                  nights: int = 0) -> tuple[Decimal, Decimal]:
 	"""(pre-tax room rate, tax %) for one displayed room price.
 
 	The one place a displayed price is split. What the desk types is what the
@@ -704,14 +1019,15 @@ def room_net_rate(property: str, room_type_doc, displayed, over_cap=0, *,
 	amount: it bills as its own line but counts toward the slab. With neither
 	included the price is the rate and nothing else changes.
 	`tax_included` overrides the property's setting for a price that is
-	always tax-inclusive (an OTA's total)."""
+	always tax-inclusive (an OTA's total). `nights` is the stay's length,
+	for a pack that exempts a long stay."""
 	displayed, over_cap = _dec(displayed), _dec(over_cap)
 	taxed = rates_include_tax(property) if tax_included is None else tax_included
 	prop = frappe.get_cached_doc("Property", property)
 	levy = (_dec(prop.get("room_levy_percent")) / Decimal(100)
 	        if rates_include_levy(property) else Decimal(0))
 	if not levy:
-		gst = room_gst_rate(property, room_type_doc, displayed + over_cap)
+		gst = room_gst_rate(property, room_type_doc, displayed + over_cap, nights)
 		return (displayed / (Decimal(1) + gst / Decimal(100)) if taxed else displayed), gst
 	levy_taxed = cint(prop.get("room_levy_taxable")
 	                  if prop.get("room_levy_taxable") is not None else 1)
@@ -721,18 +1037,18 @@ def room_net_rate(property: str, room_type_doc, displayed, over_cap=0, *,
 	if not taxed or levy_taxed:
 		without_levy = displayed / (Decimal(1) + levy)
 		bed = over_cap / (Decimal(1) + levy) if bed_holds_levy else over_cap
-		gst = room_gst_rate(property, room_type_doc, without_levy + bed)
+		gst = room_gst_rate(property, room_type_doc, without_levy + bed, nights)
 		return (without_levy / (Decimal(1) + gst / Decimal(100)) if taxed else without_levy), gst
 	# tax and an untaxed levy are both inside: the slab reads net x (1 + tax),
 	# which depends on the tax it picks, so let the two settle
-	gst = room_gst_rate(property, room_type_doc, displayed + over_cap)
+	gst = room_gst_rate(property, room_type_doc, displayed + over_cap, nights)
 	for _round in range(4):
 		net = displayed / (Decimal(1) + gst / Decimal(100) + levy)
 		bed = over_cap
 		if bed_holds_levy:
 			bed *= (Decimal(1) + gst / Decimal(100)) / (Decimal(1) + gst / Decimal(100) + levy)
 		again = room_gst_rate(property, room_type_doc,
-		                      net * (Decimal(1) + gst / Decimal(100)) + bed)
+		                      net * (Decimal(1) + gst / Decimal(100)) + bed, nights)
 		if again == gst:
 			break
 		gst = again
@@ -761,13 +1077,17 @@ def room_displayed_rate(property: str, net, gst, *,
 
 
 def stay_season_rules(property: str, check_in, check_out,
-                      room_type: str | None = None) -> dict:
+                      room_type: str | None = None,
+                      skip_package_minimum: bool = False) -> dict:
 	"""The strictest season rules a stay runs into.
 
 	Peak dates carry more than a price: New Year wants a two-night minimum,
 	December wants no refunds. Those live on the Season that already prices
 	the date, so one record covers the whole rule rather than a separate
 	calendar nobody remembers to update.
+
+	skip_package_minimum: a manager-overridden booking drops only the
+	holiday package's minimum stay; its payment terms still apply.
 
 	Returns the longest minimum stay any covered night asks for, whether any
 	of them is non-refundable or wants full payment on booking, whether one
@@ -810,7 +1130,7 @@ def stay_season_rules(property: str, check_in, check_out,
 	pkg = active_holiday_package(property, check_in, check_out, room_type)
 	if pkg:
 		pkg_nights = int(getattr(pkg, "package_nights", None) or getattr(pkg, "minimum_nights", None) or 1)
-		if pkg_nights > min_nights:
+		if pkg_nights > min_nights and not skip_package_minimum:
 			min_nights, named = pkg_nights, pkg.package_name
 		if pkg.non_refundable:
 			non_refundable = True
@@ -848,7 +1168,8 @@ def restriction_rules(property: str, room_type: str | None, rate_plan: str | Non
 		"Rate Restriction", filters=filters,
 		fields=["name", "restriction_name", "rate_plan", "room_type", "start_date",
 		        "end_date", "days_of_week", "min_nights", "max_nights",
-		        "closed_to_arrival", "closed_to_departure", "stop_sell"])
+		        "closed_to_arrival", "closed_to_departure", "stop_sell",
+		        "cut_off_hours", "max_advance_days"])
 
 
 def rules_on(rules: list, date) -> list:
@@ -859,25 +1180,78 @@ def rules_on(rules: list, date) -> list:
 
 
 def day_restrictions(rules: list, date) -> dict:
-	"""The strictest of the rules on one date. max_nights 0 = no maximum."""
+	"""The strictest of the rules on one date. max_nights and
+	max_advance_days 0 = no maximum."""
 	on = rules_on(rules, date)
 	maxes = [cint(r.max_nights) for r in on if cint(r.max_nights)]
+	advance = [cint(r.max_advance_days) for r in on if cint(r.max_advance_days)]
 	return {"min_nights": max([cint(r.min_nights) for r in on], default=0),
 	        "max_nights": min(maxes, default=0),
+	        "cut_off_hours": max([cint(r.cut_off_hours) for r in on], default=0),
+	        "max_advance_days": min(advance, default=0),
 	        "closed_to_arrival": any(r.closed_to_arrival for r in on),
 	        "closed_to_departure": any(r.closed_to_departure for r in on),
 	        "stop_sell": any(r.stop_sell for r in on)}
 
 
+def desk_caller() -> bool:
+	"""A member of staff booking in the browser (the desk): a signed-in
+	session with no API key or token, not an agent tool call and not the
+	booking page. The desk may book inside a cut-off or past the max advance,
+	with a warning; the booking page, API keys and agents may not."""
+	if frappe.session.user in ("", "Guest") or frappe.flags.kamra_public_booking:
+		return False
+	if getattr(frappe.flags, "kamra_agent_call", None):
+		return False
+	if not getattr(frappe.local, "request", None):
+		return False  # scheduler, console, tests: no person at the desk
+	return not frappe.get_request_header("Authorization")
+
+
+def lead_time_error(property: str, rules: list, check_in) -> str | None:
+	"""Why a booking made now for an arrival on `check_in` breaks the
+	cut-off or the max advance of `rules`, or None. The cut-off counts hours
+	to the property's check-in time on the arrival date, the max advance days
+	from the property's today."""
+	from datetime import datetime, time, timedelta
+
+	from kamra.no_show import property_now
+
+	day = day_restrictions(rules, check_in)
+	cut, ahead = day["cut_off_hours"], day["max_advance_days"]
+	if not (cut or ahead):
+		return None
+	now = property_now(property)
+	arrival = getdate(check_in)
+	if ahead and (arrival - now.date()).days > ahead:
+		return _("Bookings for {0} open {1} days before arrival.").format(arrival, ahead)
+	if cut:
+		at = frappe.db.get_value("Property", property, "checkin_time") or "00:00:00"
+		if isinstance(at, timedelta):
+			at = (datetime.min + at).time()
+		elif not isinstance(at, time):
+			at = datetime.strptime(str(at).split(".")[0], "%H:%M:%S").time()
+		if datetime.combine(arrival, at) - now < timedelta(hours=cut):
+			return _("Bookings for {0} close {1} hours before arrival.").format(arrival, cut)
+	return None
+
+
 def stay_restriction_error(property: str, room_type: str, rate_plan: str | None,
-                           check_in, check_out) -> str | None:
-	"""Why this stay breaks a restriction, or None when it doesn't."""
+                           check_in, check_out, lead_time: bool = True) -> str | None:
+	"""Why this stay breaks a restriction, or None when it doesn't.
+	lead_time=False leaves out the cut-off and max advance (a stay already
+	booked that only changes); the desk is never refused by them
+	(desk_caller, lead_time_warning)."""
 	nights = date_diff(check_out, check_in)
 	if nights <= 0:
 		return None  # ponytail: day use is not restricted; add when a property asks
 	rules = restriction_rules(property, room_type, rate_plan, check_in, check_out)
 	if not rules:
 		return None
+	if lead_time and not desk_caller():
+		why = lead_time_error(property, rules, check_in)
+		if why:
+			return why
 	for i in range(nights):
 		d = add_days(check_in, i)
 		if day_restrictions(rules, d)["stop_sell"]:
@@ -898,10 +1272,21 @@ def stay_restriction_error(property: str, room_type: str, rate_plan: str | None,
 
 
 def assert_stay_restrictions(property: str, room_type: str, rate_plan: str | None,
-                             check_in, check_out) -> None:
-	why = stay_restriction_error(property, room_type, rate_plan, check_in, check_out)
+                             check_in, check_out, lead_time: bool = True) -> None:
+	why = stay_restriction_error(property, room_type, rate_plan, check_in, check_out,
+	                             lead_time=lead_time)
 	if why:
 		frappe.throw(why, title=_("Stay restriction"))
+
+
+def lead_time_warning(property: str, room_type: str, rate_plan: str | None,
+                      check_in, check_out) -> str | None:
+	"""For the desk: the cut-off or max advance this stay breaks. The desk
+	may still book it (desk_caller); everyone else is refused."""
+	if not desk_caller() or date_diff(check_out, check_in) <= 0:
+		return None
+	rules = restriction_rules(property, room_type, rate_plan, check_in, check_in)
+	return lead_time_error(property, rules, check_in) if rules else None
 
 
 def advance_percent(property: str, stay_rules: dict) -> tuple[float, str | None]:
@@ -1022,6 +1407,8 @@ def apply_rate_plan(rate_plan: str | None, room_total: Decimal) -> Decimal:
 	if not rate_plan:
 		return room_total
 	rp = frappe.get_doc("Rate Plan", rate_plan)
+	if rp.get("own_prices"):
+		return room_total  # its nights are already its own prices (active_season)
 	v = _dec(rp.modifier_value)
 	if rp.modifier_type == "Percent":
 		return room_total * (Decimal(1) + v / Decimal(100))
@@ -1138,6 +1525,7 @@ def normalize_night_prices(night_prices, check_in_date, check_out_date) -> dict:
 	return out
 
 
+@price_cache
 def quote(
 	property: str,
 	room_type: str,
@@ -1164,6 +1552,9 @@ def quote(
 	voucher_cap: float = 0,
 	pack_levy: dict | None = None,
 	levy_estimate: bool = True,
+	booked_on=None,
+	booking_window: bool = True,
+	override_package: bool = False,
 ) -> dict:
 	"""`voucher_cap` is this stay's share of a flat voucher that one booking
 	spreads over several rooms; 0 means the whole voucher. A percentage
@@ -1173,7 +1564,14 @@ def quote(
 	for the party (localization.room_levy_estimate), flagged
 	`room_levy_estimate` on the quote, or no levy when it cannot estimate;
 	`levy_estimate=False` (a booking's own quote) leaves the levy to the
-	property as before."""
+	property as before.
+
+	`booked_on` is the day the booking is made, for early-bird and last-minute
+	discounts (today when None: a booking priced again keeps its own day).
+	booking_window=False leaves them out (the channel push: a rate sent to an
+	OTA has no booking day)."""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
 	# a stay for a company is priced on the plan the company negotiated,
 	# unless the caller named a plan of its own
 	company_plan = False
@@ -1213,14 +1611,18 @@ def quote(
 	bed_levy = reading["levy_on_extras"]
 	small_ok = small_group_allows_stay(rt, check_in_date, check_out_date)
 	# holiday dates can charge a small party the house rate, as a weekend does
-	stay_rules = stay_season_rules(property, check_in_date, check_out_date,
-	                               room_type)
+	stay_rules = stay_season_rules(
+		property, check_in_date, check_out_date, room_type,
+		skip_package_minimum=bool(override_package),
+	)
 	if stay_rules["no_small_group"]:
 		small_ok = False
 
 	nightly = []
 	room_total = Decimal(0)
 	room_tax = Decimal(0)
+	# a plan with its own nightly prices reads its own seasons, not the room type's
+	own_plan = None if agreed_rate else own_price_plan(rate_plan)
 	# Guests above the room's capacity, at the price agreed on this booking:
 	# gathered per night so each night is taxed at its own rate.
 	night_over_cap = _dec(over_capacity_charge)
@@ -1232,18 +1634,25 @@ def quote(
 	# desk-agreed rate is a price a person set and is left alone.
 	los = None if agreed_rate else long_stay_rule(property, room_type, nights)
 	los_pct = _dec(los.discount_percent) if los else Decimal(0)
+	# early-bird / last-minute: off each night after the long-stay discount,
+	# under the same floors; a desk-agreed or typed price is left alone
+	window = (booking_window_rules(property, room_type, check_in_date, booked_on)
+	          if booking_window and not agreed_rate else [])
 	rails = frappe.get_all(
 		"Rate Guardrail",
 		filters={"property": property, "disabled": 0,
 		         "room_type": ("in", [room_type, "", None])},
-		fields=["name", "room_type", "floor_price", "days_of_week"]) if los else []
+		fields=["name", "room_type", "floor_price", "days_of_week"]) if los or window else []
 	los_saved = Decimal(0)
+	window_saved = Decimal(0)
+	window_rule = None
 	# the nights' floors (net of tax) on a long-stay discounted stay: the
 	# rate plan and a voucher stack on top and must not undercut them either
 	los_floor = Decimal(0)
 	day_use_meta = None
 
-	pkg = None if agreed_rate else active_holiday_package(property, check_in_date, check_out_date, room_type)
+	raw_pkg = active_holiday_package(property, check_in_date, check_out_date, room_type)
+	pkg = None if (agreed_rate or override_package) else raw_pkg
 
 	# Nights the desk priced by hand. Anything that would also move the room
 	# price is refused rather than quietly dropped or stacked on the typed
@@ -1271,14 +1680,14 @@ def quote(
 		stay_dates = [add_days(check_in_date, i) for i in range(billable_nights)]
 
 		if billable_nights <= pkg_nights:
-			base_per_night = (pkg_base_rate / Decimal(billable_nights)).quantize(Decimal("0.01"))
+			base_per_night = (pkg_base_rate / Decimal(billable_nights)).quantize(Decimal(1).scaleb(-digits))
 			accum = Decimal(0)
 			for i, d in enumerate(stay_dates):
 				rate = (pkg_base_rate - accum) if i == billable_nights - 1 else base_per_night
 				accum += rate
 
 				rate, gst = room_net_rate(property, rt, rate, night_over_cap,
-					bed_holds_levy=bed_levy)
+					bed_holds_levy=bed_levy, nights=nights)
 				if night_over_cap:
 					net = extra_net(property, night_over_cap, gst, reading)
 					over_cap += net
@@ -1313,7 +1722,7 @@ def quote(
 				needed = pkg_nights - len(inside_pkg)
 				pkg_dates_set = set(inside_pkg + outside_pkg[:needed])
 
-			package_daily = (pkg_base_rate / Decimal(pkg_nights)).quantize(Decimal("0.01"))
+			package_daily = (pkg_base_rate / Decimal(pkg_nights)).quantize(Decimal(1).scaleb(-digits))
 			fixed_extra = _dec(getattr(pkg, "extra_night_price", 0))
 			pct_raw = getattr(pkg, "extra_night_percent", None)
 			pct_extra = float(pct_raw) if (pct_raw is not None and pct_raw != "") else 100.0
@@ -1321,7 +1730,7 @@ def quote(
 			if fixed_extra > 0:
 				extra_night_rate = fixed_extra
 			else:
-				extra_night_rate = (package_daily * Decimal(str(pct_extra)) / Decimal(100)).quantize(Decimal("0.01"))
+				extra_night_rate = (package_daily * Decimal(str(pct_extra)) / Decimal(100)).quantize(Decimal(1).scaleb(-digits))
 
 			base_per_night = package_daily
 			accum = Decimal(0)
@@ -1339,7 +1748,7 @@ def quote(
 					label = f"{pkg.package_name} (Diária Adicional)"
 
 				rate, gst = room_net_rate(property, rt, rate, night_over_cap,
-					bed_holds_levy=bed_levy)
+					bed_holds_levy=bed_levy, nights=nights)
 				if night_over_cap:
 					net = extra_net(property, night_over_cap, gst, reading)
 					over_cap += net
@@ -1359,7 +1768,7 @@ def quote(
 		# a day-use stay bills one "night" on the check-in date
 		for i in range(max(nights, 1)):
 			date = add_days(check_in_date, i)
-			season = active_season(property, date, room_type)
+			season = active_season(property, date, room_type, own_plan)
 			rate = seasoned_rate(season, rt, adults, children, date,
 			                     allow_small_group=small_ok)
 			# demand pricing: when the house fills past a hurdle tier, the
@@ -1383,8 +1792,7 @@ def quote(
 				# figure is gross, and the slab / back-out below read it the
 				# way they read the card.
 				rate, tier = hand, None
-			if los_pct and not final:
-				off = rate * (Decimal(1) - los_pct / Decimal(100))
+			if (los_pct or window) and not final and hand is None:
 				# never below the owner's floor or the hurdle tier's minimum for
 				# this night (a rate already under them is not raised by them)
 				rail = rail_for_day(rails, room_type,
@@ -1392,13 +1800,17 @@ def quote(
 				floor = max(_dec(rail.floor_price) if rail else Decimal(0),
 				            _dec(tier["min_rate"]) if tier else Decimal(0))
 				floor = min(rate, floor)
+				los_off = max(rate * (Decimal(1) - los_pct / Decimal(100)), floor)
+				off, won = booking_window_rate(window, los_off)
 				off = max(off, floor)
 				net_off, _gst_off = room_net_rate(property, rt, off, night_over_cap,
-					bed_holds_levy=bed_levy)
+					bed_holds_levy=bed_levy, nights=nights)
 				# what a displayed amount is worth before tax (and levy) on this night
 				share = net_off / off if (inclusive or levy_inside) and off else Decimal(1)
-				saved = rate - off
-				los_saved += saved * share
+				los_saved += (rate - los_off) * share
+				window_saved += (los_off - off) * share
+				if won and off < los_off and not window_rule:
+					window_rule = won
 				los_floor += floor * share
 				rate = off
 			# The agreed amount for extra beds counts toward the slab even though
@@ -1408,7 +1820,7 @@ def quote(
 			# the configured price is what the guest is shown: back the levy
 			# and / or the tax out of it to get the taxable room rate
 			rate, gst = room_net_rate(property, rt, rate, night_over_cap,
-					bed_holds_levy=bed_levy)
+					bed_holds_levy=bed_levy, nights=nights)
 			if night_over_cap:
 				net = extra_net(property, night_over_cap, gst, reading)
 				over_cap += net
@@ -1435,7 +1847,7 @@ def quote(
 		if day_use_meta:
 			gross = _dec(day_use_meta["amount"])
 			rate, gst = room_net_rate(property, rt, gross, night_over_cap,
-					bed_holds_levy=bed_levy)
+					bed_holds_levy=bed_levy, nights=nights)
 			nightly[0] = {
 				"date": str(check_in_date), "rate": float(rate),
 				"gst_rate": float(gst),
@@ -1464,6 +1876,7 @@ def quote(
 		if old_room_total:
 			room_tax *= room_total / old_room_total
 			los_saved *= room_total / old_room_total
+			window_saved *= room_total / old_room_total
 
 	from kamra.folio import _fnb_gst
 	FNB_GST = _fnb_gst(property)
@@ -1601,7 +2014,11 @@ def quote(
 		# already inside the room nights above: shown, not subtracted again
 		line_items[0]["description"] = (
 			f"Room nights, long stay {float(los_pct):g}% off")
-		line_items[0]["long_stay_discount"] = round(float(los_saved), 2)
+		line_items[0]["long_stay_discount"] = round(float(los_saved), digits)
+	if window_saved > 0:
+		line_items[0]["description"] += (
+			", early booking" if window_rule.rule == EARLY_BIRD else ", last minute")
+		line_items[0]["booking_window_discount"] = round(float(window_saved), digits)
 	if meal_total:
 		line_items.append({
 			"component": "meal_plan",
@@ -1694,8 +2111,15 @@ def quote(
 		# the long-stay discount already taken off the room nights
 		"long_stay": {"rule": los.name, "min_nights": int(los.min_nights),
 		              "percent": float(los_pct),
-		              "amount": round(float(los_saved), 2)}
+		              "amount": round(float(los_saved), digits)}
 		if los_saved > 0 else None,
+		# the early-bird or last-minute discount already in the room nights
+		"booking_window": {"rule": window_rule.name, "kind": window_rule.rule,
+		                   "days": cint(window_rule.days),
+		                   "discount_type": window_rule.discount_type,
+		                   "value": float(window_rule.value or 0),
+		                   "amount": round(float(window_saved), digits)}
+		if window_saved > 0 else None,
 		# what the booking should secure in advance: the % its dates ask
 		# for (a season's advance %, else the property's usual deposit %)
 		"advance": {"percent": adv_pct, "season": adv_season,
@@ -1703,6 +2127,8 @@ def quote(
 		"package": {
 			"name": pkg.name,
 			"package_name": pkg.package_name,
+			"start_date": str(pkg.start_date),
+			"end_date": str(pkg.end_date),
 			"package_nights": pkg_nights,
 			"extra_night_percent": pct_extra if "pct_extra" in locals() else float(getattr(pkg, "extra_night_percent", 0) or 100),
 			"extra_night_price": float(extra_night_rate if "extra_night_rate" in locals() else (getattr(pkg, "extra_night_price", 0) or 0)),
@@ -1711,6 +2137,16 @@ def quote(
 			"ota_strategy": pkg.ota_strategy,
 			"ota_daily_rate": float(pkg.ota_daily_rate or 0)
 		} if pkg else None,
+		"holiday_package_rule": {
+			"name": raw_pkg.name,
+			"package_name": raw_pkg.package_name,
+			"start_date": str(raw_pkg.start_date),
+			"end_date": str(raw_pkg.end_date),
+			"package_nights": int(getattr(raw_pkg, "package_nights", None) or getattr(raw_pkg, "minimum_nights", None) or 1),
+			"requires_override": bool(
+				not day_use and nights < int(getattr(raw_pkg, "package_nights", None) or getattr(raw_pkg, "minimum_nights", None) or 1)
+			),
+		} if raw_pkg else None,
 		"rate_plan": rate_plan or None,
 		"amount_before_tax": float(total_base),
 		"tax_percent": round(effective_pct, 2),
@@ -1734,6 +2170,10 @@ def quote(
 			"is_holiday", "holiday", "advance_percent", "advance_season")},
 		"is_holiday": stay_rules["is_holiday"],
 		"quoted_at": str(now_datetime()),
+		# the desk books inside a cut-off or past the max advance with this warning
+		"restriction_warning": lead_time_warning(
+			property, room_type, rate_plan, check_in_date, check_out_date)
+			if check_restrictions else None,
 	}
 	if booking_levy:
 		# a booking's levy night by night, as the pack bills it: what the folio

@@ -65,6 +65,7 @@
   "gst_rate_low",
   "gst_rate_high",
   "rates_include_tax",
+  "no_tax",
   "sb_showcase",
   "sb_modules",
   "enabled_modules",
@@ -481,6 +482,13 @@
    "label": "Rates Include Tax"
   },
   {
+   "default": "0",
+   "description": "On: this property charges no VAT or GST at all, whatever the country pack's standard rate. A tax rate of 0 alone cannot say this, because an empty rate is stored as 0 and means the standard rate.",
+   "fieldname": "no_tax",
+   "fieldtype": "Check",
+   "label": "No Tax"
+  },
+  {
    "fieldname": "sb_showcase",
    "fieldtype": "Section Break",
    "label": "Booking Engine"
@@ -889,7 +897,8 @@
    "app_booking_engine": 1,
    "app_admin": 1,
    "view_modules": 1,
-   "view_settings": 1
+   "view_settings": 1,
+   "app_phones": 1
   },
   {
    "create": 1,
@@ -924,7 +933,8 @@
    "app_booking_engine": 1,
    "app_admin": 1,
    "view_modules": 1,
-   "view_settings": 1
+   "view_settings": 1,
+   "app_phones": 1
   },
   {
    "email": 1,
@@ -947,7 +957,8 @@
    "app_events": 1,
    "app_finance": 1,
    "view_modules": 1,
-   "view_settings": 1
+   "view_settings": 1,
+   "app_phones": 1
   },
   {
    "email": 1,
@@ -969,7 +980,8 @@
    "app_fnb": 1,
    "app_finance": 1,
    "view_modules": 1,
-   "view_settings": 1
+   "view_settings": 1,
+   "app_phones": 1
   },
   {
    "email": 1,
@@ -1046,7 +1058,8 @@
    "app_front_desk": 1,
    "app_finance": 1,
    "view_modules": 1,
-   "view_dashboard": 1
+   "view_dashboard": 1,
+   "app_phones": 1
   },
   {
    "read": 1,

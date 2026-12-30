@@ -6,6 +6,8 @@ import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
 import { SignaturePad } from "../components/SignaturePad"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
+import { GuestSelfServiceCard } from "./GuestSelfServiceCard"
+import { GuestOrderCard } from "./GuestOrderCard"
 import { OccupantFieldInput, ageOn, occupantName, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
 import { adoptUiLocale, type OccupantField } from "../lib/money"
 import { useT, t as translate, serverLang } from "../lib/i18n"
@@ -465,7 +467,9 @@ export default function PublicCheckin() {
 
         {/* self-hides unless the reservation is actually Checked In - 
             stay.status here is the pre-check-in status, not the stay status */}
+        {token && <GuestSelfServiceCard token={token} />}
         {token && <GuestLaundryCard token={token} />}
+        {token && <GuestOrderCard token={token} />}
 
         {arrived && (
           <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">

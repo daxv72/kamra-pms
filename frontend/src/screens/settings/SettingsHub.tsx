@@ -17,7 +17,9 @@ import {
   Languages,
   LayoutGrid,
   ListTodo,
+  Mail,
   Palette,
+  Phone,
   ScrollText,
   Search,
   ShieldCheck,
@@ -52,11 +54,15 @@ import {
   TIMEZONES,
   ZatcaCard,
 } from "./cards"
+import UnlockButton from "../../components/UnlockButton"
+import { CopySettingsSheet } from "./CopySettingsSheet"
+import { EmailInboxPage } from "./EmailInboxPage"
 import { LanguagesPage } from "./LanguagesPage"
 import { McpAccessPage } from "./McpAccessPage"
 import { ModulePage, Switch, type OptionSources } from "./ModulePage"
 import { PackPanelPage } from "./PackPanelPage"
 import { UsageReportingPage } from "./UsageReportingPage"
+import { RolesPage } from "./RolesPage"
 import { WebhooksPage } from "./WebhooksPage"
 
 
@@ -76,6 +82,7 @@ const MODULE_ICON: Record<string, LucideIcon> = {
   revenue: BarChart3,
   finance: Landmark,
   "booking-engine": Globe,
+  phones: Phone,
 }
 
 interface CustomPage {
@@ -94,6 +101,9 @@ const CUSTOM_PAGES: CustomPage[] = [
   { id: "staff", title: "Staff & access", group: "access", icon: Users,
     description: "Who can sign in, what each person can do and which properties they reach.",
     keywords: "users people invite roles permissions deactivate cashier pin reset team employees matrix rights" },
+  { id: "roles", title: "Roles & permissions", group: "access", icon: ShieldCheck,
+    description: "What each role may do, and your own roles.",
+    keywords: "role permission rbac rights matrix concierge custom role approve void who can agent ai" },
   { id: "modules", title: "Modules", group: "access", icon: ToggleRight,
     description: "Switch off the parts of {product} this property doesn't run.",
     keywords: "apps enable disable switch off restaurant banquets events housekeeping" },
@@ -106,6 +116,9 @@ const CUSTOM_PAGES: CustomPage[] = [
   { id: "claude", title: "AI access (MCP)", group: "access", icon: LayoutGrid,
     description: "Who may connect Claude or another AI client, what it may do here, and the live connections.",
     keywords: "mcp claude chatgpt n8n desktop connector oauth agent ai access read manage permissions roles block tools disconnect" },
+  { id: "email", title: "Email inbox", group: "integrations", icon: Mail,
+    description: "Connect the hotel's mailbox so guest emails land in the Guest inbox, linked to the guest and their stay.",
+    keywords: "email mailbox imap smtp gmail outlook reservations inbox guest reply chatwoot" },
   { id: "webhooks", title: "Webhooks", group: "integrations", icon: Webhook,
     description: "Send bookings, check-ins, folio postings and the night audit to another system as signed events.",
     keywords: "webhook integration events api door lock pos crm data warehouse signature delivery log resend" },
@@ -169,6 +182,7 @@ export default function SettingsHub() {
   const [q, setQ] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const [toggleBusy, setToggleBusy] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(() => {
@@ -290,6 +304,16 @@ export default function SettingsHub() {
         {/* the menu scrolls on its own; the settings page scrolls with the window */}
         <div className="lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col">
           <h1 className="mb-3 text-xl font-semibold tracking-tight">{t("Settings")}</h1>
+          {schema.is_admin && (
+            <button
+              type="button"
+              onClick={() => setCopyOpen(true)}
+              className="mb-3 text-start text-sm text-brand-600 hover:underline"
+            >
+              {t("Copy settings to other properties")}
+            </button>
+          )}
+          {copyOpen && <CopySettingsSheet onClose={() => setCopyOpen(false)} />}
           <div className="relative mb-4">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
             <input
@@ -421,6 +445,7 @@ export default function SettingsHub() {
         <PageHeader
           entry={current}
           module={mod}
+          unlockUrl={schema.unlock_url}
           canToggle={schema.is_admin}
           busy={toggleBusy}
           onToggle={async (on) => {
@@ -488,10 +513,11 @@ export default function SettingsHub() {
 }
 
 function PageHeader({
-  entry, module, canToggle, busy, onToggle,
+  entry, module, unlockUrl, canToggle, busy, onToggle,
 }: {
   entry: NavEntry
   module?: SettingsModule
+  unlockUrl?: string
   canToggle: boolean
   busy: boolean
   onToggle: (on: boolean) => void
@@ -515,7 +541,8 @@ function PageHeader({
             </p>
           )}
         </div>
-        {module?.toggle && (
+        {module?.locked && <UnlockButton url={unlockUrl} />}
+        {module?.toggle && !module.locked && (
           <label className="flex items-center gap-3 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm">
             <span className={module.enabled ? "text-zinc-700" : "text-zinc-500"}>
               {module.enabled ? t("Module on") : t("Module off")}
@@ -529,7 +556,12 @@ function PageHeader({
           </label>
         )}
       </div>
-      {module?.toggle && !module.enabled && (
+      {module?.locked && (
+        <p className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
+          {t("This module is not in your Kamra Cloud plan. Unlock it from your Kamra Cloud account: it switches on by itself a few minutes after.")}
+        </p>
+      )}
+      {module?.toggle && !module.enabled && !module.locked && (
         <p className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
           {t("This module is off, so its apps are hidden for everyone. Settings are kept for when you switch it back on.")}
         </p>
@@ -550,10 +582,9 @@ function CustomPageBody({
     case "staff":
       return <StaffPage />
     case "roles":
-      // Roles live in Desk (Role Permission Manager); assignment is on Staff & access.
-      return <Navigate to="/settings/staff" replace />
+      return <RolesPage />
     case "modules":
-      return <ModulesPage modules={schema.modules} canToggle={schema.is_admin} onChanged={onModulesChanged} />
+      return <ModulesPage modules={schema.modules} canToggle={schema.is_admin} onChanged={onModulesChanged} unlockUrl={schema.unlock_url} />
     case "payments":
       return <PaymentsSection property={property} />
     case "ai":
@@ -565,6 +596,8 @@ function CustomPageBody({
           <AgentAccessCard />
         </div>
       )
+    case "email":
+      return <EmailInboxPage property={property} />
     case "webhooks":
       return <WebhooksPage property={property} />
     case "usage":

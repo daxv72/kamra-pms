@@ -20,7 +20,7 @@ import { pickDefaultRoomType } from "../lib/bookingDefaults"
 import { freeCounts, saleState, sellableRooms, type RoomSales } from "../lib/roomsToSell"
 import { Button } from "./ui/button"
 import { TimeSelect } from "./TimeSelect"
-import { cur, useLocale, fmtAmount } from "../lib/money"
+import { cur, useLocale, fmtAmount, moneyStep, toMoney } from "../lib/money"
 import { isPhoneComplete } from "../lib/phone"
 import { nightsBetween, parseDate, shiftDate } from "../lib/stay"
 import { typedNights, type NightPrice } from "../lib/nightPrices"
@@ -32,8 +32,12 @@ import { petChargeBasis } from "../lib/pets"
 import { useCashierAuth } from "../lib/cashierAuth"
 import DepositPanel, { type DepositState } from "./DepositPanel"
 import CheckInDialog from "./CheckInDialog"
+import { TurnawayLogger, useDeskFeatures } from "./DeskExtras"
 import TillCard, { useTill } from "./TillCard"
 import { CardNetworkPicker } from "./CardNetworkPicker"
+import HoldCountdown from "./HoldCountdown"
+import { EnquiryClashWarning, stayDates, useEnquiryClashes } from "./EnquiryClashWarning"
+import { markEnquiryBooked, saveEnquiry } from "../lib/enquiries"
 import { cardProblem, isCard } from "../lib/cardNetwork"
 
 /** Reservation.market_segment options (same list as the doctype). */
@@ -106,6 +110,12 @@ function todayLocal() {
   return `${d.getFullYear()}-${m}-${day}`
 }
 
+/** The half hour we are in now, as "HH:MM" (15:10 → "15:00"). */
+function nowHalfHour() {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, "0")}:${d.getMinutes() >= 30 ? "30" : "00"}`
+}
+
 const inr = (n: number) =>
   fmtAmount(n)
 
@@ -122,11 +132,16 @@ export function BookingDialog(props: {
     adults?: number
     children?: number
     walkIn?: boolean
+    /** nights asked for (an enquiry being booked) */
+    nights?: number
+    /** booking this Room Enquiry: linked to the booking once it is saved */
+    enquiry?: string
   }
   onClose: () => void
   onBooked: () => void
 }) {
   const { t, tn } = useT()
+  const deskFeatures = useDeskFeatures()
   const [options, setOptions] = useState<BookingOptions | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [quoting, setQuoting] = useState(false)
@@ -136,6 +151,10 @@ export function BookingDialog(props: {
     ref: string
     room: string | null
     waitlist?: boolean
+    /** a room enquiry was saved; the room stays on sale */
+    enquiry?: boolean
+    /** an enquiry hold: hours it keeps the room */
+    held?: number
     walkIn?: WalkInResult
     /** a single booking: take the deposit right here (#114) */
     deposit?: DepositState
@@ -161,7 +180,7 @@ export function BookingDialog(props: {
     phone: props.initial.phone ?? "",
     room_type: props.initial.room_type ?? "",
     check_in_date: props.initial.date ?? todayLocal(),
-    nights: props.initial.stays ?? 1,
+    nights: props.initial.nights ?? props.initial.stays ?? 1,
     adults: props.initial.adults ?? 2,
     children: props.initial.children ?? 0,
     meal_plan: "",
@@ -210,6 +229,9 @@ export function BookingDialog(props: {
   const badSlot = dayUse && (!slot.from || !slot.to || slot.to <= slot.from)
   const [moreOpen, setMoreOpen] = useState(false)
   const [moreRooms, setMoreRooms] = useState<ExtraRoom[]>([])
+  // an enquiry hold keeps the room this many hours (0: the property default)
+  const [holdHours, setHoldHours] = useState(0)
+  const hours = holdHours || options?.property.desk_hold_hours || 24
   // the added rooms (by position) whose "Set nightly prices" box is open
   const [pricesOpen, setPricesOpen] = useState<number[]>([])
   const [groupName, setGroupName] = useState("")
@@ -254,6 +276,10 @@ export function BookingDialog(props: {
   const [alert, setAlert] = useState<GuestAlert | null>(null)
   const [blAck, setBlAck] = useState(false)
   const [blReason, setBlReason] = useState("")
+  // Revenue Manager / Hotel Admin exception for booking outside a closed Holiday Package
+  const [pkgOverride, setPkgOverride] = useState(false)
+  const [pkgNightlyRate, setPkgNightlyRate] = useState("")
+  const [pkgOverrideReason, setPkgOverrideReason] = useState("")
   // company credit control (#238): the same check create_booking runs,
   // asked up front so the desk sees a warning or a block before booking
   const [credit, setCredit] = useState<CompanyCredit | null>(null)
@@ -287,6 +313,10 @@ export function BookingDialog(props: {
   const loc = useLocale()
   const { ensureUnlocked, status: pinStatus } = useCashierAuth()
   const [walkIn, setWalkIn] = useState(!!props.initial.walkIn)
+  // a day-use slot today can't start in a half hour that has already gone
+  // (the server refuses it too); a walk-in at 15:10 may still take 15:00
+  const slotPassed = dayUse && !badSlot &&
+    (walkIn || form.check_in_date === todayLocal()) && slot.from < nowHalfHour()
   // Overnight stay: the arrival and departure time. They default to the
   // property's standard check-in / check-out time until the desk changes them,
   // and are kept on the reservation as planned times (display only, never price).
@@ -497,6 +527,31 @@ export function BookingDialog(props: {
   const creditOverride =
     creditFails && credit?.blocked && creditReason.trim() ? creditReason.trim() : undefined
 
+  // Closed holiday package override (Revenue Manager / Hotel Admin only, single-room booking)
+  const pkgRule = !dayUse ? (quote?.holiday_package_rule ?? null) : null
+  const pkgAgreedRate = Number(pkgNightlyRate) || 0
+  const pkgOverrideActive = Boolean(canSetPrice && pkgRule && pkgOverride && moreRooms.length === 0)
+  const pkgOverrideValid = Boolean(pkgOverrideActive && (pkgAgreedRate > 0 || nightPricesArg.length > 0) && pkgOverrideReason.trim())
+  const pkgBlocked = Boolean(
+    pkgRule && (
+      (pkgRule.requires_override && (!canSetPrice || !pkgOverrideValid || moreRooms.length > 0))
+      || (pkgOverrideActive && !pkgOverrideValid)
+    ),
+  )
+  const pkgOverrideArgs = pkgOverrideActive
+    ? {
+        override_package: 1 as const,
+        ...(pkgAgreedRate > 0 ? { agreed_rate: pkgAgreedRate } : {}),
+        ...(pkgOverrideReason.trim() ? { package_override_reason: pkgOverrideReason.trim() } : {}),
+      }
+    : {}
+
+  useEffect(() => {
+    setPkgOverride(false)
+    setPkgNightlyRate("")
+    setPkgOverrideReason("")
+  }, [form.check_in_date, form.nights, form.room_type])
+
   // phone is optional, but a half-typed one is a data-entry slip, not a choice
   const country = options?.property?.country
   const badPhone =
@@ -531,6 +586,12 @@ export function BookingDialog(props: {
           ? { check_in_time: slot.from, check_out_time: slot.to }
           : {}),
         ...nightPricesParam,
+        ...(pkgOverrideActive
+          ? {
+              override_package: 1,
+              ...(pkgAgreedRate > 0 ? { agreed_rate: pkgAgreedRate } : {}),
+            }
+          : {}),
       })
         .then((q) => {
           setQuote(q)
@@ -567,6 +628,8 @@ export function BookingDialog(props: {
     slot.to,
     // a typed price re-quotes: the totals, tax and advance follow it
     JSON.stringify(nightPricesArg),
+    pkgOverrideActive,
+    pkgAgreedRate,
   ])
 
   // quotes for the additional rooms
@@ -674,7 +737,7 @@ export function BookingDialog(props: {
     return (e as Error).message
   }
 
-  async function submit(waitlist = false) {
+  async function submit(waitlist = false, hold = false) {
     setBusy(true)
     setError(null)
     try {
@@ -822,9 +885,16 @@ export function BookingDialog(props: {
         ...viaArgs,
         marketing_consent: offers ? 1 : undefined,
         ...nightPricesParam,
+        ...pkgOverrideArgs,
+        ...(hold ? { status: "Held" as const, hold_hours: hours } : {}),
       })
       await addOthers(res.reservation)
-      setDone({ ref: res.reservation, room: res.room })
+      if (props.initial.enquiry && !hold) {
+        await markEnquiryBooked(props.initial.enquiry, res.reservation).catch((e) =>
+          setError(t("Booked, but the enquiry was not closed: {v0}", { v0: shortErr(e) })),
+        )
+      }
+      setDone({ ref: res.reservation, room: res.room, held: hold ? hours : undefined })
       props.onBooked()
       call<{ deposit: DepositState }>("kamra.api.reservation_detail", {
         reservation: res.reservation,
@@ -962,7 +1032,7 @@ export function BookingDialog(props: {
     if (walkIn && !amountTouched)
       setWalk((w) => ({
         ...w,
-        pay_amount: grandTotal > 0 ? String(Math.round(grandTotal * 100) / 100) : "",
+        pay_amount: grandTotal > 0 ? String(toMoney(grandTotal)) : "",
       }))
   }, [walkIn, amountTouched, grandTotal])
 
@@ -970,7 +1040,50 @@ export function BookingDialog(props: {
   // taking the walk-in's money needs the operator's till open
   const { till, refresh: refreshTill } = useTill(undefined, walkIn)
   const tillClosed = walkIn && payAmount > 0 && !!till && !till.open
+  // open enquiries this booking would take the room from: ask first
+  const clashRoom = pinnedRoom ? props.initial.room : walkIn ? walk.room || undefined : undefined
+  const clashRoomNumber = clashRoom
+    ? (pinnedRoom ? props.initial.room_number : undefined) ?? clashRoom.split("-").pop()
+    : undefined
+  const clashes = useEnquiryClashes({
+    room_type: form.room_type,
+    check_in_date: form.check_in_date,
+    check_out_date: checkOut,
+    room: clashRoom,
+    exclude: props.initial.enquiry,
+    off: dayUse || badDate,
+  })
+  const [bookAnyway, setBookAnyway] = useState(false)
+  const clashKey = clashes.map((c) => c.name).join(",")
+  useEffect(() => setBookAnyway(false), [clashKey])
+  const clashBlocked = clashes.length > 0 && !bookAnyway
+
+  async function submitEnquiry() {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await saveEnquiry({
+        guest_name: form.guest_name,
+        phone: form.phone || undefined,
+        room_type: form.room_type,
+        room: pinnedRoom ? props.initial.room : undefined,
+        check_in_date: form.check_in_date,
+        check_out_date: checkOut,
+        adults: Number(form.adults) || 1,
+        children: Number(form.children) || 0,
+        source: viaName ? "Other" : "Phone",
+        note: extra.special_requests || undefined,
+      })
+      setDone({ ref: res.enquiry, room: null, enquiry: true })
+    } catch (e) {
+      setError(shortErr(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const walkInBlocked =
+    clashBlocked ||
     blacklistBlocked ||
     busy ||
     !form.guest_name ||
@@ -978,6 +1091,7 @@ export function BookingDialog(props: {
     badDate ||
     badPhone ||
     badSlot ||
+    slotPassed ||
     !walk.room ||
     extraNeedsReason || // as on a new booking
     payAmount < 0 ||
@@ -1097,6 +1211,25 @@ export function BookingDialog(props: {
                         total: `${cur()}${inr(done.walkIn.amount_after_tax ?? 0)}`,
                       })
                     : t("Nothing collected yet - it's all on the bill.")}
+                </p>
+              </div>
+            ) : done.held ? (
+              <div className="rounded-xl border border-dashed border-amber-400 bg-amber-50 px-5 py-4 text-amber-900">
+                <p className="text-lg font-semibold">{t("Enquiry hold · {ref}", { ref: done.ref })}</p>
+                <p className="mt-1 text-sm">
+                  <HoldCountdown seconds={done.held * 3600} />
+                  {". "}
+                  {t("Confirm or release it from the reservation. If nobody does, the room goes back on sale when the hold ends.")}
+                </p>
+              </div>
+            ) : done.enquiry ? (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-5 py-4 text-sky-900">
+                <p className="text-lg font-semibold">{t("Enquiry saved · {ref}", { ref: done.ref })}</p>
+                <p className="mt-1 text-sm">
+                  {t("{guest} · {dates}. The room stays on sale: whoever books it is warned first, and the enquiry shows Room given away. Find it under Front Desk → Enquiries.", {
+                    guest: form.guest_name,
+                    dates: stayDates(form.check_in_date, checkOut),
+                  })}
                 </p>
               </div>
             ) : done.waitlist ? (
@@ -1608,6 +1741,11 @@ export function BookingDialog(props: {
                             {t("The slot must end after it starts.")}
                           </p>
                         )}
+                        {slotPassed && (
+                          <p className="mt-1.5 text-xs text-rose-600">
+                            {t("{time} has already passed today. Pick {now} or later.", { time: slot.from, now: nowHalfHour() })}
+                          </p>
+                        )}
                       </Field>
                     </div>
                   ) : (
@@ -1834,6 +1972,74 @@ export function BookingDialog(props: {
                   </Field>
                 </div>
 
+                {pkgRule && moreRooms.length === 0 && !walkIn && (
+                  <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950">
+                    <p className="font-medium">
+                      {t("Closed holiday package active: {name} ({nights} nights, {from} to {to}).", {
+                        name: pkgRule.package_name,
+                        nights: String(pkgRule.package_nights),
+                        from: pkgRule.start_date,
+                        to: pkgRule.end_date,
+                      })}
+                    </p>
+                    {canSetPrice ? (
+                      <>
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-amber-900">
+                          <input
+                            type="checkbox"
+                            className="size-4 rounded border-amber-400 accent-amber-600"
+                            checked={pkgOverride}
+                            onChange={(e) => setPkgOverride(e.target.checked)}
+                          />
+                          <span>{t("Override closed holiday package (manager exception)")}</span>
+                        </label>
+                        {pkgOverride && (
+                          <div className="space-y-2 pt-1">
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <label className="block">
+                                <span className="mb-1 block text-xs font-medium text-amber-900">
+                                  {t("Agreed nightly rate")} ({cur()})
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  className={inputCls}
+                                  value={pkgNightlyRate}
+                                  onChange={(e) => setPkgNightlyRate(e.target.value)}
+                                  placeholder="0.00"
+                                />
+                              </label>
+                              <label className="block">
+                                <span className="mb-1 block text-xs font-medium text-amber-900">
+                                  {t("Reason for package exception (required)")}
+                                </span>
+                                <input
+                                  className={inputCls}
+                                  value={pkgOverrideReason}
+                                  onChange={(e) => setPkgOverrideReason(e.target.value)}
+                                  placeholder={t("Who agreed it, and why (required)")}
+                                />
+                              </label>
+                            </div>
+                            {!pkgOverrideValid && (
+                              <p className="text-xs text-amber-800">
+                                {t("Enter a positive nightly rate and reason to override the package.")}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      pkgRule.requires_override && (
+                        <p className="text-xs text-red-700">
+                          {t("Only a Revenue Manager or Hotel Admin can override a closed holiday package.")}
+                        </p>
+                      )
+                    )}
+                  </div>
+                )}
+
                 {form.room_type && (
                   <RateOptions
                     roomType={form.room_type}
@@ -1894,7 +2100,7 @@ export function BookingDialog(props: {
                         <input
                           type="number"
                           min={0}
-                          step="0.01"
+                          step={moneyStep()}
                           inputMode="decimal"
                           className={inputCls}
                           value={walk.pay_amount}
@@ -2534,6 +2740,12 @@ export function BookingDialog(props: {
 
                 {quote ? (
                   <div className="space-y-2.5 text-[15px]">
+                    {quote.restriction_warning && (
+                      <p role="status" className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+                        {translate(quote.restriction_warning)}{" "}
+                        {t("The desk can still book it; the booking page, API and agents cannot.")}
+                      </p>
+                    )}
                     <div className="flex justify-between gap-3 text-zinc-600">
                       <span className="min-w-0 truncate">
                         {roomTypeName} ·{" "}
@@ -2584,6 +2796,19 @@ export function BookingDialog(props: {
                         </span>
                       </div>
                     )}
+                    {quote.booking_window && (
+                      <div className="flex justify-between font-medium text-emerald-700">
+                        <span>
+                          {quote.booking_window.kind === "Early bird"
+                            ? t("Early booking discount (in the room price)")
+                            : t("Last-minute discount (in the room price)")}
+                        </span>
+                        <span className="tabular-nums">
+                          −{cur()}
+                          {inr(quote.booking_window.amount)}
+                        </span>
+                      </div>
+                    )}
                     {quote.levy_on_extras && (
                       <div className="flex justify-between text-zinc-600">
                         <span>{quote.levy_label}</span>
@@ -2619,15 +2844,17 @@ export function BookingDialog(props: {
                         </span>
                       </div>
                     )}
-                    <div className="flex justify-between text-zinc-600">
-                      <span>
-                        {loc.tax_label} {quote.tax_percent}%
-                      </span>
-                      <span className="tabular-nums">
-                        {cur()}
-                        {inr(quote.tax_amount)}
-                      </span>
-                    </div>
+                    {Number(quote.tax_amount) !== 0 && (
+                      <div className="flex justify-between text-zinc-600">
+                        <span>
+                          {loc.tax_label} {quote.tax_percent}%
+                        </span>
+                        <span className="tabular-nums">
+                          {cur()}
+                          {inr(quote.tax_amount)}
+                        </span>
+                      </div>
+                    )}
                     {moreQuotes.map((mq, i) =>
                       mq ? (
                         <div
@@ -2714,6 +2941,12 @@ export function BookingDialog(props: {
               </div>
 
               <div className="shrink-0 space-y-2 border-t border-zinc-200 bg-white px-6 py-4 md:px-7">
+                <EnquiryClashWarning
+                  clashes={clashes}
+                  roomNumber={clashRoomNumber}
+                  checked={bookAnyway}
+                  onChange={setBookAnyway}
+                />
                 {walkIn ? (
                   <>
                     {tillClosed && (
@@ -2750,7 +2983,7 @@ export function BookingDialog(props: {
                 <>
                 <Button
                   className="w-full justify-center py-2.5 text-base"
-                  disabled={busy || !form.guest_name || !quote || badDate || pastCheckIn || badPhone || badSlot || outDraft !== null || blacklistBlocked || creditBlocked || extraNeedsReason}
+                  disabled={busy || !form.guest_name || !quote || badDate || pastCheckIn || badPhone || badSlot || slotPassed || outDraft !== null || blacklistBlocked || creditBlocked || extraNeedsReason || clashBlocked || pkgBlocked}
                   onClick={() => submit()}
                 >
                   {busy ? t("Booking…") : t("Confirm booking")}
@@ -2766,14 +2999,64 @@ export function BookingDialog(props: {
                   <Button
                     variant="outline"
                     className="justify-center"
-                    disabled={busy || !form.guest_name || badDate || pastCheckIn || badPhone || badSlot || outDraft !== null || blacklistBlocked || extraNeedsReason}
+                    disabled={busy || !form.guest_name || badDate || pastCheckIn || badPhone || badSlot || slotPassed || outDraft !== null || blacklistBlocked || extraNeedsReason}
                     onClick={() => submit(true)}
                     title={t("Park this stay with no room; promote when inventory frees")}
                   >
                     {t("Waitlist")}
                   </Button>
                 </div>
+                {moreRooms.length === 0 && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      className="flex-1 justify-center border-dashed"
+                      disabled={busy || !form.guest_name || !quote || badDate || pastCheckIn || badPhone || badSlot || slotPassed || outDraft !== null || blacklistBlocked || creditBlocked || extraNeedsReason || clashBlocked || pkgBlocked || !(hours > 0)}
+                      onClick={() => submit(false, true)}
+                      title={t("Keep the room for this guest without confirming. It is released when the hold ends.")}
+                    >
+                      {t("Hold as enquiry")}
+                    </Button>
+                    <label className="flex items-center gap-1 text-xs text-zinc-500">
+                      <input
+                        type="number"
+                        min={1}
+                        max={720}
+                        value={hours || ""}
+                        onChange={(e) => setHoldHours(Number(e.target.value) || 0)}
+                        className="w-16 rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+                        aria-label={t("Hold for hours")}
+                      />
+                      {t("hours")}
+                    </label>
+                  </div>
+                )}
+                {moreRooms.length === 0 && !dayUse && !props.initial.enquiry && (
+                  <Button
+                    variant="outline"
+                    className="w-full justify-center"
+                    disabled={busy || !form.guest_name || !form.phone || !form.room_type || badDate || pastCheckIn || badPhone}
+                    onClick={() => submitEnquiry()}
+                    title={t("Keep the guest's details without holding the room. Whoever books the room is warned first.")}
+                  >
+                    {t("Save as enquiry (room stays on sale)")}
+                  </Button>
+                )}
                 </>
+                )}
+                {deskFeatures?.turnaways && (
+                  <TurnawayLogger
+                    soldOut={saleState(sales?.[form.room_type]) === "sold_out"}
+                    source={walkIn ? "Walk-in" : viaName ? "OTA" : "Phone"}
+                    stay={{
+                      arrival_date: form.check_in_date,
+                      nights: Math.max(1, Number(form.nights) || 1),
+                      room_type: form.room_type,
+                      rooms: 1 + moreRooms.length,
+                      adults: Number(form.adults) || 0,
+                      children: Number(form.children) || 0,
+                    }}
+                  />
                 )}
               </div>
             </aside>

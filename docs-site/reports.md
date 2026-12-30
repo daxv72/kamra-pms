@@ -50,6 +50,16 @@ departures, in-house, revenue, collected and outstanding for each hotel.
 
 ![The portfolio dashboard: properties, occupancy, arrivals, in-house, revenue and collections across three properties, and the By property table](/img/reports/portfolio.png)
 
+Under it, **Group performance** shows occupancy, ADR, RevPAR and room
+revenue for each property and for the group, from the first of the month
+to today. Change the dates at the top of the card. Under each figure,
+**LY** is the same dates a year earlier, with the change in percent. The
+figures count room nights and room revenue the night audit has posted. If
+the properties use different currencies, the group total shows **Mixed
+currencies** for money.
+
+![Group performance: occupancy, ADR, RevPAR and room revenue for each property and the group, with last year under each figure](/img/reports/group-performance.png)
+
 ## Check the hotel on your phone
 
 **Reports → Owner view** (also under **Revenue** and **Finance**, or
@@ -82,7 +92,7 @@ menu to open it like an app.
 Open **Reports → Custom reports**. You build a report from a **dataset**:
 arrivals, departures, in-house, no-shows and cancellations, occupancy by
 day, folio charges, payments, revenue by department, voids, contribution, housekeeping tasks,
-room status, lost and found, POS orders and kitchen times. You only see the datasets
+room status, lost and found, POS orders, kitchen times and turnaways. You only see the datasets
 your role can open (see [Who sees which report](#who-sees-which-report)).
 
 1. Open **New report**, pick a dataset, choose columns and optional
@@ -145,7 +155,9 @@ someone a report their role can't open.
 | F&B Manager | F&B dashboard, wastage | POS orders, POS items, kitchen times | F&B |
 
 Hotel Admin sees everything. A dataset also needs its module switched on
-for the property (**Settings → Modules**).
+for the property (**Settings → Modules**). **Turnaways** shows only when
+**Log turnaways** is on (**Settings → Front Desk → Desk extras**). Group it
+by **Reason**, **Source** or **Room type** to see the business you lost.
 
 ## Read the manager flash
 
@@ -174,6 +186,25 @@ allowance and cancelled invoice (see
 
 The same flash is the first report in each night's
 [audit pack](/night-audit#print-the-audit-pack).
+
+## Forecast occupancy and revenue
+
+**Reports → Forecast** shows the next 14, 30, 60 or 90 nights: rooms already booked, the forecast occupancy with a likely range, and room revenue. With an OpenRouter key, a Mistral AI time-series model makes the forecast from your own history (up to 400 nights of rooms sold and room revenue) and from what is already on the books. It never forecasts below what is already booked.
+
+For the AI forecast, only daily totals leave Kamra: dates, rooms sold, room revenue and rooms booked. No guest names, contact details or reservation numbers are sent.
+
+**Without a key** the forecast still works. Kamra shows a baseline from your own history: rooms already booked are the floor, and the range comes from what the same weekday sold over the last eight weeks and the same night last year. Nothing leaves Kamra. A note above the table says the AI forecast is available and how to turn it on. If the AI forecast cannot be reached, Kamra shows the baseline instead.
+
+**On Kamra Cloud** the AI forecast works without any set-up, on every plan.
+
+**On a self-hosted Kamra** the AI forecast needs an [OpenRouter](https://openrouter.ai/) key. Either:
+
+1. Open **Settings → AI assistant**, choose **OpenRouter** as the provider and paste your key. The forecast uses that key.
+2. Or set the key for the forecast alone: `bench --site your.site set-config kamra_forecast_api_key sk-or-...`
+
+The model is `mistralai/mistral-small-2603`. To use another OpenRouter model, set `kamra_forecast_model`. A forecast is kept for six hours; **Refresh** makes a new one.
+
+The forecast is an estimate, not a promise. Check it against the [pickup report](#see-pickup-and-how-far-ahead-guests-book) before you change prices.
 
 ## Track the month against budget
 
@@ -211,6 +242,23 @@ travel agent**: bookings, room nights, revenue and share of the total.
 It counts confirmed, in-house and checked-out bookings by their arrival
 date, at the booking's total including tax. Bookings with no source,
 company or agent are shown as **Direct**.
+
+## See pickup and how far ahead guests book
+
+**Pickup** on **Reports → Revenue reports** shows what was booked
+**Today**, in the **Last 7 days** and in the **Last 30 days** for stays
+from today on: bookings, room nights and revenue before tax. A stay that
+started before today counts only its nights from today. **Last year**
+shows the same figures at the same point a year ago, once you have
+bookings that old. Cancelled bookings are left out.
+
+![The Pickup card: bookings, room nights and revenue booked today, in the last 7 days and in the last 30 days](/img/reports/pickup.png)
+
+**Booking window** shows how many days before arrival guests booked, for
+stays arriving between the two dates (the last 90 days to start with). It
+groups them from **Same day** to **91+ days** and gives the average.
+
+![The Booking window card: bookings and room nights by how far ahead guests booked, from Same day to 91+ days, with the average](/img/reports/booking-window.png)
 
 ## Check guest-request response times
 
