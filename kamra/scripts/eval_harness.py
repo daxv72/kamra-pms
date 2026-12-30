@@ -15806,11 +15806,17 @@ def t_guest_form_stay_only_desk_save():
 		assert flow["guest"]["to_confirm"] and flow["guest"]["extra"]["date_of_birth"] == "1985-04-03", flow["guest"]
 		assert any("typed online" in m for m in flow["ids"]["missing"]), flow["ids"]
 		assert frappe.db.get_value("Guest", gname, "id_number") == "OLD111"
+		# the pack is told once the answers are confirmed, even when it reads them then
+		told = []
+		pack.on_register_change = lambda name: told.append(
+			(frappe.parse_json(frappe.db.get_value("Reservation", name, "precheckin_details")).get("confirmed"),
+			 frappe.db.get_value("Guest", gname, "id_number")))
 		# the form sends back what it shows; the masked number is not on it
 		flow = checkin.save_guest_details(res.name, nationality="Italian", id_type="Passport",
 		                                  extra=flow["guest"]["extra"])
 		assert not flow["guest"]["to_confirm"], flow["guest"]
 		assert not any("typed online" in m for m in flow["ids"]["missing"]), flow["ids"]
+		assert told == [(1, "GK7654321")], told
 		g = frappe.db.get_value("Guest", gname, cols, as_dict=True)
 		assert (g.id_type, g.id_number, str(g.date_of_birth), g.nationality, g.city) == \
 			("Passport", "GK7654321", "1985-04-03", "Italian", "Lucca"), g
@@ -15822,6 +15828,11 @@ def t_guest_form_stay_only_desk_save():
 		# answered online again: to confirm again
 		pub.precheckin_submit(token, city="Pisa", draft=0)
 		assert checkin.checkin_flow(res.name)["guest"]["to_confirm"]
+		# the profile already says the same: confirming alone tells the pack too
+		frappe.db.set_value("Guest", gname, "city", "Pisa")
+		told.clear()
+		checkin.save_guest_details(res.name)
+		assert told == [(1, "GK7654321")], told
 
 
 @check("occupants: the pack's birth date fills the core date of birth")

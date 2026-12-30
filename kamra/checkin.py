@@ -1011,12 +1011,11 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		from kamra.savings import log_action
 		log_action("guest_details", "Reservation", res.name, res.property,
 		           rationale=f"Desk updated {changed}")
-		from kamra.localization import on_register_change, pack_for
-		on_register_change(pack_for(res.property), res.name)
 	# stay-only answers are what the card shows: a desk correction has to
 	# land there too, or a reload brings the online answer back. Apply the
 	# values the desk typed, even when the Guest profile already matched.
 	mine = _stay_details(res)
+	confirmed_now = False
 	if mine:
 		typed = {
 			"nationality": nationality.strip() or None if nationality is not None else None,
@@ -1046,6 +1045,7 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			# fields, and from here on the profile holds these answers
 			typed.update({k: derived[k] for k in ("id_type", "nationality") if derived.get(k)})
 			mine["extra"] = {**(mine.get("extra") or {}), **pack_typed}
+			confirmed_now = not mine.get("confirmed")
 			mine["confirmed"] = 1
 			updated = True
 		for key, value in typed.items():
@@ -1055,6 +1055,10 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		if updated:
 			frappe.db.set_value("Reservation", res.name, "precheckin_details",
 			                    frappe.as_json(mine, indent=None), update_modified=False)
+	if changes or stay_changes or confirmed_now:
+		# last: the pack may hold back what still waits for the desk's save
+		from kamra.localization import on_register_change
+		on_register_change(pack, res.name)
 	return checkin_flow(reservation)
 
 
