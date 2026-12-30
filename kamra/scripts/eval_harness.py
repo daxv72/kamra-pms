@@ -4621,6 +4621,131 @@ def t81():
 	assert frappe.db.sql("""select count(*) from `tabVersion` where data like %s""", "%Evalerase%")[0][0] == 0
 
 
+@check("privacy: erasure clears installed pack occupant fields; a later save does not restore the birth date")
+def t_erase_pack_fields():
+	from types import SimpleNamespace
+	from unittest import mock
+
+	from kamra import localization, privacy
+	from kamra.version_privacy import _redacted_fields
+
+	def fill(doctype, name, fields):
+		meta = frappe.get_meta(doctype)
+		vals = {}
+		for field in fields:
+			df = meta.get_field(field)
+			if df.fieldtype == "Date":
+				vals[field] = "1991-02-03"
+			elif df.fieldtype == "Select":
+				opts = [o for o in (df.options or "").split("\n") if o]
+				vals[field] = opts[0] if opts else "PackSecretEval"
+			else:
+				vals[field] = "PackSecretEval"
+		if vals:
+			frappe.db.set_value(doctype, name, vals, update_modified=False)
+
+	def leftover(doctype, name, fields):
+		if not fields:
+			return {}
+		row = frappe.db.get_value(doctype, name, fields, as_dict=True) or {}
+		return {k: v for k, v in row.items() if v not in (None, "", 0)}
+
+	old_country = frappe.db.get_value("Property", P, "country")
+	try:
+		# Part 1 always runs, including CI with only kamra: a stand-in pack names
+		# core columns that erase_guest does not clear on its own. No Custom Field.
+		fake = SimpleNamespace(OCCUPANT_FIELDS=[
+			{"fieldname": "nationality", "fieldtype": "Data"},
+			{"fieldname": "pickup_note", "fieldtype": "Data"},
+			{"fieldname": "tax_exempt_reason", "fieldtype": "Data"},
+		])
+		real_hooks = frappe.get_hooks
+		real_pack = localization.pack_for_country
+
+		def hooks(hook=None, *args, **kwargs):
+			out = real_hooks(hook, *args, **kwargs)
+			return {**out, "Xland": ["xland.pack"]} if hook == "kamra_localization" else out
+
+		with mock.patch.object(frappe, "get_hooks", side_effect=hooks), \
+				mock.patch.object(localization, "pack_for_country",
+				                  side_effect=lambda c: fake if c == "Xland" else real_pack(c)):
+			assert {"nationality", "pickup_note", "tax_exempt_reason"} <= _redacted_fields()
+			g = _guest("Evalerase Fake", "+91 70000 08110")
+			frappe.db.set_value("Guest", g, "tax_exempt_reason", "PackSecretEval")
+			res = _res(g, "2039-06-08", "2039-06-09", _ledger_room("E8110"))
+			res.append("occupants", {"full_name": "Evalerase Fake Mate", "phone": "+91 70000 08113",
+			                         "id_number": "Z1111111"})
+			res.save(ignore_permissions=True)
+			occ = res.occupants[0].name
+			frappe.db.set_value("Stay Occupant", occ, "nationality", "PackSecretEval")
+			frappe.db.set_value("Reservation", res.name, "pickup_note", "PackSecretEval")
+			privacy.erase_guest(g)
+			left = {
+				"Guest": leftover("Guest", g, ["tax_exempt_reason"]),
+				"Stay Occupant": leftover("Stay Occupant", occ, ["nationality"]),
+				"Reservation": leftover("Reservation", res.name, ["pickup_note"]),
+			}
+			assert not any(left.values()), left
+
+		# Part 2: real installed packs, including the birth-date save. Skip only this.
+		pack_names = set()
+		for country in frappe.get_hooks("kamra_localization") or {}:
+			pack = localization.pack_for_country(country)
+			pack_names.update(f["fieldname"] for f in getattr(pack, "OCCUPANT_FIELDS", None) or [])
+		if not pack_names:
+			return
+
+		def installed(doctype):
+			meta = frappe.get_meta(doctype)
+			return [n for n in sorted(pack_names) if meta.has_field(n)]
+
+		guest_fields = installed("Guest")
+		occ_fields = installed("Stay Occupant")
+		res_fields = installed("Reservation")
+		if not (guest_fields or occ_fields or res_fields):
+			return
+		assert pack_names <= _redacted_fields(), pack_names - _redacted_fields()
+
+		born = country = None
+		for c in frappe.get_hooks("kamra_localization") or {}:
+			b = localization.birth_date_field(localization.pack_for_country(c))
+			if b:
+				born, country = b, c
+				break
+		if not born:
+			return
+
+		frappe.db.set_value("Property", P, "country", country)
+		frappe.clear_cache(doctype="Property")
+		g = _guest("Evalerase Pack", "+91 70000 08111")
+		fill("Guest", g, guest_fields)
+		res = _res(g, "2039-06-10", "2039-06-12", _ledger_room("E8111"))
+		res.append("occupants", {"full_name": "Evalerase Pack Mate", "phone": "+91 70000 08112",
+		                         "id_number": "Z7654321"})
+		res.save(ignore_permissions=True)
+		occ = res.occupants[0].name
+		fill("Stay Occupant", occ, occ_fields)
+		fill("Reservation", res.name, res_fields)
+		frappe.db.set_value("Stay Occupant", occ, {born: "1991-02-03", "date_of_birth": "1991-02-03"},
+		                    update_modified=False)
+
+		privacy.erase_guest(g)
+		left = {
+			"Guest": leftover("Guest", g, guest_fields),
+			"Stay Occupant": leftover("Stay Occupant", occ, occ_fields),
+			"Reservation": leftover("Reservation", res.name, res_fields),
+		}
+		assert not any(left.values()), left
+
+		doc = frappe.get_doc("Reservation", res.name)
+		doc.save(ignore_permissions=True)
+		row = frappe.db.get_value("Stay Occupant", occ, ["date_of_birth", born], as_dict=True)
+		assert not row.date_of_birth and not row.get(born), row
+	finally:
+		frappe.db.set_value("Property", P, "country", old_country)
+		frappe.clear_cache(doctype="Property")
+
+
 @check("privacy: retention erases idle guests, keeps blacklisted, booked and retention-off ones")
 def t82():
 	from frappe.utils import add_days
@@ -18228,7 +18353,7 @@ def execute():
 		           t47b, t47c, t_payment_link_confirms_hold, t47d, t48,
 		           t49, t50, t51, t53, t54, t55, t56, t57, t58, t59, t60, t61,
 		           t62, t63, t64, t65, t66, t67, t68, t69, t70, t71, t72, t73,
-		           t74, t75, t76, t81, t82, t82b, t82c, t83, t84, t85, t86, t87,
+		           t74, t75, t76, t81, t_erase_pack_fields, t82, t82b, t82c, t83, t84, t85, t86, t87,
 		           t90, t91, t92, t93, t94, t95, t392, t96, t97, t98, t100, t101, t102,
 		           t394,
 		           t103, t104, t110, t111, t112, t113, t114, t115, t120, t121, t140, t141,

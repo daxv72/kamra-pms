@@ -36,6 +36,22 @@ def _mask(value: str | None) -> str | None:
 	return "•" * (len(value) - 4) + value[-4:]
 
 
+def _blank_redacted(doctype: str, values: dict | None = None) -> dict:
+	"""Empty every installed column that version history already redacts:
+	core PII plus each country pack's OCCUPANT_FIELDS. Pack names stay out
+	of this module; `_redacted_fields` already collects them."""
+	from kamra.version_privacy import _redacted_fields
+
+	meta = frappe.get_meta(doctype)
+	out = dict(values or {})
+	for field in _redacted_fields():
+		if field in out or not meta.has_field(field):
+			continue
+		ft = meta.get_field(field).fieldtype
+		out[field] = None if ft in ("Date", "Datetime", "Time", "Attach", "Attach Image") else ""
+	return out
+
+
 def _delete_files(doctype: str, name: str, field: str | None = None, url: str | None = None) -> int:
 	filters = {"attached_to_doctype": doctype, "attached_to_name": name}
 	if field:
@@ -97,8 +113,8 @@ def erase_guest(guest: str, reason: str = "request") -> dict:
 	         "visa_type": "", "visa_number": "", "visa_expiry_date": None, "visa_file": None,
 	         "id_file": None, "address_proof_file": None, "photo": None, "date_of_birth": None, "gender": "",
 	         "guest_notes": "Profile erased.", "vip": 0, "marketing_consent": 0}
-	frappe.db.set_value("Guest", guest, {k: v for k, v in blank.items() if g.meta.has_field(k)},
-	                    update_modified=False)
+	kept = {k: v for k, v in blank.items() if g.meta.has_field(k)}
+	frappe.db.set_value("Guest", guest, _blank_redacted("Guest", kept), update_modified=False)
 
 	# 2. stays: names on the books become the alias; signatures, booker
 	#    contact, occupant photos and phones go; IDs are masked
@@ -111,7 +127,8 @@ def erase_guest(guest: str, reason: str = "request") -> dict:
 		           "precheckin_details": None}
 		if res.get("booked_by_name") and res.booked_by_name in secrets:
 			changes["booked_by_name"] = alias
-		frappe.db.set_value("Reservation", r, {k: v for k, v in changes.items() if res.meta.has_field(k)},
+		kept = {k: v for k, v in changes.items() if res.meta.has_field(k)}
+		frappe.db.set_value("Reservation", r, _blank_redacted("Reservation", kept),
 		                    update_modified=False)
 		for o in res.get("occupants") or []:
 			oc = {"id_number": _mask(o.id_number), "phone": "", "signature": None,
@@ -125,7 +142,8 @@ def erase_guest(guest: str, reason: str = "request") -> dict:
 				oc["photo"] = None
 			if o.full_name in secrets or o.full_name in companions:
 				oc["full_name"] = alias
-			frappe.db.set_value("Stay Occupant", o.name, oc, update_modified=False)
+			frappe.db.set_value("Stay Occupant", o.name, _blank_redacted("Stay Occupant", oc),
+			                    update_modified=False)
 			counts["occupants"] += 1
 		from kamra.id_documents import discard_id_document
 		discard_id_document(r)
