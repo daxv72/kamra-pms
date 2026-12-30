@@ -18,7 +18,9 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, date_diff, getdate, now_datetime, nowdate
 
+from kamra.activity import log_row
 from kamra.authz import require_perm
+from kamra.booking_sources import label as source_label, relabel
 from kamra.branding import product_name
 from kamra.csv_cells import safe_cell
 from kamra.pos import _full_name, _served_by
@@ -498,6 +500,30 @@ DATASETS: dict[str, Dataset] = {
 			_col("reason", "Reason"),
 		],
 	},
+	"turnaways": {
+		"id": "turnaways",
+		"label": "Turnaways",
+		"description": "Guests the hotel could not take, by arrival date, with the reason and source.",
+		"module": "front-desk",
+		"setting": "turnaways_enabled",
+		"roles": ("Front Desk", "Finance", "Hotel Admin", "Revenue Manager",
+		          "Kamra Agent", "Night Auditor"),
+		"date_field": "arrival_date",
+		"needs_range": True,
+		"columns": [
+			_col("arrival_date", "Arrival", "date"),
+			_col("nights", "Nights", "number"),
+			_col("rooms", "Rooms", "number"),
+			_col("room_nights", "Room nights", "number"),
+			_col("room_type", "Room type"),
+			_col("guests", "Guests", "number"),
+			_col("reason", "Reason"),
+			_col("source", "Source"),
+			_col("notes", "Notes"),
+			_col("logged_by", "Logged by"),
+			_col("logged_on", "Logged on"),
+		],
+	},
 	"overdue_by_company": {
 		"id": "overdue_by_company",
 		"label": "Overdue by company",
@@ -668,7 +694,7 @@ def _pack_sections(property: str, pack_id: str) -> list[dict]:
 	        if money and s.get("columns") else s
 	        for s in pack["sections"]
 	        if _dataset_allowed(DATASETS[s["dataset"]])
-	        and _module_enabled(property, DATASETS[s["dataset"]].get("module"))]
+	        and _ds_enabled(property, DATASETS[s["dataset"]])]
 
 
 def _pack_id(dataset: str | None) -> str | None:
@@ -694,6 +720,16 @@ def _dataset_allowed(ds: Dataset) -> bool:
 		return False
 	# module gate when the property has enabled_modules set
 	return True
+
+
+def _ds_enabled(property: str, ds: Dataset) -> bool:
+	"""The dataset's module is on, and its feature setting where it has one
+	(turnaways)."""
+	if ds.get("setting"):
+		from kamra.settings import get_setting
+		if not get_setting(property, ds["setting"]):
+			return False
+	return _module_enabled(property, ds.get("module"))
 
 
 def _module_enabled(property: str, module: str | None) -> bool:
@@ -735,9 +771,9 @@ def _fetch_reservations(property: str, from_date: str, to_date: str,
 	fields = [
 		"name", "guest_name", "room_type", "room", "status", "source",
 		"channel", "check_in_date", "check_out_date", "nights", "adults",
-		"children", "company", "eta",
+		"children", "company", "eta", "direct_source",
 	]
-	return frappe.get_all(
+	return relabel(frappe.get_all(
 		"Reservation",
 		filters={
 			"property": property,
@@ -747,7 +783,7 @@ def _fetch_reservations(property: str, from_date: str, to_date: str,
 		fields=fields,
 		order_by=f"{date_field} asc, creation asc",
 		limit_page_length=MAX_ROWS,
-	)
+	))
 
 
 def _fetch_arrivals(property: str, from_date: str, to_date: str, **_) -> list[dict]:
@@ -767,9 +803,9 @@ def _fetch_in_house(property: str, from_date: str, to_date: str, **_) -> list[di
 	fields = [
 		"name", "guest_name", "room_type", "room", "status", "source",
 		"check_in_date", "check_out_date", "nights", "adults", "children",
-		"company",
+		"company", "direct_source",
 	]
-	return frappe.get_all(
+	return relabel(frappe.get_all(
 		"Reservation",
 		filters={
 			"property": property,
@@ -780,7 +816,7 @@ def _fetch_in_house(property: str, from_date: str, to_date: str, **_) -> list[di
 		fields=fields,
 		order_by="room asc",
 		limit_page_length=MAX_ROWS,
-	)
+	))
 
 
 def _fetch_no_shows_cancels(property: str, from_date: str, to_date: str,
@@ -911,7 +947,7 @@ def _fetch_lost_found(property: str, from_date: str, to_date: str,
 	return [{**r, "items": 1} for r in rows]
 
 
-def _refunded_before_tax(orders: list) -> dict:
+def _refunded_before_tax(orders: list, digits: int = 2) -> dict:
 	"""bill -> what went back on it, without tax, as the bill's total is shown."""
 	from kamra.pos_refunds import before_tax
 
@@ -919,7 +955,7 @@ def _refunded_before_tax(orders: list) -> dict:
 	for r in frappe.get_all(
 			"POS Refund", filters={"pos_order": ["in", orders or [""]]},
 			fields=["pos_order", "amount", "tax_amount"], limit_page_length=0):
-		out[r.pos_order] = round(out.get(r.pos_order, 0.0) + before_tax(r), 2)
+		out[r.pos_order] = round(out.get(r.pos_order, 0.0) + before_tax(r), digits)
 	return out
 
 
@@ -938,7 +974,9 @@ def _fetch_pos_orders(property: str, from_date: str, to_date: str,
 		order_by="creation desc",
 		limit_page_length=MAX_ROWS,
 	)
-	back = _refunded_before_tax([r.name for r in rows])
+	from kamra.ledger import calc_digits
+	back = _refunded_before_tax([r.name for r in rows],
+	                            calc_digits(property))
 	out = []
 	for r in rows:
 		out.append({
@@ -1168,7 +1206,8 @@ def _fetch_early_departures(property: str, from_date: str, to_date: str,
 		"""
 		SELECT name, guest_name, room_type, room, check_in_date,
 		       COALESCE(booked_check_out_date, check_out_date) AS check_out_date,
-		       actual_check_out, company, source, early_departure_reason
+		       actual_check_out, company, source, direct_source,
+		       early_departure_reason
 		FROM `tabReservation`
 		WHERE property = %(p)s
 		  AND status = 'Checked Out'
@@ -1195,10 +1234,34 @@ def _fetch_early_departures(property: str, from_date: str, to_date: str,
 			"actual_check_out": str(r.get("actual_check_out") or ""),
 			"nights_short": max(int(short or 0), 0),
 			"company": r.get("company") or "",
-			"source": r.get("source") or "",
+			"source": source_label(r) or "",
 			"reason": r.get("early_departure_reason") or "",
 		})
 	return out
+
+
+def _fetch_turnaways(property: str, from_date: str, to_date: str, **_) -> list[dict]:
+	rows = frappe.get_all(
+		"Turnaway",
+		filters={"property": property, "arrival_date": ["between", [from_date, to_date]]},
+		fields=["arrival_date", "nights", "rooms", "room_type", "adults", "children",
+		        "reason", "source", "notes", "owner", "creation"],
+		order_by="arrival_date asc, creation asc", limit=MAX_ROWS)
+	types = dict(frappe.get_all("Room Type", filters={"property": property},
+	                            fields=["name", "room_type_name"], as_list=True))
+	return [{
+		"arrival_date": str(r.arrival_date),
+		"nights": int(r.nights or 0),
+		"rooms": int(r.rooms or 1),
+		"room_nights": int(r.nights or 0) * int(r.rooms or 1),
+		"room_type": types.get(r.room_type) or r.room_type or "",
+		"guests": int(r.adults or 0) + int(r.children or 0),
+		"reason": r.reason or "",
+		"source": r.source or "",
+		"notes": r.notes or "",
+		"logged_by": _full_name(r.owner),
+		"logged_on": str(r.creation)[:16],
+	} for r in rows]
 
 
 def _fetch_overdue_by_company(property: str, **_) -> list[dict]:
@@ -1210,6 +1273,8 @@ def _fetch_dso(property: str, from_date: str, to_date: str, **kw) -> list[dict]:
 	"""DSO = closing AR / what was billed in the period x days in it. Billed
 	is invoices less credit notes and adjustments; a company billed nothing
 	has no DSO."""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
 	rows = frappe.db.sql(
 		"""
 		SELECT a.company,
@@ -1231,7 +1296,7 @@ def _fetch_dso(property: str, from_date: str, to_date: str, **kw) -> list[dict]:
 	                for k in ("billed", "paid", "closing_balance")}})
 	for r in rows:
 		for k in ("billed", "paid", "closing_balance"):
-			r[k] = round(float(r[k] or 0), 2)
+			r[k] = round(float(r[k] or 0), digits)
 		r["dso"] = round(r["closing_balance"] / r["billed"] * days, 1) if r["billed"] > 0 else None
 	return rows
 
@@ -1258,6 +1323,7 @@ FETCHERS: dict[str, Callable[..., list[dict]]] = {
 	"laundry_orders": _fetch_laundry_orders,
 	"shift_handover": _fetch_shift_handover,
 	"early_departures": _fetch_early_departures,
+	"turnaways": _fetch_turnaways,
 	"overdue_by_company": _fetch_overdue_by_company,
 	"dso": _fetch_dso,
 }
@@ -1388,7 +1454,7 @@ def _previous_range(from_date: str, to_date: str) -> tuple[str, str]:
 	return str(prev_from), str(prev_to)
 
 
-def _numeric_totals(payload: dict) -> dict[str, float]:
+def _numeric_totals(payload: dict, digits: int = 2) -> dict[str, float]:
 	totals: dict[str, float] = {}
 	for c in payload.get("columns") or []:
 		if c.get("type") != "number":
@@ -1400,24 +1466,25 @@ def _numeric_totals(payload: dict) -> dict[str, float]:
 		           "turnaround_hours"):
 			vals = [_num(r.get(cid)) for r in payload["rows"]
 			        if r.get(cid) is not None]
-			totals[cid] = round(sum(vals) / len(vals), 2) if vals else 0.0
+			totals[cid] = round(sum(vals) / len(vals), digits) if vals else 0.0
 		else:
 			totals[cid] = round(
-				sum(_num(r.get(cid)) for r in payload["rows"]), 2)
+				sum(_num(r.get(cid)) for r in payload["rows"]), digits)
 	return totals
 
 
 def _build_comparison(current: dict, previous: dict,
-                      label_by_id: dict[str, str] | None = None) -> dict:
+                      label_by_id: dict[str, str] | None = None,
+                      digits: int = 2) -> dict:
 	"""Metric / this / previous / variance rows for numeric columns."""
-	cur = _numeric_totals(current)
-	prev = _numeric_totals(previous)
+	cur = _numeric_totals(current, digits)
+	prev = _numeric_totals(previous, digits)
 	labels = label_by_id or {
 		c["id"]: c["label"] for c in (current.get("columns") or [])}
 	rows = []
 	for cid, this_v in cur.items():
 		prev_v = prev.get(cid, 0.0)
-		var = round(this_v - prev_v, 2)
+		var = round(this_v - prev_v, digits)
 		pct = (round(var / abs(prev_v) * 100, 1)
 		       if prev_v else (100.0 if this_v else 0.0))
 		rows.append({
@@ -1456,7 +1523,7 @@ def _run_dataset(
 		frappe.throw(_("Unknown dataset: {0}").format(dataset_id))
 	if not _dataset_allowed(ds):
 		frappe.throw(_("Your role cannot run this dataset."), frappe.PermissionError)
-	if not _module_enabled(property, ds.get("module")):
+	if not _ds_enabled(property, ds):
 		frappe.throw(_("This dataset's module is disabled for the property."))
 
 	from_date, to_date = _guard_range(from_date, to_date, ds["needs_range"])
@@ -1503,7 +1570,9 @@ def _run_dataset(
 		prev = _run_dataset(
 			property, dataset_id, pf, pt, columns, filters, group_by, sort,
 			compare=False)
-		payload["comparison"] = _build_comparison(payload, prev)
+		from kamra.ledger import calc_digits
+		payload["comparison"] = _build_comparison(payload, prev,
+		                                          digits=calc_digits(property))
 	return payload
 
 
@@ -1621,7 +1690,7 @@ def _to_html(payload: dict, lang: str = "en") -> str:
 	                  body, lang)
 
 
-def _pack_kpis(sections: list[dict]) -> list[dict]:
+def _pack_kpis(sections: list[dict], digits: int = 2) -> list[dict]:
 	"""KPI tiles from an occupancy_by_day section when the pack has one."""
 	occ = next((s for s in sections if s.get("dataset") == "occupancy_by_day"),
 	           None)
@@ -1632,7 +1701,7 @@ def _pack_kpis(sections: list[dict]) -> list[dict]:
 		r["metric"]: r for r in (occ.get("comparison") or {}).get("rows", [])}
 	wanted = ("rooms_sold", "occupancy_pct", "adr", "revpar",
 	          "room_revenue", "total_revenue")
-	totals = _numeric_totals(occ)
+	totals = _numeric_totals(occ, digits)
 	out = []
 	for cid in wanted:
 		if cid not in totals:
@@ -1674,7 +1743,7 @@ def list_report_datasets(property: str):
 	for ds in DATASETS.values():
 		if not _dataset_allowed(ds):
 			continue
-		if not _module_enabled(property, ds.get("module")):
+		if not _ds_enabled(property, ds):
 			continue
 		out.append({
 			"id": ds["id"],
@@ -1735,7 +1804,8 @@ def run_report_pack(property: str, pack: str, from_date: str | None = None,
 		res["title"] = s["title"]
 		out["sections"].append(res)
 	out["row_count"] = sum(s["row_count"] for s in out["sections"])
-	out["kpis"] = _pack_kpis(out["sections"])
+	from kamra.ledger import calc_digits
+	out["kpis"] = _pack_kpis(out["sections"], calc_digits(property))
 	if (format or "json").lower() == "html":
 		return {"format": "html", "title": out["title"],
 		        "filename": _filename(out, "html"),
@@ -2063,6 +2133,8 @@ def email_custom_report(
 		                    now_datetime())
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- persist last_sent_on after mail; reviewed as intentional
 
+	log_row("report_emailed", *(("Kamra Custom Report", name) if name else (None, None)), property,
+	        f"{title}, {meta.get('from_date')} to {meta.get('to_date')}, to {len(emails)} address(es)")
 	return {"ok": True, "sent_to": emails, "row_count": meta.get("row_count", 0)}
 
 

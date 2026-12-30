@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { ExtraGuests } from "./RateOptions"
 import { Button } from "./ui/button"
 import { call } from "../lib/api"
 import { cur, fmtAmount, moneyDigits, moneyLocale } from "../lib/money"
@@ -21,6 +22,9 @@ interface Night {
   price: number
   /** the rate card's price for the date today */
   rate: number
+  /** what guests above the room's base occupancy pay on top of `price`, and on top of a typed one */
+  extra?: number
+  extra_typed?: number
   /** the night is on the bill: its price is closed */
   posted: boolean
   /** the desk typed this night's price */
@@ -57,7 +61,6 @@ interface Change {
 }
 
 const money = (n: number) => `${cur()}${fmtAmount(n)}`
-const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${cur()}${fmtAmount(Math.abs(n))}`
 
 /** The nightly prices of a saved booking, behind a "Change nightly prices"
  *  button: the same box the desk uses on New booking, for a stay that already
@@ -65,7 +68,17 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${cur()}${fmtA
  *  what the save will bill) and the Save button carries that total. Nights
  *  already on the bill are closed; every night the desk does not change keeps
  *  the price it was booked at. Shown only to a Revenue Manager or Hotel Admin. */
-export default function StayRates({ reservation, onSaved }: { reservation: string; onSaved?: () => void }) {
+export default function StayRates({
+  reservation,
+  version,
+  onSaved,
+}: {
+  reservation: string
+  /** changes when the booking's nights may have changed (see stayRatesVersion):
+   *  the box then reads the booking again */
+  version?: string
+  onSaved?: () => void
+}) {
   const { t } = useT()
   const [data, setData] = useState<StayRatesData | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -81,16 +94,22 @@ export default function StayRates({ reservation, onSaved }: { reservation: strin
   const [busy, setBusy] = useState(false)
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
 
+  // only the newest read may land: an older answer arriving late is dropped
+  const latestLoad = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++latestLoad.current
     try {
-      setData(await call<StayRatesData>("kamra.api.stay_rates", { reservation }))
+      const next = await call<StayRatesData>("kamra.api.stay_rates", { reservation })
+      if (mine !== latestLoad.current) return
+      setData(next)
       setTyped({})
       setDrafts({})
       setPreview(null)
     } catch (e) {
-      setLoadError(serverError(e))
+      if (mine === latestLoad.current) setLoadError(serverError(e))
     }
-  }, [reservation])
+    // `version` is not read in here: a new one means the booking changed, so it is read again
+  }, [reservation, version])
   useEffect(() => {
     void load()
   }, [load])
@@ -352,6 +371,7 @@ export default function StayRates({ reservation, onSaved }: { reservation: strin
                   </>
                 )
               )}
+              <ExtraGuests amount={(edited ? n.extra_typed : n.extra) ?? 0} />
               {n.hand_set && !edited && !n.posted && (
                 <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-800">{t("Set by hand")}</span>
               )}
@@ -380,10 +400,9 @@ export default function StayRates({ reservation, onSaved }: { reservation: strin
           {fresh && preview ? (
             <>
               <p className="font-medium">
-                {t("New total {to}, was {from}, {diff}", {
+                {t("New total {to}, was {from}", {
                   to: money(preview.new_amount),
                   from: money(preview.current_amount),
-                  diff: signed(preview.difference),
                 })}
               </p>
               {preview.paid > 0 &&

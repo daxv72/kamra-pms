@@ -16,6 +16,7 @@ import { Button } from "../../components/ui/button"
 import ImageField from "../../components/ImageField"
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card"
 import { cur, moneyLocale, useLocale } from "../../lib/money"
+import { downloadCsv } from "../../lib/csv"
 
 
 /** Self-contained cards the settings hub (./SettingsHub) places on its
@@ -190,6 +191,7 @@ export function SettingsCard(props: {
 }
 
 export const TIMEZONES = [
+  "America/Argentina/Buenos_Aires",
   "America/Managua",
   "America/Noronha",
   "America/Sao_Paulo",
@@ -296,7 +298,8 @@ export function ZatcaCard({ property }: { property: string }) {
 }
 
 /** The gateways on offer come from the property's country pack. */
-function gatewaySpecs(gateways: string[]): Spec[] {
+function gatewaySpecs(gateways: string[], gateway: string): Spec[] {
+  const mercadoPago = gateway === "Mercado Pago"
   return [
     { field: "enabled", label: "Enabled", type: "check" },
     {
@@ -312,17 +315,28 @@ function gatewaySpecs(gateways: string[]): Spec[] {
       options: gateways,
       hint: "money goes straight to this property's own gateway account",
     },
-    {
-      field: "key_id",
-      label: "Key ID / App ID",
-      hint: "Razorpay: Account & Settings → API Keys. Cashfree: Developers → API Keys (App ID)",
-    },
-    { field: "key_secret", label: "Key secret / Secret key", type: "password" },
+    ...(mercadoPago
+      ? [{
+          field: "key_secret",
+          label: "Access Token",
+          type: "password",
+          hint: "Mercado Pago: Your integrations → your application → Credentials",
+        } satisfies Spec]
+      : [
+          {
+            field: "key_id",
+            label: "Key ID / App ID",
+            hint: "Razorpay: Account & Settings → API Keys. Cashfree: Developers → API Keys (App ID)",
+          },
+          { field: "key_secret", label: "Key secret / Secret key", type: "password" } satisfies Spec,
+        ]),
     {
       field: "webhook_secret",
       label: "Webhook secret",
       type: "password",
-      hint: "Razorpay only: set the same secret on the Razorpay webhook. Cashfree signs with the secret key",
+      hint: mercadoPago
+        ? "Mercado Pago: the secret signature shown after you save the webhook"
+        : "Razorpay only: set the same secret on the Razorpay webhook. Cashfree signs with the secret key",
     },
   ]
 }
@@ -358,7 +372,14 @@ function GatewayHelp({ property, gateway, hasKeys }: {
           {" "}{t("and take online payments for advances and bills.")}
         </p>
       )}
-      {info.needs_webhook ? (
+      {info.gateway === "Mercado Pago" ? (
+        <p>
+          {t("In Mercado Pago, open Your integrations → Webhooks, turn on the Order (Mercado Pago) event and enter this address:")}{" "}
+          <code className="select-all break-all rounded bg-white px-1 py-0.5 text-xs">{info.webhook_url}</code>
+          . {t("Then copy the secret signature it shows into Webhook secret.")}{" "}
+          {t("Guests need an email on their profile to receive a Mercado Pago link.")}
+        </p>
+      ) : info.needs_webhook ? (
         <p>
           {t("In Razorpay, add a webhook for the payment_link.paid event pointing to")}{" "}
           <code className="select-all break-all rounded bg-white px-1 py-0.5 text-xs">{info.webhook_url}</code>
@@ -530,7 +551,11 @@ function AiAssistantCard({
     setProvider(id)
     const p = presets.find((x) => x.id === id)
     if (!p) return
-    if (p.base_url) setBaseUrl(p.base_url)
+    if (p.base_url) {
+      // a key typed for one provider is not carried to another
+      if (p.base_url !== baseUrl) setApiKey("")
+      setBaseUrl(p.base_url)
+    }
     if (p.model) setModel(p.model)
     setState("idle")
     setTestMsg(null)
@@ -787,12 +812,13 @@ export function PaymentsSection({ property }: { property: string }) {
       </Card>
     )
   if (!gateway) return null
+  const current = gateways.includes(String(gateway.gateway)) ? String(gateway.gateway) : gateways[0]
   return (
     <div className="space-y-4">
       <SettingsCard
         title={translateUI("Payment gateway")}
         description={translateUI("Payment links for advances and folio settlement. Money goes straight to this property's own account. Secrets are write-only.")}
-        specs={gatewaySpecs(gateways)}
+        specs={gatewaySpecs(gateways, current)}
         doc={{ ...gateway, gateway: gateway.gateway || gateways[0] }}
         onSave={async (changes) => {
           // never send empty secrets - blank means "unchanged"
@@ -816,8 +842,9 @@ export function PaymentsSection({ property }: { property: string }) {
       />
       <GatewayHelp
         property={property}
-        gateway={gateways.includes(String(gateway.gateway)) ? String(gateway.gateway) : gateways[0]}
-        hasKeys={!!gateway.key_id}
+        gateway={current}
+        // Mercado Pago has no key ID, and its token is write-only
+        hasKeys={current === "Mercado Pago" ? !!gateway.name : !!gateway.key_id}
       />
     </div>
   )
@@ -944,15 +971,8 @@ export function LaundryRatesCard({ property }: { property: string }) {
   useEffect(load, [load])
 
   function exportCsv() {
-    const lines = ["item,service,rate,express rate",
-      ...rates.map((r) =>
-        `"${r.item_name.replace(/"/g, '""')}",${r.service_type},${r.rate},${r.express_rate}`)]
-    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" })
-    const a = document.createElement("a")
-    a.href = URL.createObjectURL(blob)
-    a.download = "laundry-rates.csv"
-    a.click()
-    URL.revokeObjectURL(a.href)
+    downloadCsv("laundry-rates.csv", ["item", "service", "rate", "express rate"],
+      rates.map((r) => [r.item_name, r.service_type, r.rate, r.express_rate]))
   }
 
   async function importCsv(file: File) {
@@ -1194,8 +1214,87 @@ export function HurdleRatesCard({ property }: { property: string }) {
             </tbody>
           </table>
         )}
+        {tiers.length > 0 && <DemandSimulator property={property} roomTypes={roomTypes} />}
       </CardContent>
     </Card>
+  )
+}
+
+interface Simulation {
+  levels: number[]
+  days: { date: string; base: number; typed_price: boolean; occupancy: number; price: number; prices: number[] }[]
+}
+
+/** Try the saved tiers on a room type and dates: nothing is saved. */
+function DemandSimulator({ property, roomTypes }: {
+  property: string
+  roomTypes: { name: string; room_type_name: string }[]
+}) {
+  useUILanguage()
+  const today = new Date().toISOString().slice(0, 10)
+  const [roomType, setRoomType] = useState("")
+  const [from, setFrom] = useState(today)
+  const [to, setTo] = useState(new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10))
+  const [sim, setSim] = useState<Simulation | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const money = (n: number) => `${cur()}${n.toLocaleString(moneyLocale())}`
+
+  async function run() {
+    setErr(null)
+    setSim(null)
+    try {
+      setSim(await call<Simulation>("kamra.rates.simulate_demand", {
+        property, room_type: roomType || roomTypes[0]?.name, from_date: from, to_date: to,
+      }))
+    } catch (e) {
+      setErr(serverError(e))
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-zinc-100 pt-3">
+      <p className="text-sm font-medium text-zinc-700">{translateUI("Try the tiers")}</p>
+      <p className="mb-2 text-xs text-zinc-400">{translateUI("See the price each tier gives on these dates, and the price at the occupancy on the books now. Nothing is saved.")}</p>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <select aria-label={translateUI("Room type")} className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+          value={roomType || roomTypes[0]?.name || ""} onChange={(e) => setRoomType(e.target.value)}>
+          {roomTypes.map((rt) => <option key={rt.name} value={rt.name}>{rt.room_type_name}</option>)}
+        </select>
+        <input type="date" aria-label={translateUI("From")} className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+          value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input type="date" aria-label={translateUI("To")} className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+          value={to} onChange={(e) => setTo(e.target.value)} />
+        <Button variant="outline" disabled={!roomTypes.length} onClick={run}>{translateUI("Show prices")}</Button>
+      </div>
+      {err && <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{translateUI(err)}</p>}
+      {sim && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide text-zinc-400">
+                <th className="py-1.5">{translateUI("Date")}</th>
+                <th className="text-right">{translateUI("Before tiers")}</th>
+                {sim.levels.map((l) => <th key={l} className="text-right">{translateUI("At {n}%", { n: String(l) })}</th>)}
+                <th className="text-right">{translateUI("On the books now")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sim.days.map((d) => (
+                <tr key={d.date} className="border-t border-zinc-100">
+                  <td className="py-1.5">{d.date}{d.typed_price && " *"}</td>
+                  <td className="text-right tabular-nums text-zinc-500">{money(d.base)}</td>
+                  {d.prices.map((p, i) => <td key={sim.levels[i]} className="text-right tabular-nums">{money(p)}</td>)}
+                  <td className="text-right tabular-nums font-medium">{money(d.price)} <span className="text-xs font-normal text-zinc-400">({d.occupancy}%)</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {sim.days.some((d) => d.typed_price) && (
+            <p className="mt-1 text-xs text-zinc-400">{translateUI("* A price typed in the Rate calendar: the tiers leave it alone.")}</p>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

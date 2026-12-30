@@ -1,21 +1,22 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { lazy, useEffect, useState } from "react"
 import PrivacyNotice, { setPrivacyTerms } from "../components/PrivacyNotice"
-import { CalendarDays, Check, Clock, ScanLine } from "lucide-react"
+import { CalendarDays, Check, Clock } from "lucide-react"
 import { useParams } from "react-router-dom"
 import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
 import { SignaturePad } from "../components/SignaturePad"
+import { IdDocumentField } from "../components/IdDocumentField"
+import NationalityList from "../components/NationalityList"
+import { NATIONALITIES, normalizeNationality } from "../lib/nationalities"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
-import { OccupantFieldInput, ageOn, occupantName, type FieldSearch, type Suggestion } from "../components/CheckInGuests"
-import { adoptUiLocale, type OccupantField } from "../lib/money"
-import { useT, t as translate, serverLang } from "../lib/i18n"
+import { GuestSelfServiceCard } from "./GuestSelfServiceCard"
+import { adoptUiLocale } from "../lib/money"
+import { useT, t as translate } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
 import { LanguageSwitcher } from "../components/LanguageSwitcher"
-import { cn } from "../lib/utils"
-import { guestIdType, type MrzReviewed } from "../lib/mrz/types"
+import { GuestOrderCard } from "./GuestOrderCard"
 
-// the document reader (camera, OCR engine) loads only when the guest taps "Read the document"
-const MrzScan = lazy(() => import("../components/MrzScan"))
+const PackCheckin = lazy(() => import("./PackCheckin"))
 
 
 /** Downscale a picked/captured photo so the upload stays small (max edge
@@ -90,39 +91,37 @@ function DocCapture(props: {
   )
 }
 
+/** Countries for the address, from the nationality list (any name can be typed). */
+const COUNTRIES = [...new Set(NATIONALITIES.map(([, country]) => country))].sort()
+
+const GENDERS = ["Male", "Female", "Other"]
+
+/** Parse a YYYY-MM-DD value without shifting the calendar day across time zones. */
+function ymdParts(value?: string | null): { y: number; m: number; d: number } | null {
+  if (!value) return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return null
+  return { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) }
+}
+
+/** Age in whole years on `onDay` (the arrival date), else today. A typed age wins. */
+function yearsOld(age: string, dob: string, onDay?: string | null): number | null {
+  if (age) return Number(age)
+  const born = ymdParts(dob)
+  if (!born) return null
+  const day = ymdParts(onDay) ?? (() => {
+    const now = new Date()
+    return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() }
+  })()
+  return day.y - born.y -
+    (day.m < born.m || (day.m === born.m && day.d < born.d) ? 1 : 0)
+}
+
+const filled = (value: string) => !!value.trim()
+
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
-/** a required detail still empty: marked, never blocking (the desk completes it) */
-const missingCls = "border-amber-500! bg-amber-50!"
-
-/** The core Guest fields a country pack may ask on this page (its
- *  GUEST_FORM_CORE), as the field inputs take them. The pack asks them because
- *  its register needs them, so each counts as required. Gender: the Guest
- *  Select's own choices. */
-const CORE_FIELDS: Record<string, OccupantField> = {
-  first_name: { fieldname: "first_name", label: "First name", fieldtype: "Data", options: null,
-    required: true, holder: true },
-  last_name: { fieldname: "last_name", label: "Last name", fieldtype: "Data", options: null,
-    required: true, holder: true },
-  date_of_birth: { fieldname: "date_of_birth", label: "Date of birth", fieldtype: "Date", options: null,
-    required: true, holder: true },
-  gender: { fieldname: "gender", label: "Gender", fieldtype: "Select",
-    options: ["Male", "Female", "Other", "Prefer not to say"], required: true, holder: true },
-}
-
-/** a stored value as the inputs hold it: text, "" for nothing */
-const asText = (v: unknown) => (v == null ? "" : String(v))
-const textValues = (vs?: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(vs ?? {}).map(([k, v]) => [k, asText(v)]))
-/** each stored value with what it reads as (the server's label for a Link
- *  value, else the value itself): a Link field shows it without searching */
-const knownValues = (vs?: Record<string, unknown>, labels?: Record<string, string>) =>
-  Object.fromEntries(Object.entries(textValues(vs)).filter(([, v]) => v)
-    .map(([k, v]) => [k, { value: v, label: labels?.[k] || v }])) as Record<string, Suggestion>
-/** a stable key for a companion card added on this page (no row yet) */
-let nextCard = 0
-const newCardKey = () => `new-${++nextCard}`
 
 interface Info {
   /** ID documents the property's country accepts (its localization pack). */
@@ -130,6 +129,14 @@ interface Info {
   /** a help line per ID type from the pack (which copy is fine) */
   id_type_hints?: Record<string, string>
   default_nationality?: string
+  /** the country pack has its own form: PackCheckin shows it */
+  pack_form?: boolean
+  /** the property asks every person for the full details (#1056) */
+  full_details?: boolean
+  /** how many people besides the guest this booking is for */
+  max_others?: number
+  /** below this age a person does not sign */
+  adult_age?: number
   property: {
     property_name: string
     logo_url: string | null
@@ -152,10 +159,7 @@ interface Info {
     nights: number
     adults: number
     children: number
-    /** pre-check-in card: Not Started / Submitted / Verified */
     status: string
-    /** reservation status; Checked In freezes the form */
-    booking_status?: string
   }
   guest: {
     full_name: string
@@ -167,58 +171,65 @@ interface Info {
     nationality: string | null
     has_id_document: boolean
     id_document_on: string
-    /** the core and holder register fields already on file */
-    values?: Record<string, unknown>
-    /** what a stored Link value reads as, by fieldname */
-    labels?: Record<string, string>
   }
   /** the others staying, as named at booking (name and age only). A locked
-   *  row was confirmed by the desk and cannot be changed here. */
+   *  row was confirmed by the desk and cannot be changed here. `held` marks
+   *  fields the desk already filled, so the page asks only for the rest. */
   occupants?: {
-    row: string; full_name: string; age: number | null; gender?: string | null
-    nationality?: string | null
-    has_id: boolean; locked: boolean
-    /** the pack's register fields already given */
-    values?: Record<string, unknown>
-    labels?: Record<string, string>
-    /** whether this page asks this person for an ID */
-    needs_id?: boolean
+    row: string
+    full_name: string
+    age: number | null
+    has_id: boolean
+    locked: boolean
+    adult?: boolean
+    held?: Partial<Record<"gender" | "date_of_birth" | "nationality" | "address_line" | "city" | "country" | "signature", boolean>>
   }[]
-  /** what the country's register asks on this page, beyond the ID. Link
-   *  fields' `search` is only a flag here: the search runs behind the link. */
-  form?: {
-    core: string[]
-    holder_fields: OccupantField[]
-    occupant_fields: OccupantField[]
-    notice: string | null
-  }
 }
 
 interface Companion {
-  /** the card's identity: its row, or one made here for a person added on the page */
-  key: string
+  /** keeps a person's own fields and signature pad when someone above is removed */
+  uid: number
   row?: string
   locked: boolean
+  adult: boolean | null
+  held: Partial<Record<"gender" | "date_of_birth" | "nationality" | "address_line" | "city" | "country" | "signature", boolean>>
   full_name: string
+  first_name: string
+  last_name: string
   age: string
-  /** core Stay Occupant Select — registers (Alloggiati) need it */
-  gender: string
-  /** from the person's own document (or typed); never assumed from the country */
-  nationality: string
   id_type: string
   id_number: string
   has_id: boolean
-  /** asked for an ID here; a person added on this page is, until the desk says */
-  needs_id: boolean
-  /** the pack's register fields, by fieldname */
-  values: Record<string, string>
-  /** the stored values as loaded, with their labels */
-  known: Record<string, Suggestion>
+  gender: string
+  date_of_birth: string
+  nationality: string
+  same_address: boolean
+  address_line: string
+  city: string
+  postcode: string
+  country: string
+  id_image: string
+  signature: string
 }
+
+let nextUid = 0
+const newCompanion = (idType: string, fullName = ""): Companion => {
+  const cut = fullName.lastIndexOf(" ")
+  return {
+    uid: ++nextUid, locked: false, adult: null, held: {}, full_name: fullName,
+    first_name: cut > 0 ? fullName.slice(0, cut) : fullName, last_name: cut > 0 ? fullName.slice(cut + 1) : "",
+    age: "", id_type: idType, id_number: "", has_id: false, gender: "", date_of_birth: "", nationality: "",
+    same_address: false, address_line: "", city: "", postcode: "", country: "", id_image: "", signature: "",
+  }
+}
+
+const held = (o: Companion, field: keyof Companion["held"]) => !!(o.locked && o.held[field])
+const hasField = (o: Companion, field: "gender" | "date_of_birth" | "nationality" | "address_line" | "city" | "country") =>
+  filled(o[field]) || held(o, field)
 
 export default function PublicCheckin() {
   const { token } = useParams()
-  const { t, tn, lang } = useT()
+  const { t, tn } = useT()
   // a guest's phone speaks their language: follow it until they choose
   useEffect(() => adoptGuestLanguage(), [])
   const [info, setInfo] = useState<Info | null>(null)
@@ -228,185 +239,135 @@ export default function PublicCheckin() {
   const [form, setForm] = useState({
     id_type: "", id_number: "", email: "", nationality: "",
     address_line: "", city: "", eta: "", special_requests: "",
+    gender: "", date_of_birth: "", postcode: "", country: "",
   })
   const [signature, setSignature] = useState("")
   const [addrImage, setAddrImage] = useState("") // data-URL of the address proof
   const [consent, setConsent] = useState(false)
+  const [idUploaded, setIdUploaded] = useState(false)
   // everyone else staying in the room: named at booking, or added here
   const [others, setOthers] = useState<Companion[]>([])
   const setOther = (i: number, patch: Partial<Companion>) =>
     setOthers((os) => os.map((o, j) => (j === i ? { ...o, ...patch } : o)))
-  // the main guest's core and holder register fields (the pack's form)
-  const [holder, setHolder] = useState<Record<string, string>>({})
-  // whose document is being read: "holder" or a companion card's key
-  const [scanFor, setScanFor] = useState<string | null>(null)
-  // a draft saved: the guest may close the page and come back to the link
-  const [savedDraft, setSavedDraft] = useState(false)
-  // hydrate values only on the first answer for this token; a language switch
-  // refetches labels without wiping what the guest has typed
-  const hydratedToken = useRef<string | null>(null)
-  // the "saved" note speaks of the page as sent: an edit after it hides it
-  useEffect(() => setSavedDraft(false), [form, holder, others, signature, addrImage])
-  // Link fields search behind this stay's link, never the desk's endpoint
-  const searchField = useCallback<FieldSearch>((fieldname, txt, context) =>
-    call<Suggestion[]>("kamra.public_api.precheckin_search_field", {
-      token, fieldname, txt, context: JSON.stringify(context), lang: serverLang(lang),
-    }), [token, lang])
 
   useEffect(() => {
     if (!token) return
-    if (hydratedToken.current !== token) hydratedToken.current = null
-    call<Info>("kamra.public_api.precheckin_info", { token, lang: serverLang(lang) })
+    call<Info>("kamra.public_api.precheckin_info", { token })
       .then((i) => {
         adoptUiLocale((i as unknown as { ui_locale?: { currency_symbol?: string; locale?: string } }).ui_locale)
         setPrivacyTerms((i as unknown as { ui_locale?: { privacy_authority?: string } }).ui_locale)
         setInfo(i)
-        // a language switch: the people already listed keep what was typed, but their stored
-        // values' names (a document type, a place) follow the language
-        if (hydratedToken.current === token) {
-          setOthers((os) => os.map((o) => {
-            const fresh = (i.occupants ?? []).find((x) => x.row === o.row)
-            return o.row && fresh ? { ...o, known: knownValues(fresh.values, fresh.labels) } : o
-          }))
-          return
-        }
-        hydratedToken.current = token
         setForm((f) => ({
           ...f,
           email: i.guest.email ?? "",
           id_type: i.guest.id_type || i.id_types[0] || "",
+          // blank until the guest says: never the property's own country (#1056)
           nationality: i.guest.nationality ?? "",
         }))
-        setHolder(textValues(i.guest.values))
+        // a boolean, never a URL - the guest can't be shown their own photo
+        // back (Frappe refuses a Guest session any private file), so after a
+        // reload this is all we can honestly say
+        setIdUploaded(i.guest.has_id_document)
         setOthers((i.occupants ?? []).map((o) => ({
-          key: o.row, row: o.row, locked: o.locked,
-          full_name: o.full_name, age: o.age != null ? String(o.age) : "",
-          gender: o.gender ?? "", nationality: o.nationality ?? "",
-          id_type: i.id_types[0] ?? "", id_number: "", has_id: o.has_id,
-          needs_id: o.needs_id ?? true, values: textValues(o.values), known: knownValues(o.values, o.labels),
+          ...newCompanion(i.id_types[0] ?? "", o.full_name),
+          row: o.row, locked: o.locked, adult: o.adult ?? null, held: o.held ?? {},
+          age: o.age != null ? String(o.age) : "", has_id: o.has_id,
         })))
         if (i.stay.status === "Submitted") setDone(true)
       })
       .catch(() => setError(t("This check-in link isn't valid. Please contact the hotel.")))
-  }, [token, lang])
+  }, [token])
 
-  // the pack's form: the core Guest fields it asks, then its holder fields
-  // (a holder field wins over a core one of the same name, as on the server).
-  // "with_companions" stay/holder fields only when the party has companions.
-  const hasCompanions = others.length > 0
-  const packHolder = (info?.form?.holder_fields ?? []).filter(
-    (f) => f.guest_form !== "with_companions" || hasCompanions)
-  const holderFields: OccupantField[] = [
-    ...(info?.form?.core ?? []).filter((n) => !packHolder.some((f) => f.fieldname === n))
-      .map((n) => CORE_FIELDS[n]).filter(Boolean),
-    ...packHolder,
-  ]
-  const occupantFields = (info?.form?.occupant_fields ?? []).filter(
-    (f) => f.guest_form !== "with_companions" || hasCompanions)
-  const nameReplaced = occupantFields.some((f) => f.replaces === "full_name")
-  const nameOf = (o: Companion) => occupantName(o.full_name, o.values, occupantFields)
-  const bornField = occupantFields.find(
-    (f) => f.fieldtype === "Date" && f.from_core === "date_of_birth")?.fieldname || ""
-  const arrival = info?.stay.check_in_date || ""
-  const shownAge = (o: Companion) => {
-    if (!bornField) return o.age
-    const n = ageOn(o.values[bornField] ?? "", arrival)
-    return n == null ? "" : String(n)
+  const full = !!info?.full_details
+  const arrival = info?.stay.check_in_date
+  const isAdult = (o: Companion) => {
+    // a desk date of birth stays on the server: use the arrival-day adult flag
+    if (full && held(o, "date_of_birth") && o.adult != null) return o.adult
+    // with full details the date of birth decides; a typed age is ignored
+    const years = yearsOld(full && o.date_of_birth ? "" : o.age, o.date_of_birth, arrival)
+    return years == null || years >= (info?.adult_age ?? 18)
   }
-  const holderKnown = knownValues(info?.guest.values, info?.guest.labels)
-  const empty = (v: string | undefined) => !(v ?? "").trim()
-  const holderMissing = (f: OccupantField) => f.required && empty(holder[f.fieldname])
-  const otherMissing = (o: Companion, f: OccupantField) => !o.locked && f.required && empty(o.values[f.fieldname])
-  const otherIdMissing = (o: Companion) => !o.locked && o.needs_id && !o.has_id && empty(o.id_number)
-  // what the register still lacks: told before signing, never a blocker
-  const missing =
-    holderFields.filter(holderMissing).length +
-    (empty(form.id_number) ? 1 : 0) +
-    others.filter((o) => nameOf(o).trim()).reduce((n, o) =>
-      n + occupantFields.filter((f) => otherMissing(o, f)).length
-        + (!o.locked && empty(o.gender) ? 1 : 0)
-        + (otherIdMissing(o) ? 1 : 0), 0)
-
-  /** The details the guest reviewed after reading a document: copied into that
-   *  person's fields on this page, only those the page shows. Nothing is saved
-   *  here: the page's own submit/draft stays the only writer. Core and document
-   *  values go only into plain fields (a Link takes only the pack's mapped
-   *  value, which the server already checked); an empty value copies nothing. */
-  function applyRead(who: string, v: MrzReviewed) {
-    const plain: Record<string, string> = {
-      first_name: v.first_name, last_name: v.last_name, date_of_birth: v.date_of_birth,
-      gender: v.gender, nationality: v.nationality, id_expiry_date: v.expiry_date,
-    }
-    const valueFor = (f: OccupantField) => {
-      if (v.pack[f.fieldname]) return v.pack[f.fieldname]
-      if (f.fieldtype === "Link" || f.search) return ""
-      const x = (plain[f.from_core ?? f.fieldname] ?? "").trim()
-      if (x && f.fieldtype === "Select" && Array.isArray(f.options) && !f.options.includes(x)) return ""
-      return x
-    }
-    const fill = (fields: OccupantField[], current: Record<string, string>) => {
-      const out = { ...current }
-      for (const f of fields) {
-        const x = valueFor(f)
-        if (x) out[f.fieldname] = x
-      }
-      return out
-    }
-    const doc = {
-      ...(v.id_type ? { id_type: v.id_type } : {}),
-      ...(v.id_number.trim() ? { id_number: v.id_number.trim() } : {}),
-    }
-    if (who === "holder") {
-      setHolder((h) => fill(holderFields, h))
-      const citizenship = v.pack_labels?.it_cittadinanza?.trim()
-      setForm((f) => ({
-        ...f, ...doc,
-        nationality: citizenship || f.nationality,
-        ...(v.address_line ? { address_line: v.address_line } : {}),
-        ...(v.city ? { city: v.city } : {}),
-      }))
-      return
-    }
-    const name = [v.first_name, v.last_name].map((x) => x.trim()).filter(Boolean).join(" ")
-    const nationality = v.pack_labels?.it_cittadinanza?.trim() || v.nationality.trim()
-    setOthers((os) => os.map((o) => (o.key !== who || o.locked ? o : {
-      ...o, ...doc,
-      full_name: name || o.full_name,
-      nationality: nationality || o.nationality,
-      gender: ["Male", "Female", "Other"].includes(v.gender) ? v.gender : o.gender,
-      values: fill(occupantFields, o.values),
-    })))
+  const companionReady = (o: Companion) => {
+    if (!(o.first_name + o.last_name).trim()) return true
+    const address = o.same_address || (
+      hasField(o, "address_line") && hasField(o, "city") && hasField(o, "country")
+    )
+    return filled(o.first_name) && hasField(o, "gender") && hasField(o, "date_of_birth") &&
+      hasField(o, "nationality") && address
   }
+  const mainMissing = !full ? [] : [
+    !filled(form.id_number) ? t("ID number") : null,
+    !filled(form.gender) ? t("Gender") : null,
+    !filled(form.date_of_birth) ? t("Date of birth") : null,
+    !filled(form.nationality) ? t("Nationality") : null,
+    !filled(form.address_line) ? t("Address") : null,
+    !filled(form.city) ? t("City") : null,
+    !filled(form.country) ? t("Country") : null,
+  ].filter((x): x is string => !!x)
+  const companionMissing = (o: Companion) => {
+    if (!full || !(o.first_name + o.last_name).trim()) return [] as string[]
+    return [
+      !filled(o.first_name) ? t("First name") : null,
+      !hasField(o, "gender") ? t("Gender") : null,
+      !hasField(o, "date_of_birth") ? t("Date of birth") : null,
+      !hasField(o, "nationality") ? t("Nationality") : null,
+      !o.same_address && !hasField(o, "address_line") ? t("Address") : null,
+      !o.same_address && !hasField(o, "city") ? t("City") : null,
+      !o.same_address && !hasField(o, "country") ? t("Country") : null,
+      isAdult(o) && !o.signature && !held(o, "signature")
+        ? t("Signature of {name}", { name: `${o.first_name} ${o.last_name}`.trim() }) : null,
+    ].filter((x): x is string => !!x)
+  }
+  const mainReady = !full || (
+    filled(form.gender) && filled(form.date_of_birth) && filled(form.nationality) &&
+    filled(form.address_line) && filled(form.city) && filled(form.country)
+  )
+  const detailsReady = mainReady && others.every(companionReady)
+  const guestsExpected = (info?.stay.adults ?? 0) + (info?.stay.children ?? 0)
+  const guestsEntered = (mainReady ? 1 : 0) + others.filter((o) =>
+    (o.first_name + o.last_name).trim() && companionReady(o) &&
+    (!isAdult(o) || !!o.signature || held(o, "signature"))
+  ).length
+  const missingNotes = [
+    mainMissing.length ? `${info?.guest.full_name ?? ""}: ${mainMissing.join(", ")}` : null,
+    ...others.flatMap((o) => {
+      const missing = companionMissing(o)
+      const name = `${o.first_name} ${o.last_name}`.trim()
+      return missing.length ? [`${name}: ${missing.join(", ")}`] : []
+    }),
+    full && !signature ? t("Registration card - your signature") : null,
+    full && !consent ? t("I accept the registration declaration.") : null,
+  ].filter((x): x is string => !!x)
+  // with full details on, every adult staying signs too
+  const unsigned = full && others.some((o) =>
+    (o.first_name + o.last_name).trim() && isAdult(o) && !o.signature && !held(o, "signature"))
 
-  /** Send the page. draft: save what is there without signing, to finish later. */
-  async function submit(draft = false) {
-    if (info?.stay.booking_status === "Checked In") return
+  async function submit() {
     setBusy(true)
     setError(null)
-    setSavedDraft(false)
     try {
       await call("kamra.public_api.precheckin_submit", {
-        token, ...form, id_type: guestIdType(holder.it_tipo_documento) || form.id_type,
+        token, ...form, nationality: normalizeNationality(form.nationality),
+        signature, consent: consent ? 1 : 0,
         address_image: addrImage || "",
-        ...(draft ? { draft: 1 } : { signature, consent: consent ? 1 : 0 }),
-        // only the fields this page asks, as they stand (prefilled from file)
-        holder_extra: JSON.stringify(Object.fromEntries(
-          holderFields.map((f) => [f.fieldname, holder[f.fieldname] ?? ""]))),
         occupants: JSON.stringify(
-          others.filter((o) => nameOf(o).trim()).map((o) => ({
-            row: o.row, full_name: nameOf(o).trim(), age: shownAge(o),
-            ...(o.locked ? {} : {
-              gender: o.gender, nationality: o.nationality,
-              ...Object.fromEntries(
-                occupantFields.map((f) => [f.fieldname, o.values[f.fieldname] ?? ""])),
+          others.filter((o) => (full ? `${o.first_name}${o.last_name}` : o.full_name).trim()).map((o) => ({
+            row: o.row, full_name: o.full_name.trim(), age: o.age,
+            id_type: o.id_number.trim() ? o.id_type : "", id_number: o.id_number.trim(),
+            ...(full && {
+              first_name: o.first_name.trim(), last_name: o.last_name.trim(),
+              gender: o.gender, date_of_birth: o.date_of_birth, age: "",
+              nationality: normalizeNationality(o.nationality),
+              same_address: o.same_address ? 1 : 0,
+              ...(!o.same_address && {
+                address_line: o.address_line, city: o.city, postcode: o.postcode, country: o.country,
+              }),
+              id_image: o.id_image, signature: isAdult(o) ? o.signature : "",
             }),
-            ...(o.needs_id && o.id_number.trim()
-              ? { id_type: guestIdType(o.values.it_tipo_documento) || o.id_type, id_number: o.id_number.trim() } : {}),
           })),
         ),
       })
-      if (draft) setSavedDraft(true)
-      else setDone(true)
+      setDone(true)
     } catch {
       setError(t("Couldn't save - please check the details and try again."))
     } finally {
@@ -423,12 +384,13 @@ export default function PublicCheckin() {
   if (!info)
     return <p className="py-20 text-center text-zinc-400">{t("Loading…")}</p>
 
+  if (info.pack_form) return <PackCheckin />
+
   const { property: p, stay, guest } = info
-  const arrived = stay.booking_status === "Checked In"
 
   return (
     <div className="min-h-screen bg-zinc-50 px-4 py-8">
-      <div className="mx-auto max-w-lg">
+      <div className={full ? "mx-auto w-full min-[1080px]:w-2/3 min-[1080px]:max-w-5xl" : "mx-auto max-w-lg"}>
         <div className="mb-6 flex items-center gap-3">
           <div className="flex size-12 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
             {p.logo_url ? (
@@ -465,15 +427,11 @@ export default function PublicCheckin() {
 
         {/* self-hides unless the reservation is actually Checked In - 
             stay.status here is the pre-check-in status, not the stay status */}
+        {token && <GuestSelfServiceCard token={token} />}
         {token && <GuestLaundryCard token={token} />}
+        {token && <GuestOrderCard token={token} />}
 
-        {arrived && (
-          <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            {t("Check-in already done; changes at the desk.")}
-          </div>
-        )}
-
-        {done && !arrived ? (
+        {done ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-800">
             <p className="flex items-center gap-2 text-lg font-semibold">
               <Check className="size-5" aria-hidden />
@@ -484,56 +442,43 @@ export default function PublicCheckin() {
             </p>
           </div>
         ) : (
-          <fieldset
-            disabled={arrived}
-            className={cn(
-              "min-w-0 space-y-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm",
-              arrived && "opacity-80",
-            )}
-          >
-            <div className="rounded-lg border border-brand-200 bg-brand-50/60 p-3 text-sm text-zinc-700">
-              <p className="font-medium">
-                {t("Choose the document type, then follow the instructions for the photos.")}
-              </p>
-              <p className="mt-1 text-xs text-zinc-600">
-                {t("The phone extracts only the details the register needs. The picture stays on the phone: it is not saved and it is not sent anywhere.")}
-              </p>
+          <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+            <p className="text-sm text-zinc-500">
+              {t("Save time at the desk - fill your details now, show the ID once on arrival.")}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID type")}</span>
+                <select className={inputCls} value={form.id_type}
+                  onChange={(e) => setForm({ ...form, id_type: e.target.value })}>
+                  {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID number")}</span>
+                <input className={inputCls} value={form.id_number}
+                  onChange={(e) => setForm({ ...form, id_number: e.target.value })} />
+              </label>
             </div>
-            {holderFields.filter((f) => f.fieldname === "it_tipo_documento").map((f) => (
-              <OccupantFieldInput key={f.fieldname} field={f} labelled
-                value={holder[f.fieldname] ?? ""}
-                onChange={(v) => setHolder((h) => ({ ...h, [f.fieldname]: v }))}
-                context={Object.fromEntries((f.context ?? []).map((k) =>
-                  [k, holder[k] || (form as Record<string, string>)[k] || ""]))}
-                known={holderKnown[f.fieldname]}
-                search={searchField} inputClassName={inputCls} invalid={holderMissing(f)} />
-            ))}
-            <Button type="button" variant="outline" className="w-full justify-center py-2"
-              onClick={() => setScanFor("holder")}>
-              <ScanLine className="size-4" aria-hidden />{t("Read the document")}
-            </Button>
-            {holderFields.some((f) => f.fieldname !== "it_tipo_documento") && (
-              <div className="space-y-3">
-                <h2 className="text-sm font-medium text-zinc-600">{t("Your details")}</h2>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {holderFields.filter((f) => f.fieldname !== "it_tipo_documento").map((f) => (
-                    <OccupantFieldInput key={f.fieldname} field={f} labelled
-                      value={holder[f.fieldname] ?? ""}
-                      onChange={(v) => setHolder((h) => ({ ...h, [f.fieldname]: v }))}
-                      context={Object.fromEntries((f.context ?? []).map((k) =>
-                        [k, holder[k] || (form as Record<string, string>)[k] || ""]))}
-                      known={holderKnown[f.fieldname]}
-                      search={searchField} inputClassName={inputCls} invalid={holderMissing(f)} />
-                  ))}
-                </div>
-              </div>
-            )}
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("ID number")}</span>
-              <input className={cn(inputCls, empty(form.id_number) && missingCls)}
-                value={form.id_number} aria-invalid={empty(form.id_number) || undefined}
-                onChange={(e) => setForm({ ...form, id_number: e.target.value })} />
-            </label>
+
+            {/* Optional, and it stays optional: the submit button below never
+                mentions this. A guest on a locked-down phone or a bad lobby
+                connection must still be able to pre-register - gating here
+                would just move the queue back to the desk. */}
+            <IdDocumentField
+              method="kamra.public_api.precheckin_upload_id"
+              params={{ token }}
+              uploaded={idUploaded}
+              onUploaded={() => setIdUploaded(true)}
+              label={t("Add a photo of your ID (optional)")}
+              hint={t("It speeds up arrival. Bring the original card either way.")}
+            />
+            <p className="-mt-1 text-xs text-zinc-500">
+              {p.id_retention === "Verify & Discard"
+                ? t("Your ID photo is used only to confirm your identity at arrival, and is permanently deleted when you check out. Only hotel staff can see it.")
+                : t("Your ID photo is kept with the guest register the hotel is required by law to maintain. Only hotel staff can see it.")}
+              {info?.id_type_hints?.[form.id_type] && " " + t(info.id_type_hints[form.id_type])}
+            </p>
 
             <DocCapture
               title={t("Address proof (optional)")}
@@ -550,14 +495,32 @@ export default function PublicCheckin() {
                 <input className={inputCls} type="email" value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </label>
-              {!holderFields.some((f) => f.replaces === "nationality") && (
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Nationality")}</span>
-                <input className={inputCls} value={form.nationality}
-                  onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
+                <input className={inputCls} value={form.nationality} list="guest-nationalities"
+                  autoComplete="off" onFocus={(e) => e.target.select()}
+                  onChange={(e) => setForm({ ...form, nationality: e.target.value })}
+                  onBlur={(e) => setForm((f) => ({ ...f, nationality: normalizeNationality(e.target.value) }))} />
+                <NationalityList id="guest-nationalities" />
               </label>
-              )}
             </div>
+            {full && (
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Gender")}</span>
+                  <select className={inputCls} value={form.gender}
+                    onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+                    <option value="">{t("Choose…")}</option>
+                    {GENDERS.map((g) => <option key={g} value={g}>{t(g)}</option>)}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Date of birth")}</span>
+                  <input className={inputCls} type="date" value={form.date_of_birth}
+                    onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
+                </label>
+              </div>
+            )}
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Address")}</span>
               <input className={inputCls} value={form.address_line}
@@ -570,6 +533,20 @@ export default function PublicCheckin() {
                 <input className={inputCls} value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })} />
               </label>
+              {full && (
+                <>
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Postal code")}</span>
+                    <input className={inputCls} value={form.postcode} autoComplete="postal-code"
+                      onChange={(e) => setForm({ ...form, postcode: e.target.value })} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Country")}</span>
+                    <input className={inputCls} value={form.country} list="checkin-countries" autoComplete="off"
+                      onChange={(e) => setForm({ ...form, country: e.target.value })} />
+                  </label>
+                </>
+              )}
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Arriving around")}</span>
                 <input className={inputCls} value={form.eta} placeholder={t("e.g. 14:30")}
@@ -621,81 +598,131 @@ export default function PublicCheckin() {
             <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
               <span className="block text-sm font-medium text-zinc-600">{t("People staying with you")}</span>
               <p className="text-xs text-zinc-500">
-                {t("Add everyone else in your room. Adults need an ID number; for children, name and age are enough.")}
+                {full
+                  ? t("Add everyone else in your room. Each person needs their name, gender, date of birth, nationality and address.")
+                  : t("Add everyone else in your room. Adults need an ID number; for children, name and age are enough.")}
               </p>
-              {others.map((o, i) => (
-                <div key={o.key} className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-50 p-2">
-                  {!nameReplaced && (
-                  <input className={cn(inputCls, o.locked && "bg-zinc-100! text-zinc-500")} placeholder={t("Full name")}
-                    aria-label={t("Full name")} readOnly={o.locked}
-                    aria-describedby={o.locked ? `locked-${o.key}` : undefined}
-                    value={o.full_name} onChange={(e) => setOther(i, { full_name: e.target.value })} />
-                  )}
-                  <input className={cn(inputCls, (o.locked || bornField) && "bg-zinc-100! text-zinc-500")} placeholder={t("Age")}
-                    aria-label={t("Age")} inputMode="numeric" readOnly={o.locked || !!bornField}
-                    value={shownAge(o)} onChange={(e) => { if (!bornField) setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) }) }} />
-                  <select className={cn(inputCls, "col-span-2", o.locked && "bg-zinc-100! text-zinc-500")}
-                    aria-label={t("Gender")} disabled={o.locked} value={o.gender}
-                    onChange={(e) => setOther(i, { gender: e.target.value })}>
-                    <option value="">{t("Gender")}</option>
-                    {["Male", "Female", "Other"].map((g) => (
-                      <option key={g} value={g}>{t(g)}</option>
-                    ))}
-                  </select>
-                  {occupantFields.map((f) => (
-                    <div key={f.fieldname} className="col-span-2">
-                      <OccupantFieldInput field={f} labelled disabled={o.locked}
-                        value={o.values[f.fieldname] ?? ""}
-                        onChange={(v) => setOther(i, { values: { ...o.values, [f.fieldname]: v } })}
-                        context={Object.fromEntries((f.context ?? []).map((k) => [k, o.values[k] ?? ""]))}
-                        known={o.known[f.fieldname]}
-                        search={searchField} inputClassName={inputCls}
-                        invalid={!!nameOf(o).trim() && otherMissing(o, f)} />
-                    </div>
-                  ))}
-                  {o.needs_id && !o.locked && (
-                    <>
-                      <input className={cn(inputCls, "col-span-2", !!nameOf(o).trim() && otherIdMissing(o) && missingCls)}
-                        aria-label={t("ID number")} autoComplete="off"
-                        placeholder={o.has_id ? t("ID already given") : t("ID number")}
-                        value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
-                      <Button type="button" variant="outline" className="col-span-2 justify-center py-2"
-                        onClick={() => setScanFor(o.key)}>
-                        <ScanLine className="size-4" aria-hidden />{t("Read the document")}
-                      </Button>
-                    </>
-                  )}
-                  {o.locked ? (
-                    <p id={`locked-${o.key}`} className="col-span-2 text-xs text-zinc-500">
-                      {t("Confirmed by the hotel - ask at the desk to change it.")}
+              {full && (
+                <p className="text-xs font-medium text-zinc-600">
+                  {t("{entered} of {total} guests entered", { entered: guestsEntered, total: guestsExpected })}
+                </p>
+              )}
+              {full && missingNotes.length > 0 && (
+                <p className="text-xs text-amber-800">
+                  {t("Still needed: {fields}", { fields: missingNotes.join(", ") })}
+                </p>
+              )}
+              {others.map((o, i) => full ? (
+                <div key={o.uid} className="space-y-2 rounded-lg bg-zinc-50 p-2">
+                  {o.locked && Object.values(o.held).some(Boolean) && (
+                    <p className="text-xs text-zinc-500">
+                      {t("The hotel already has some of these details. Fill in what is still empty.")}
                     </p>
-                  ) : (
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className={inputCls} placeholder={t("First name")} aria-label={t("First name")} readOnly={o.locked}
+                      value={o.first_name} onChange={(e) => setOther(i, { first_name: e.target.value })} />
+                    <input className={inputCls} placeholder={t("Last name")} aria-label={t("Last name")} readOnly={o.locked}
+                      value={o.last_name} onChange={(e) => setOther(i, { last_name: e.target.value })} />
+                    {!held(o, "gender") && (
+                      <select className={inputCls} aria-label={t("Gender")} value={o.gender}
+                        onChange={(e) => setOther(i, { gender: e.target.value })}>
+                        <option value="">{t("Gender")}</option>
+                        {GENDERS.map((g) => <option key={g} value={g}>{t(g)}</option>)}
+                      </select>
+                    )}
+                    {!held(o, "date_of_birth") && (
+                      <input className={inputCls} type="date" aria-label={t("Date of birth")} title={t("Date of birth")}
+                        value={o.date_of_birth} onChange={(e) => setOther(i, { date_of_birth: e.target.value })} />
+                    )}
+                    {!held(o, "nationality") && (
+                      <input className={inputCls} placeholder={t("Nationality")} aria-label={t("Nationality")}
+                        list="guest-nationalities" autoComplete="off" value={o.nationality}
+                        onChange={(e) => setOther(i, { nationality: e.target.value })}
+                        onBlur={(e) => setOther(i, { nationality: normalizeNationality(e.target.value) })} />
+                    )}
+                  </div>
+                  {!(held(o, "address_line") && held(o, "city") && held(o, "country")) && (
+                    <label className="flex items-center gap-2 text-sm text-zinc-600">
+                      <input type="checkbox" checked={o.same_address}
+                        onChange={(e) => setOther(i, { same_address: e.target.checked })} />
+                      {t("Same address as the main guest")}
+                    </label>
+                  )}
+                  {!o.same_address && !(held(o, "address_line") && held(o, "city") && held(o, "country")) && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {!held(o, "address_line") && (
+                        <input className={`${inputCls} col-span-2`} placeholder={t("Address")} aria-label={t("Address")}
+                          value={o.address_line} onChange={(e) => setOther(i, { address_line: e.target.value })} />
+                      )}
+                      {!held(o, "city") && (
+                        <input className={inputCls} placeholder={t("City")} aria-label={t("City")}
+                          value={o.city} onChange={(e) => setOther(i, { city: e.target.value })} />
+                      )}
+                      <input className={inputCls} placeholder={t("Postal code")} aria-label={t("Postal code")}
+                        value={o.postcode} onChange={(e) => setOther(i, { postcode: e.target.value })} />
+                      {!held(o, "country") && (
+                        <input className={inputCls} placeholder={t("Country")} aria-label={t("Country")}
+                          list="checkin-countries" autoComplete="off"
+                          value={o.country} onChange={(e) => setOther(i, { country: e.target.value })} />
+                      )}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
+                      onChange={(e) => setOther(i, { id_type: e.target.value })}>
+                      {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                    </select>
+                    <input className={inputCls} aria-label={t("ID number")}
+                      placeholder={o.has_id ? t("ID already given") : t("ID number")}
+                      value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
+                  </div>
+                  {!o.has_id && (
+                    <DocCapture title={t("ID photo (optional)")} note="" value={o.id_image}
+                      onChange={(v) => setOther(i, { id_image: v })} onFile={fileToDataUrl} />
+                  )}
+                  {isAdult(o) && !held(o, "signature") && (
+                    <div>
+                      <span className="mb-1 block text-sm font-medium text-zinc-600">
+                        {t("Signature of {name}", { name: `${o.first_name} ${o.last_name}`.trim() || t("Guest") })}
+                      </span>
+                      <SignaturePad onChange={(v) => setOther(i, { signature: v })} />
+                    </div>
+                  )}
+                  {!o.locked && (
+                    <button type="button" className="block w-full text-right text-sm text-zinc-400 hover:text-rose-600"
+                      onClick={() => setOthers((os) => os.filter((_, j) => j !== i))}>{t("Remove")}</button>
+                  )}
+                </div>
+              ) : (
+                <div key={o.uid} className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-50 p-2">
+                  <input className={inputCls} placeholder={t("Full name")} aria-label={t("Full name")} readOnly={o.locked}
+                    value={o.full_name} onChange={(e) => setOther(i, { full_name: e.target.value })} />
+                  <input className={inputCls} placeholder={t("Age")} aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
+                    value={o.age} onChange={(e) => setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+                  <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
+                    onChange={(e) => setOther(i, { id_type: e.target.value })}>
+                    {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                  </select>
+                  <input className={inputCls} aria-label={t("ID number")}
+                    placeholder={o.has_id ? t("ID already given") : t("ID number")}
+                    value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
+                  {!o.locked && (
                     <button type="button" className="col-span-2 text-right text-sm text-zinc-400 hover:text-rose-600"
                       onClick={() => setOthers((os) => os.filter((_, j) => j !== i))}>{t("Remove")}</button>
                   )}
                 </div>
               ))}
-              <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
-                onClick={() => setOthers((os) => [...os, {
-                  locked: false, full_name: "", age: "", gender: "", nationality: "",
-                  id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
-                  needs_id: true, values: {}, known: {}, key: newCardKey(),
-                }])}>
-                + {t("Add a person")}
-              </button>
+              {(!full || others.length < (info?.max_others ?? 0)) && (
+                <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
+                  onClick={() => setOthers((os) => [...os, newCompanion(info?.id_types[0] ?? "")])}>
+                  + {t("Add a person")}
+                </button>
+              )}
+              <datalist id="checkin-countries">
+                {COUNTRIES.map((c) => <option key={c} value={c} />)}
+              </datalist>
             </div>
-
-            {info.form?.notice && (
-              <p className="whitespace-pre-line rounded-lg border border-zinc-200 bg-zinc-50/50 p-3 text-xs leading-relaxed text-zinc-600">
-                {info.form.notice}
-              </p>
-            )}
-            {missing > 0 && (
-              <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                {tn(missing, "{n} detail missing - you can complete it at the desk.",
-                  "{n} details missing - you can complete them at the desk.")}
-              </p>
-            )}
 
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
               <span className="mb-1.5 block text-sm font-medium text-zinc-600">
@@ -720,8 +747,7 @@ export default function PublicCheckin() {
               </label>
               <div className="mt-2">
                 <PrivacyNotice propertyName={p.property_name} contact={p.privacy_contact}
-                  retentionMonths={p.guest_retention_months} idRetention={p.id_retention}
-                  collectsId keepsIdCopy={false} />
+                  retentionMonths={p.guest_retention_months} idRetention={p.id_retention} collectsId />
               </div>
             </div>
             {error && (
@@ -729,45 +755,19 @@ export default function PublicCheckin() {
                 {translate(error)}
               </div>
             )}
-            {savedDraft && (
-              <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                {t("Saved. Open this link again to finish and sign.")}
-              </p>
-            )}
-            {!arrived && (
-              <>
-                <Button
-                  className="w-full justify-center py-2.5 text-base"
-                  disabled={busy || !signature || !consent}
-                  onClick={() => void submit()}
-                >
-                  {busy ? t("Saving…") : t("Sign & complete check-in")}
-                </Button>
-                {/* a signed card is not saved over as a draft (the server refuses it) */}
-                {stay.status !== "Submitted" && (
-                  <Button variant="outline" className="w-full justify-center py-2.5 text-base"
-                    disabled={busy} onClick={() => void submit(true)}>
-                    {t("Save and finish later")}
-                  </Button>
-                )}
-              </>
-            )}
+            <Button
+              className="w-full justify-center py-2.5 text-base"
+              disabled={busy || !form.id_number || !signature || !consent || unsigned || (full && !detailsReady)}
+              onClick={submit}
+            >
+              {busy ? t("Saving…") : t("Sign & complete check-in")}
+            </Button>
             <p className="text-center text-xs text-zinc-400">
               {t("Your details and signature form the guest register required by law.")}
             </p>
-          </fieldset>
+          </div>
         )}
       </div>
-      {scanFor && token && (
-        <Suspense fallback={null}>
-          <MrzScan token={token} idTypes={info.id_types}
-            documentCode={scanFor === "holder" ? (holder.it_tipo_documento ?? "")
-              : (others.find((o) => o.key === scanFor)?.values.it_tipo_documento ?? "")}
-            packLabels={Object.fromEntries((scanFor === "holder" ? holderFields : occupantFields)
-              .map((f) => [f.fieldname, translate(f.label)]))}
-            onUse={(v) => applyRead(scanFor, v)} onClose={() => setScanFor(null)} />
-        </Suspense>
-      )}
     </div>
   )
 }

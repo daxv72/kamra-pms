@@ -18,6 +18,11 @@ existing pack keeps working untouched:
   tax_split(prop_doc, buyer_tax_id) -> list[(label, share)]
   amount_in_words(prop_doc, amount) -> str
   FISCAL_INVOICING = False   (closed bills are non-fiscal CNT- references; default True)
+  tax_parts(prop_doc, rate) -> list[(label, share)]   (the split for ONE
+      rate on the bill, where a country prints each tax of a rate apart)
+
+Optional, for a stay long enough to be exempt from room tax (the US
+permanent-resident rule): long_stay_exempt(property, nights) -> bool
 
 Optional country integrations - absent means "not offered in this country",
 and the accessors refuse rather than fall back to another country's:
@@ -110,7 +115,7 @@ def pack_for_country(country: str):
 		try:
 			return importlib.import_module(path)
 		except ModuleNotFoundError:
-			pass
+			pass  # no pack for this country: use generic
 	from kamra.localization import generic
 	return generic
 
@@ -123,14 +128,33 @@ def pack_for_country(country: str):
 # invoice printer.
 
 
+def charges_no_tax(property: str | None) -> bool:
+	"""The property's "No tax" switch: it charges no VAT or GST at all. An
+	empty tax rate is stored as 0 and means the pack's standard rate, so 0
+	alone cannot say this."""
+	if not property:
+		return False
+	try:   # cached: room tax is resolved once per night of a quote
+		return bool(frappe.get_cached_value("Property", property, "no_tax"))
+	except frappe.DoesNotExistError:
+		return False
+
+
 def services_tax_rate(pack, property: str | None) -> float:
 	"""The tax rate on a guest service such as laundry. A pack can say so
 	(India: 18% GST on services); otherwise the pack's standard rate - the
 	one its F&B rate already resolves to in every flat-VAT country."""
+	if charges_no_tax(property):
+		return 0.0
 	fn = getattr(pack, "services_tax_rate", None)
 	if fn:
 		return float(fn(property))
-	return float(pack.fnb_tax_rate(property))
+	return fnb_tax_rate(pack, property)
+
+
+def fnb_tax_rate(pack, property: str | None) -> float:
+	"""The tax rate on food and drink: 0 under the property's No tax switch."""
+	return 0.0 if charges_no_tax(property) else float(pack.fnb_tax_rate(property))
 
 
 def store_id_number(pack, id_type: str | None, value: str | None) -> str | None:
@@ -268,13 +292,40 @@ def money_text(property: str | None, amount) -> str:
 		value = float(amount or 0)
 	except (TypeError, ValueError):
 		return f"{symbol}{amount}"
-	return f"{'-' if value < 0 else ''}{symbol}{group_digits(abs(value), currency == 'INR')}"
+	number = group_digits(abs(value), currency == "INR", exact_digits(currency, value))
+	return f"{'-' if value < 0 else ''}{symbol}{number}"
 
 
-def group_digits(value: float, lakh: bool = False) -> str:
+def exact_digits(currency: str | None, value: float) -> int:
+	"""Decimals that print `value` in this currency: the currency's own, or
+	two when it carries a fraction the currency doesn't show."""
+	from kamra.ledger import currency_digits
+	digits = currency_digits(currency) if currency else 2
+	if abs(value - round(value, digits)) > 1e-9:
+		digits = max(digits, 2)
+	return digits
+
+
+def amount_digits(property: str, amount) -> int:
+	"""exact_digits for an amount in the property's currency."""
+	from kamra.ledger import home_currency
+	return exact_digits(home_currency(property), float(amount or 0))
+
+
+def amount_text(property: str | None, amount) -> str:
+	"""An amount for server-written text, in the property's own digits and
+	without a symbol: 20,000 for UGX, 20.50 for USD, 12.345 for KWD."""
+	value = float(amount or 0)
+	digits = amount_digits(property, value) if property else 2
+	return f"{value:,.{digits}f}"
+
+
+def group_digits(value: float, lakh: bool = False, digits: int = 2) -> str:
 	"""11025 -> 11,025 and 28360.4 -> 28,360.40; with lakh, 120000 -> 1,20,000
 	as the desk shows rupees."""
-	text = f"{value:,.2f}".removesuffix(".00")
+	text = f"{value:,.{digits}f}"
+	if digits:
+		text = text.removesuffix("." + "0" * digits)
 	if not lakh:
 		return text
 	whole, _, frac = text.replace(",", "").partition(".")
@@ -301,6 +352,23 @@ def tax_split(pack, prop_doc, buyer_tax_id: str | None = None):
 	if fn:
 		return fn(prop_doc, buyer_tax_id)
 	return pack.invoice_context(prop_doc)["split"]
+
+
+def tax_parts(pack, prop_doc, buyer_tax_id, rate):
+	"""How the tax at one rate on this bill is named and divided. A pack
+	whose rates are sums of several taxes (US: state, county and city
+	lodging tax on a room) names each; otherwise the bill's tax_split."""
+	fn = getattr(pack, "tax_parts", None)
+	if fn:
+		return fn(prop_doc, rate)
+	return tax_split(pack, prop_doc, buyer_tax_id)
+
+
+def long_stay_exempt(pack, property: str | None, nights) -> bool:
+	"""Is a stay of this many nights exempt from room tax? No pack says so
+	unless it implements long_stay_exempt."""
+	fn = getattr(pack, "long_stay_exempt", None)
+	return bool(fn and nights and fn(property, int(nights)))
 
 
 def invoice_tax_note(pack) -> str:
@@ -415,6 +483,9 @@ def occupant_fields(pack) -> list[dict]:
 	"from_core": "first_name" marks a register field that repeats a core Guest
 	field: when the guest reads a document on the pre-check-in page, the reviewed
 	value is copied into it too (first_name, last_name, date_of_birth).
+	"document": True marks a holder field that describes the ID document (its
+	place of issue): it is not carried over to another document. A field that
+	replaces id_type is one already.
 	"replaces": "id_type", "nationality" or "full_name" hides that core field:
 	the desk fills only the pack field, and pack.core_value writes the core
 	value. full_name needs two fields, replaces_part "first" and "last"."""
@@ -583,6 +654,14 @@ def guest_form_core(pack) -> tuple[str, ...]:
 	return tuple(f for f in dict.fromkeys(asked) if f in GUEST_FORM_CORE_FIELDS)
 
 
+def has_guest_form(pack) -> bool:
+	"""Whether the pack asks its own fields on the pre-check-in page. That page
+	and its save then follow the pack, and the property's "full details" switch
+	(precheckin_full_details) does not apply."""
+	return bool(guest_form_core(pack) or guest_form_holder_fields(pack)
+	            or guest_form_fields(pack, "Stay Occupant"))
+
+
 def guest_form_notice(pack) -> str | None:
 	"""A line the pack shows on the pre-check-in page (e.g. why the register
 	asks these details), from its optional GUEST_FORM_NOTICE, translated."""
@@ -663,6 +742,31 @@ def outlet_payment_modes(pack) -> list[str]:
 	instant = instant_payment_modes(pack)
 	return [m for m in payment_modes(pack)
 	        if m in ("Cash", "Card", "Bank Transfer") or m in instant]
+
+
+def other_payment_methods(property: str) -> list[str]:
+	"""The property's own ways to pay (#814), one per line in Finance settings,
+	e.g. "Alipay via Lakala". They post as Other, non-cash in the till, with
+	the name kept on the payment. A name that is already a mode is dropped."""
+	from kamra.settings import get_setting
+	taken = {*CORE_PAYMENT_MODES, *payment_modes(pack_for(property)), "UPI",
+	         "QRIS", "Alipay", "WeChat Pay"}
+	out: list[str] = []
+	for line in str(get_setting(property, "other_payment_methods") or "").splitlines():
+		name = " ".join(line.split())[:40]
+		if name and name not in taken and name not in out:
+			out.append(name)
+	return out[:20]
+
+
+def resolve_payment_mode(property: str, mode: str | None,
+                         note: str | None = None) -> tuple[str | None, str | None]:
+	"""A property's own method becomes (Other, "<method> · <note>"); any other
+	mode comes back as given."""
+	if mode and mode not in CORE_PAYMENT_MODES and mode in other_payment_methods(property):
+		note = (note or "").strip()
+		return "Other", (f"{mode} · {note}" if note else mode)[:140]
+	return mode, note
 
 
 def assert_payment_mode(property: str, mode: str | None) -> None:
@@ -865,26 +969,60 @@ def _gateway_provider_any(gateway: str):
 	return None
 
 
+def _payment_property(folio: str | None) -> str | None:
+	"""The property a payment reference belongs to. A banquet milestone link
+	carries "VB:<function>:<term>" (kamra.banquet_ops)."""
+	if (folio or "").startswith("VB:"):
+		return frappe.db.get_value("Venue Booking", folio[3:].partition(":")[0], "property")
+	return frappe.db.get_value("Folio", folio, "property") if folio else None
+
+
 def parse_payment_webhook(gateway: str, payload: bytes, headers: dict,
-                          settings_for) -> dict | None:
+                          settings_for, query: dict | None = None) -> dict | None:
 	"""A gateway's "paid" callback, verified against the property's own
 	keys. Returns {folio, property, link_id, amount}, or None when the
 	event is not a payment we act on. A bad signature raises."""
 	provider = _gateway_provider_any(gateway)
 	if not provider:
 		return None
-	folio = provider.webhook_folio(payload)
-	# a banquet milestone link carries "VB:<function>:<term>" (kamra.banquet_ops)
-	banquet = (folio or "").startswith("VB:")
-	if banquet:
-		function = folio[3:].partition(":")[0]
-		property = frappe.db.get_value("Venue Booking", function, "property")
-		if not property:
+	# a gateway whose callback does not name the folio: it verifies the call
+	# and finds the folio itself (Mercado Pago). The folio must belong to a
+	# hotel whose secret signed the call; any other is ignored, not refused,
+	# because the gateway would send a refused call again for days
+	if hasattr(provider, "read_webhook"):
+		paid = provider.read_webhook(payload, headers, query or {})
+		if not paid:
 			return None
-	elif not folio or not frappe.db.exists("Folio", folio):
+		signed_for = paid.pop("signed_for")
+		property = _payment_property(paid["folio"])
+		currency, part_refunded = paid.pop("currency", None), paid.pop("part_refunded", False)
+		foreign = bool(currency and property and currency != (
+			frappe.db.get_value("Property", property, "currency") or currency))
+		if foreign or property not in signed_for or gateway not in payment_gateways(pack_for(property)):
+			if property:
+				# the guest has paid and the gateway will not say so again:
+				# leave it where the hotel looks
+				from kamra.savings import log_action
+				log_action("payment_link_not_posted", None, None, property,
+				           rationale=f"{gateway} reports {paid['link_id']} paid for {paid['folio']}, "
+				                     f"but it was not posted: the notice does not match this "
+				                     f"hotel's payment gateway settings. Check Settings, "
+				                     f"Payments and post it by hand",
+				           agent_name="Payments", channel="API")
+			return None
+		if part_refunded:
+			# normally the paid notice came first and this one posts nothing new;
+			# if it did not, the full amount posts and the refund is still to enter
+			from kamra.savings import log_action
+			log_action("payment_link_refunded", "Folio", paid["folio"], property,
+			           rationale=f"{gateway} reports {paid['link_id']} partly refunded. "
+			                     f"Record the refund on the bill if it is not there yet",
+			           agent_name="Payments", channel="API")
+		return {**paid, "property": property}
+	folio = provider.webhook_folio(payload)
+	property = _payment_property(folio)
+	if not property:
 		return None
-	else:
-		property = frappe.db.get_value("Folio", folio, "property")
 	if gateway not in payment_gateways(pack_for(property)):
 		return None
 	settings = settings_for(property)

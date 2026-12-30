@@ -2540,3 +2540,906 @@ The request,La richiesta
 Choose the first and the last day.,Scegli il primo e l'ultimo giorno.
 The last day is before the first.,L'ultimo giorno è prima del primo.
 This occupant is the booking holder. Remove that row: the holder is already on the register.,Questo occupante è il titolare della prenotazione. Togli quella riga: il titolare è già nel registro.
+A booking priced as a whole follows new dates,Una prenotazione a prezzo complessivo segue le nuove date
+"A booking's price and payments are changed from the booking's own screen, not by editing the record.","Prezzo e pagamenti di una prenotazione si modificano dalla sua schermata, non modificando il record."
+A cancelled membership can't be extended.,Un abbonamento annullato non si può prorogare.
+"A card surcharge goes with its card payment. Void the payment to take the surcharge off, or refund the payment.","Il supplemento carta va con il relativo pagamento. Stornare il pagamento per togliere il supplemento, oppure rimborsare il pagamento."
+A card surcharge is added by {product} when a payment on a card issued overseas is recorded. Tick Card issued overseas on the payment.,Il supplemento carta viene aggiunto dal sistema quando si registra un pagamento con carta emessa all'estero. Spuntare Carta emessa all'estero sul pagamento.
+A change of tax exemption needs a reason or the certificate number. It goes on the record.,Per cambiare l'esenzione da imposte serve un motivo o il numero di certificato. Resta agli atti.
+A contract can't be signed in the future.,Un contratto non può essere firmato in una data futura.
+A credit add-on cannot run as sessions.,Un supplemento a credito non può essere gestito a sessioni.
+A decision needs a reason.,Una decisione richiede un motivo.
+"A decision needs its source rows: a list of {doctype, name}.","Una decisione richiede le righe di origine: un elenco di {doctype, name}."
+A department rings extensions: digits only.,Un reparto chiama degli interni: solo cifre.
+A dish you picked is not on the menu anymore. Reload the menu.,Un piatto scelto non è più nel menu. Ricaricare il menu.
+A guest is checking out. Open Housekeeping and take the room.,Un ospite sta facendo il check-out. Aprire Housekeeping e prendere la camera.
+A message to a guest waits for a person to approve it.,Un messaggio a un ospite deve essere approvato da una persona.
+A package needs the treatments it includes.,Un pacchetto deve indicare i trattamenti che comprende.
+"A person decides on an engine's recommendation, not an AI agent.","Sulla proposta di un motore decide una persona, non un agente AI."
+A points adjustment needs a reason.,Una modifica dei punti richiede un motivo.
+"A prefix is digits only, in the international form without + (44 for the UK).","Un prefisso è fatto di sole cifre, nel formato internazionale senza + (44 per il Regno Unito)."
+A prefix is digits only.,Un prefisso è fatto di sole cifre.
+"A price applies to every rate plan, except a plan that keeps its own nightly prices.","Un prezzo vale per ogni piano tariffario, tranne quelli che hanno prezzi a notte propri."
+A price applies to every rate plan. Send rate_plan only with restrictions.,Un prezzo vale per ogni piano tariffario. Inviare rate_plan solo con le restrizioni.
+A price can't be below zero.,Un prezzo non può essere negativo.
+A reason is required to override a closed holiday package.,Per derogare a un pacchetto festività chiuso serve un motivo.
+A review reply needs a person's approval: staff send it.,La risposta a una recensione va approvata da una persona: la invia il personale.
+A role called {0} already exists.,Esiste già un ruolo chiamato {0}.
+A room extension needs its room.,Un interno camera deve avere la sua camera.
+A row must be an object.,Una riga deve essere un oggetto.
+A season can price only a rate plan of this property that keeps its own nightly prices.,Una stagione può fissare il prezzo solo di un piano tariffario di questa struttura che ha prezzi a notte propri.
+"A security deposit is given back from the stay's deposit, not voided.","Un deposito cauzionale si restituisce dal deposito del soggiorno, non si storna."
+"A security deposit is given back, so it carries no card surcharge.","Un deposito cauzionale viene restituito, quindi non ha supplemento carta."
+A session must end after it starts.,Una sessione deve finire dopo l'inizio.
+A session needs at least one place.,Una sessione deve avere almeno un posto.
+A void needs a reason - it goes on the record.,Uno storno richiede un motivo: resta agli atti.
+A voided or reversed payment stays on the bill it was posted to.,Un pagamento stornato o annullato resta sul conto su cui era stato registrato.
+A wake-up call is for a stay that is in house or arriving.,Una sveglia si può impostare per un soggiorno in casa o in arrivo.
+A working time or a break must end after it starts.,Un orario di lavoro o una pausa deve finire dopo l'inizio.
+ADR,ADR
+AR Balance,Saldo crediti clienti
+AR account,Conto crediti clienti
+ARI calls per minute,Chiamate ARI al minuto
+AV & Engineering Notes,Note audio-video e tecniche
+Access,Accesso
+Accessibility Features,Caratteristiche di accessibilità
+Accessibility and connecting,Accessibilità e camere comunicanti
+Accessible Room,Camera accessibile
+Account Entry,Registrazione contabile
+Acknowledged,Presa in carico
+Action,Azione
+Action log,Registro azioni
+Action must be charge or waive.,L'azione deve essere charge o waive.
+Add a menu or a service first - the hall rental alone isn't a package.,Aggiungere prima un menu o un servizio: il solo affitto della sala non è un pacchetto.
+"Add at least one group, or nobody could sign in.","Aggiungere almeno un gruppo, altrimenti nessuno potrebbe accedere."
+"Add at least one step, one per line.","Aggiungere almeno una fase, una per riga."
+"Add the Mercado Pago webhook secret in Settings, Payments first: without it a paid link cannot be posted to the bill.","Aggiungere prima il segreto del webhook Mercado Pago in Impostazioni, Pagamenti: senza, un link pagato non può essere registrato sul conto."
+Add-on removed: {0}. Reason: {1},Supplemento rimosso: {0}. Motivo: {1}
+Adds to the price,Si aggiunge al prezzo
+Alerts Unanswered,Avvisi senza risposta
+All properties,Tutte le strutture
+Amount Charged,Importo addebitato
+Amount must be positive.,L'importo deve essere positivo.
+Amounts corrected: {0}. Reason: {1},Importi corretti: {0}. Motivo: {1}
+An AI agent can never void a payment.,Un agente AI non può mai stornare un pagamento.
+An AI agent can't move payments. Ask the front desk.,Un agente AI non può spostare pagamenti. Rivolgersi alla reception.
+An add-on is booked on top of a treatment.,Un supplemento si prenota insieme a un trattamento.
+An agent can't bill a company. A supervisor does that at the till.,Un agente AI non può fatturare a un'azienda. Lo fa un supervisore alla cassa.
+An agent can't cancel a company bill. A supervisor does that at the till.,Un agente AI non può annullare un conto aziendale. Lo fa un supervisore alla cassa.
+An enquiry needs at least one adult.,Una richiesta deve avere almeno un adulto.
+An extension is 1 to 10 digits.,Un interno ha da 1 a 10 cifre.
+Answered seconds,Secondi di conversazione
+Applied,Applicato
+Approved By,Approvato da
+Arrival Date,Data di arrivo
+Asked by,Chiesto da
+Attempt Key,Chiave del tentativo
+Attempts allowed,Tentativi consentiti
+Attempts made,Tentativi fatti
+Auth Secret,Segreto di autenticazione
+Back To Stock,Rientrato a magazzino
+Bar Setup,Allestimento bar
+Before,Prima
+Beverage,Bevande
+Bill,Conto
+Bill Line,Riga del conto
+Bill not settled,Conto non saldato
+"Bill {0} is invoiced. Cancel the invoice first, or issue a credit note.","Il conto {0} è fatturato. Annullare prima la fattura, o emettere una nota di credito."
+Billed To Company,Fatturato all'azienda
+Billed To Guest,Fatturato all'ospite
+Book at least one person.,Prenotare per almeno una persona.
+Book at most {0} people at once.,Prenotare per al massimo {0} persone alla volta.
+Booked As,Prenotato come
+Booked From,Prenotato da
+Booker Email,Email di chi prenota
+Booking,Prenotazione
+Booking source,Origine prenotazione
+Booking source changed from {0} to {1}.,Origine della prenotazione cambiata da {0} a {1}.
+Bookings for {0} close {1} hours before arrival.,Le prenotazioni per {0} chiudono {1} ore prima dell'arrivo.
+Bookings for {0} open {1} days before arrival.,Le prenotazioni per {0} aprono {1} giorni prima dell'arrivo.
+Both folios must be open to move payments.,Per spostare pagamenti entrambi i conti devono essere aperti.
+Bought Qty,Quantità acquistata
+Bought Unit,Unità acquistata
+Bring bookings in,Importa prenotazioni
+Buying unit,Unità di acquisto
+Call id,ID chiamata
+Call permission,Permesso di chiamata
+Call permission must be one of {0}.,Il permesso di chiamata deve essere uno di {0}.
+Cancel or move its bookings first.,Annullare o spostare prima le sue prenotazioni.
+Cancellation fee: {0},Penale di cancellazione: {0}
+Cancelled,Annullato
+Cancelled by {0}.,Annullato da {0}.
+"Cannot check out: the guest is owed {0}{1:,.{digits}f}. Issue the refund before departure.","Check-out non possibile: all'ospite sono dovuti {0}{1:,.{digits}f}. Emettere il rimborso prima della partenza."
+"Cannot check out: {0} of the security deposit is still held on {1}. Refund it, or keep it for damage, before departure.","Check-out non possibile: {0} del deposito cauzionale sono ancora trattenuti su {1}. Rimborsarli, o trattenerli per danni, prima della partenza."
+"Cannot check out: {0}{1:,.{digits}f} is still owed. Collect payment or transfer it to the city ledger before departure.","Check-out non possibile: restano da pagare {0}{1:,.{digits}f}. Incassare il pagamento o trasferirlo al city ledger prima della partenza."
+"Cannot close the folio: a security deposit of {0} is still held on it. Refund it, keep it for damage, or move it to the room's bill first.","Impossibile chiudere il conto: vi è ancora trattenuto un deposito cauzionale di {0}. Prima rimborsarlo, trattenerlo per danni o spostarlo sul conto della camera."
+"Cannot close the folio: {0}{1:,.{digits}f} is owed back to the guest. Issue the refund first.","Impossibile chiudere il conto: all'ospite vanno restituiti {0}{1:,.{digits}f}. Emettere prima il rimborso."
+"Cannot close the folio: {0}{1:,.{digits}f} is still owed. Collect payment, or move the company's share to the city ledger, first.","Impossibile chiudere il conto: restano da pagare {0}{1:,.{digits}f}. Prima incassare il pagamento, o spostare la quota dell'azienda sul city ledger."
+Card Last 4 Digits,Ultime 4 cifre della carta
+Card Network,Circuito della carta
+Card surcharge {0}% on {1},Supplemento carta {0}% su {1}
+Catalog address,Indirizzo del catalogo
+Certificate,Certificato
+Certificate Number,Numero certificato
+Certificate Period,Periodo del certificato
+Certificate Received On,Certificato ricevuto il
+Change Before Cancel,Modifica prima di annullare
+Change at most {0} values at once.,Modificare al massimo {0} valori alla volta.
+Channel booking reference,Riferimento prenotazione del canale
+Channel manager booking ID,ID prenotazione del channel manager
+Channel manager message ID,ID messaggio del channel manager
+Channel manager review ID,ID recensione del channel manager
+Channel manager thread ID,ID conversazione del channel manager
+Channel price and limits,Prezzo e limiti del canale
+Charged to an extra bill after departure.,Addebitato su un conto aggiuntivo dopo la partenza.
+Chase {0} ({1} of 10): {2},Sollecitare {0} ({1} di 10): {2}
+Check in Arrivals Automatically,Check-in automatico degli arrivi
+Check out Departures Automatically,Check-out automatico delle partenze
+"Check the guest in to the hotel first, then charge the room.","Fare prima il check-in dell'ospite in hotel, poi addebitare in camera."
+Check-in Date,Data di check-in
+Check-in Link Channel,Canale del link di check-in
+Check-out Date,Data di check-out
+Check-out undone,Check-out annullato
+Checklist ticked,Checklist spuntata
+Chef,Chef
+Children Go Free,Bambini gratis
+Children pay no levy,I bambini non pagano l'imposta di soggiorno
+Children up to this age pay no levy,I bambini fino a questa età non pagano l'imposta di soggiorno
+Choice,Scelta
+Choice groups,Gruppi di scelte
+Choices,Scelte
+Choices Add,Le scelte aggiungono
+Choose a housekeeper.,Scegliere un addetto alle pulizie.
+Choose a status.,Scegliere uno stato.
+Choose at least one room.,Scegliere almeno una camera.
+Choose what you need.,Scegliere cosa serve.
+City Ledger Account,Conto city ledger
+Clean,Pulizia
+Clean Inspected,Pulita e ispezionata
+Close Reason,Motivo di chiusura
+Closed to Arrival,Chiuso all'arrivo
+Closed to Departure,Chiuso alla partenza
+Closes,Chiude
+Collections,Incassi
+Commission must be between 0 and 100%.,La commissione deve essere tra 0 e 100%.
+Company Bill,Conto aziendale
+Confidence,Affidabilità
+Confirmed With Guest,Confermato con l'ospite
+Connecting Room,Camera comunicante
+Connection fee,Scatto alla risposta
+Contract Recorded By,Contratto registrato da
+Contract Signed By,Contratto firmato da
+Cost After,Costo dopo
+Cost Before,Costo prima
+Costs,Costi
+Could not log in.,Accesso non riuscito.
+Couldn't find this bill on a company's account.,Questo conto non si trova sul conto di nessuna azienda.
+Count the room's items to finish a room check.,Contare gli articoli della camera per completare il controllo.
+Counted,Contato
+Counted On,Contato il
+Customer name,Nome cliente
+Cut-off (hours),Termine (ore)
+Days,Giorni
+"Days before arrival is at least 1 for an early-bird discount, 0 for last minute.","I giorni prima dell'arrivo sono almeno 1 per lo sconto prenota prima, 0 per il last minute."
+Decided at,Deciso il
+Decided by,Deciso da
+Decision,Decisione
+Decision {0} not found,Decisione {0} non trovata
+Dedupe key,Chiave antiduplicazione
+Delivery,Consegna
+Deposit Of,Deposito di
+Difference,Differenza
+Difference in,Differenza in
+Direct,Diretta
+Direct Source,Origine diretta
+Discount On Menu Prices,Sconto sui prezzi di menu
+Displayed rates include the levy,Le tariffe mostrate comprendono l'imposta di soggiorno
+Do not disturb,Non disturbare
+Draft reply,Bozza di risposta
+Draft style,Stile della bozza
+Drop Reason,Motivo dell'abbandono
+"Each row is Work, Break or Day off, on a weekday, every day or one date.","Ogni riga è Lavoro, Pausa o Giorno libero, in un giorno della settimana, ogni giorno o in una data."
+Ended,Terminato
+Endpoint,Endpoint
+Endpoint options,Opzioni dell'endpoint
+Ends,Finisce
+Ends On After,"Finisce il, dopo"
+Engine,Motore
+Engineering & HR,Tecnica e personale
+Enter an amount up to what is due.,Inserire un importo non superiore al dovuto.
+"Enter the IMAP server, e.g. imap.gmail.com.","Inserire il server IMAP, es. imap.gmail.com."
+Enter the amount for the link.,Inserire l'importo del link.
+Enter the mailbox password (an app password for Gmail or Microsoft 365).,Inserire la password della casella (una password per le app per Gmail o Microsoft 365).
+Enter the mailbox's email address.,Inserire l'indirizzo email della casella.
+Enter the points to add or take away.,Inserire i punti da aggiungere o togliere.
+Enter the points to redeem.,Inserire i punti da usare.
+"Everyone shares this demo account, so its password and status cannot be changed.","Questo account demo è condiviso da tutti, quindi password e stato non si possono cambiare."
+Exempt from the room levy,Esente dall'imposta di soggiorno
+Expiry Notice Sent,Avviso di scadenza inviato
+Export Token,Token di esportazione
+Express check-out is for a guest whose bill is paid in full. Use Check out to settle it first.,Il check-out rapido è per un ospite con il conto interamente pagato. Usare prima Check-out per saldarlo.
+Extend by 1 to 366 days.,Prorogare da 1 a 366 giorni.
+Extension,Interno
+Extension {0} is not a room with a guest.,L'interno {0} non è di una camera con un ospite.
+Extra Adult / Night,Adulto extra / notte
+Extra Bed,Letto extra
+Extra Child / Night,Bambino extra / notte
+Extra Guests Part,Quota ospiti extra
+Extra Guests Pay On Top,Gli ospiti extra pagano a parte
+Extra Staff (Female),Personale extra (donne)
+Extra Staff (Male),Personale extra (uomini)
+Extra adult and extra child prices cannot be negative.,I prezzi per adulto e bambino extra non possono essere negativi.
+Facilities,Spazi
+Facility,Spazio
+Facility Name,Nome dello spazio
+Facility name,Nome dello spazio
+Family Members,Familiari
+Figures,Dati
+Fill in what the groups are sent as.,Compilare con quale nome vengono inviati i gruppi.
+First period (seconds),Primo periodo (secondi)
+First period price,Prezzo del primo periodo
+"Fixed weights: amount 40, age 30, credit used 15, payment habit 15. Payment habit is read per company from its last year of payments.","Pesi fissi: importo 40, anzianità 30, fido usato 15, abitudini di pagamento 15. Le abitudini di pagamento si leggono per ogni azienda dall'ultimo anno di pagamenti."
+Food Tasting,Degustazione
+Free Cancellation (hours before),Cancellazione gratuita (ore prima)
+Free under its rate.,Gratuita secondo la sua tariffa.
+From the property's own {0} stays due in the last year.,Calcolato sui {0} soggiorni della struttura previsti nell'ultimo anno.
+From {0} to {1},Da {0} a {1}
+Front Office Says,Secondo la reception
+Frozen On,Sospeso il
+Full access: the AI can look and make changes your role allows.,Accesso completo: l'AI può consultare e fare le modifiche consentite dal ruolo.
+Full sync,Sincronizzazione completa
+GA4 Measurement ID,ID misurazione GA4
+"Give a Price or a Percent, not both.","Indicare un prezzo o una percentuale, non entrambi."
+"Give a phone number or an email, so the guest can be called back.","Indicare un telefono o un'email, per poter ricontattare l'ospite."
+"Give a price, a percentage or clear_price, one of them.","Indicare un prezzo, una percentuale o clear_price, uno solo."
+"Give a price, a percentage, clear_price or a restriction.","Indicare un prezzo, una percentuale, clear_price o una restrizione."
+Give a reason for removing the add-on.,Indicare un motivo per rimuovere il supplemento.
+Give a reason for the correction.,Indicare un motivo per la correzione.
+Give a reason when you do not follow the no-show policy.,Indicare un motivo quando non si segue la politica no-show.
+"Give a reservation, or a thread and its property.","Indicare una prenotazione, oppure una conversazione e la sua struttura."
+"Give a reservation, or an email address.",Indicare una prenotazione o un indirizzo email.
+Give the booking source a name.,Dare un nome all'origine prenotazione.
+Give the guest's name.,Indicare il nome dell'ospite.
+Give the house account a name.,Dare un nome al conto interno.
+Give the treatment a room first.,Assegnare prima una sala al trattamento.
+Give your room number and last name.,Indicare numero di camera e cognome.
+Given Back As,Restituito come
+"Google does not send a person's groups when they sign in, so they can't decide roles here.","Google non invia i gruppi di una persona all'accesso, quindi qui non possono decidere i ruoli."
+Group,Gruppo
+Guest Invited On,Ospite invitato il
+Guest QR ordering code,Codice ordini QR degli ospiti
+Guest Reminded On,Ospite sollecitato il
+Guest name cannot be empty.,Il nome dell'ospite non può essere vuoto.
+Guest name cannot exceed {0} characters.,Il nome dell'ospite non può superare {0} caratteri.
+Guest name contains invalid control characters.,Il nome dell'ospite contiene caratteri di controllo non validi.
+Guest name contains unsupported characters.,Il nome dell'ospite contiene caratteri non ammessi.
+Guest name must include at least one letter.,Il nome dell'ospite deve contenere almeno una lettera.
+Guest name updated from {0} to {1}.,Nome dell'ospite cambiato da {0} a {1}.
+Guest {0} does not match reservation {1}.,L'ospite {0} non corrisponde alla prenotazione {1}.
+Guests can't be negative.,Gli ospiti non possono essere negativi.
+Guests changed: {0},Ospiti modificati: {0}
+Guide,Guida
+Handled at,Gestito il
+Handled by,Gestito da
+Hidden,Nascosto
+History,Storico
+Hold an enquiry for more than 0 and at most 720 hours.,Tenere un'opzione su richiesta per più di 0 e al massimo 720 ore.
+Holiday Package Overridden,Pacchetto festività derogato
+Hotels asked,Hotel che l'hanno chiesta
+Housekeeping Says,Secondo le pulizie
+Housekeeping Task,Attività di pulizia
+"Housekeeping has not checked the room yet. Ask for a room check, and check out once it is saved.",Le pulizie non hanno ancora controllato la camera. Chiedere un controllo camera e fare il check-out quando è salvato.
+How it was handled,Come è stato gestito
+Hub,Hub
+Hub reference,Riferimento hub
+"IT accounts sign in with their password and two-step check, not with a Microsoft work account.","Gli account IT accedono con password e verifica in due passaggi, non con un account di lavoro Microsoft."
+Import at most {0} rows at once.,Importare al massimo {0} righe alla volta.
+Includes,Comprende
+Inputs (JSON),Dati in ingresso (JSON)
+Inputs and outcome,Dati in ingresso ed esito
+Inspection Result,Esito dell'ispezione
+Install ID,ID installazione
+Integration,Integrazione
+Integration key,Chiave integrazione
+Integration request,Richiesta di integrazione
+Invalid list of people.,Elenco di persone non valido.
+Invoice {0},Fattura {0}
+Issue,Problema
+Journal Entry,Registrazione contabile
+"KOT {0}, {1}.","Comanda {0}, {1}."
+{product} does not know this phone's alert service.,Il servizio di avvisi di questo telefono non è riconosciuto.
+"{product} doesn't call that address: it is this server, link-local, a cloud metadata service or reserved.","Questo indirizzo non può essere chiamato: è questo server, link-local, un servizio di metadati cloud o riservato."
+Kamra's calendar link,Link del calendario di questo sito
+Key,Chiave
+Kinds,Tipi
+Kitchen Alerts Running,Avvisi cucina attivi
+Kitchen Alerts Sent,Avvisi cucina inviati
+Kitchen Orders,Ordini cucina
+Last Kitchen Alert,Ultimo avviso cucina
+Last Phone Alert,Ultimo avviso telefonico
+Last Read,Ultima lettura
+Last applied,Ultima applicazione
+Last attempt,Ultimo tentativo
+Last full sync,Ultima sincronizzazione completa
+Last resync,Ultima risincronizzazione
+Last resync worked,Ultima risincronizzazione riuscita
+Last sync,Ultima sincronizzazione
+Late Cancellation and No-show Fee,Penale per cancellazione tardiva e no-show
+Levy,Imposta di soggiorno
+Levy %,Imposta di soggiorno %
+Levy Amount %,Importo imposta di soggiorno %
+Levy Link,Collegamento imposta di soggiorno
+Levy Name,Nome imposta di soggiorno
+Levy Part,Quota imposta di soggiorno
+Levy amount,Importo imposta di soggiorno
+Levy applies to room only,L'imposta di soggiorno si applica solo alla camera
+Levy at most (nights),Imposta di soggiorno al massimo per (notti)
+Levy exemption,Esenzione dall'imposta di soggiorno
+Levy is charged,L'imposta di soggiorno si applica
+Levy name,Nome imposta di soggiorno
+Line,Linea
+Lines,Righe
+Linked to,Collegato a
+List treatments offered at this property.,Elencare trattamenti offerti in questa struttura.
+Listed in Online Check-in,Elencato nel check-in online
+Login,Accesso
+Logins,Accessi
+Longest number,Numero più lungo
+Loyalty points: {0} redeemed,Punti fedeltà: {0} usati
+Made from,Fatto da
+Made here,Fatto qui
+Made here (semi-finished),Fatto qui (semilavorato)
+Markup,Maggiorazione
+Markup value,Valore della maggiorazione
+Max Advance (days),Anticipo massimo (giorni)
+Maximum Nights,Notti massime
+Meeting Point,Punto d'incontro
+Membership,Abbonamento
+Menu Price,Prezzo di menu
+Menu Prices Include Tax,I prezzi di menu comprendono l'imposta
+Menu Prices Include The Levy,I prezzi di menu comprendono l'imposta di soggiorno
+Menu prices include tax,I prezzi di menu comprendono l'imposta
+Menu prices include the levy,I prezzi di menu comprendono l'imposta di soggiorno
+Mercado Pago can only report payments to a public https address. This site is at {0}.,Mercado Pago può comunicare i pagamenti solo a un indirizzo https pubblico. Questo sito è su {0}.
+"Mercado Pago could not be reached, please try again.","Mercado Pago non è raggiungibile, riprovare."
+Mercado Pago needs the guest's email to make a payment link. Add it to the guest profile.,Mercado Pago richiede l'email dell'ospite per creare un link di pagamento. Aggiungerla al profilo dell'ospite.
+Mercado Pago refused the payment link: {0},Mercado Pago ha rifiutato il link di pagamento: {0}
+Message waiting,Messaggio in attesa
+Meta Pixel ID,ID Meta Pixel
+Minimum charge,Addebito minimo
+Minutes,Minuti
+Minutes between attempts,Minuti tra i tentativi
+Missing,Mancante
+Mode must be one of: {0},La modalità deve essere una di: {0}
+Most choices,Massimo di scelte
+Most rooms for sale,Massimo di camere in vendita
+Must choose,Scelta obbligatoria
+Name shown,Nome mostrato
+Needs an Accessible Room,Serve una camera accessibile
+Needs attention,Da verificare
+New order: {0},Nuovo ordine: {0}
+Next Attempt At,Prossimo tentativo il
+Next attempt,Prossimo tentativo
+Night audit has closed the day this payment was posted ({0}). Refund it instead.,La chiusura notturna ha chiuso il giorno in cui questo pagamento è stato registrato ({0}). Rimborsarlo invece di stornarlo.
+Night audit overdue,Chiusura notturna in ritardo
+Nights and rooms must be at least 1.,Notti e camere devono essere almeno 1.
+"Nights, hours and days can't be below zero.","Notti, ore e giorni non possono essere negativi."
+No {product} account matches this email address. Ask your administrator to add you.,Nessun account corrisponde a questo indirizzo email. Chiedere all'amministratore di aggiungerlo.
+No Tax,Nessuna imposta
+No WhatsApp invoice template is set on the WhatsApp connection.,Nella connessione WhatsApp non è impostato nessun modello per la fattura.
+No email address to reply to.,Nessun indirizzo email a cui rispondere.
+No guest in the room.,Nessun ospite in camera.
+No guest mailbox is connected for this property. A hotel admin connects one in Settings → Email inbox.,Nessuna casella ospiti è collegata a questa struttura. Un amministratore dell'hotel la collega in Impostazioni → Casella email.
+No night in that range falls on those days.,Nessuna notte di quell'intervallo cade in quei giorni.
+No phone system is set up here.,Qui non è configurato nessun centralino.
+No rate for this number.,Nessuna tariffa per questo numero.
+No room check is needed for this stay.,Per questo soggiorno non serve il controllo camera.
+No room type {0} at this property.,Nessuna tipologia camera {0} in questa struttura.
+No such stay here.,Questo soggiorno non esiste qui.
+No such wake-up call here.,Questa sveglia non esiste qui.
+No such {0} here.,{0} inesistente qui.
+None of your groups give access to {product}. Ask your administrator.,Nessuno dei gruppi dell'utente dà accesso. Rivolgersi all'amministratore.
+Not a guest room.,Non è una camera per ospiti.
+Not an outgoing call.,Non è una chiamata in uscita.
+Not answered.,Nessuna risposta.
+Not in your Kamra Cloud plan: {0}. Unlock it from your Kamra Cloud account.,Non compreso nel piano Kamra Cloud: {0}. Sbloccarlo dall'account Kamra Cloud.
+Not permitted,Non consentito
+Not permitted to add stay restrictions.,Non è consentito aggiungere restrizioni di soggiorno.
+Nothing is due on your bill.,Sul conto non c'è nulla da pagare.
+Nothing is owed on that booking.,Su quella prenotazione non è dovuto nulla.
+Nothing on {0} is waiting for approval.,Su {0} non c'è nulla in attesa di approvazione.
+Nothing to send.,Nulla da inviare.
+Number,Numero
+Number dialled,Numero composto
+Numbers it covers,Numeri a cui si applica
+OTA or travel agency,OTA o agenzia di viaggio
+Occupancies,Occupazioni
+Occupancy,Occupazione
+On,Attivo
+On Date,In data
+One batch makes,Una preparazione produce
+Online payment is not set up for this hotel.,Il pagamento online non è configurato per questo hotel.
+Only IT (System Manager) can change the phone system's address and phone options.,Solo l'IT (System Manager) può modificare l'indirizzo e le opzioni telefoniche del centralino.
+Only a Revenue Manager or Hotel Admin can correct a booking's amounts.,Solo un Revenue Manager o un amministratore dell'hotel può correggere gli importi di una prenotazione.
+Only a Revenue Manager or Hotel Admin can override a closed holiday package or set an agreed nightly rate.,Solo un Revenue Manager o un amministratore dell'hotel può derogare a un pacchetto festività chiuso o fissare una tariffa a notte concordata.
+Only a card payment can carry the overseas card surcharge.,Solo un pagamento con carta può avere il supplemento per carta estera.
+"Only a guest, a company or a stay can be tax exempt.","Solo un ospite, un'azienda o un soggiorno possono essere esenti da imposte."
+Only a manager bills a membership to a company.,Solo un responsabile fattura un abbonamento a un'azienda.
+Only a payment against the bill carries the card surcharge.,Solo un pagamento sul conto ha il supplemento carta.
+Only a room or staff extension has a password.,Solo un interno di camera o del personale ha una password.
+Only a waitlisted reservation can change its room type here.,Qui si può cambiare la tipologia camera solo di una prenotazione in lista d'attesa.
+Only an active membership can be frozen.,Si può sospendere solo un abbonamento attivo.
+Only an active or frozen membership can be transferred.,Si può trasferire solo un abbonamento attivo o sospeso.
+Only an active or frozen membership can change.,Si può modificare solo un abbonamento attivo o sospeso.
+Only an active stay can be made tax exempt or taxed again.,Solo un soggiorno attivo può diventare esente da imposte o tornare imponibile.
+Only an open clean has a checklist to tick.,Solo una pulizia aperta ha una checklist da spuntare.
+Only someone who may set rates decides on a price.,Su un prezzo decide solo chi può impostare le tariffe.
+Only staff who called the room can confirm a room order.,Un ordine in camera può essere confermato solo dal personale che ha chiamato la camera.
+Only the connected app that decides this approval may answer it.,Può rispondere solo l'app collegata che decide questa approvazione.
+"Only {0:,.{digits}f} of the deposit is still held.","Del deposito sono ancora trattenuti solo {0:,.{digits}f}."
+Only {0} places are left on that session.,In quella sessione restano solo {0} posti.
+Open the kitchen screen and tap Start.,Aprire la schermata cucina e toccare Inizia.
+Open the kitchen screen.,Aprire la schermata cucina.
+Opened By,Aperto da
+Opens,Apre
+Operator,Operatore
+Operator Commission,Commissione dell'operatore
+"Other room types follow this one, so it has to be priced on its own.","Altre tipologie camera seguono questa, quindi deve avere un prezzo proprio."
+Outcome,Esito
+Outcome (JSON),Esito (JSON)
+"Over the credit limit by {0}{1:,.{digits}f} (limit {0}{2:,.{digits}f}, owed and billed with this {0}{3:,.{digits}f}).","Oltre il limite di credito di {0}{1:,.{digits}f} (limite {0}{2:,.{digits}f}, dovuto e fatturato con questo {0}{3:,.{digits}f})."
+Overriding a closed holiday package requires a positive nightly rate (agreed_rate or night_prices).,Per derogare a un pacchetto festività chiuso serve una tariffa a notte positiva (agreed_rate o night_prices).
+Own Stock,Magazzino proprio
+Own Stock Taken,Prelevato dal magazzino proprio
+Own nightly prices,Prezzi a notte propri
+Paid Amount,Importo pagato
+Paid By,Pagato da
+Password,Password
+Password sign-in is turned off on this site.,L'accesso con password è disattivato su questo sito.
+Past {0} groups used {1}% of their blocks.,I {0} gruppi passati hanno usato il {1}% dei loro blocchi.
+Paste the API key for the new provider. The saved key is only sent to the provider it was saved for.,Incollare la chiave API del nuovo fornitore. La chiave salvata viene inviata solo al fornitore per cui è stata salvata.
+Payment {0} not found on {1}.,Pagamento {0} non trovato su {1}.
+Payments move only between the bills of one stay or group.,I pagamenti si spostano solo tra i conti di uno stesso soggiorno o gruppo.
+People Covered,Persone comprese
+Period,Periodo
+Permit / Registration ID,ID permesso / registrazione
+Phone Alerts Sent,Avvisi telefonici inviati
+Phone system,Centralino
+Phone system started,Centralino avviato
+Pick a company account at this property.,Scegliere un conto aziendale di questa struttura.
+Pick a customer.,Scegliere un cliente.
+Pick a fee option: {0}.,Scegliere un'opzione per la penale: {0}.
+Pick another room type of this property for the price to follow.,Scegliere un'altra tipologia camera di questa struttura da cui far dipendere il prezzo.
+Pick at least one other property.,Scegliere almeno un'altra struttura.
+Pick between 1 and {0} dishes.,Scegliere da 1 a {0} piatti.
+Pick void_all or keep_first for the nights.,Scegliere void_all o keep_first per le notti.
+Pick {0} days or fewer.,Scegliere al massimo {0} giorni.
+Places,Posti
+Places per Session,Posti per sessione
+Plan,Piano
+Plan name,Nome del piano
+Please check the date of birth.,Controllare la data di nascita.
+Please complete the booking check and try again.,Completare la verifica della prenotazione e riprovare.
+"Please fill in gender, date of birth, nationality and address for each guest.","Compilare genere, data di nascita, nazionalità e indirizzo per ogni ospite."
+Points,Punti
+Postcode,CAP
+Posted to the Bill,Registrato sul conto
+Posts As,Registra come
+Prefix,Prefisso
+Price Kept For,Prezzo mantenuto per
+Price follows room type,Il prezzo segue la tipologia camera
+Price of an answered call,Prezzo di una chiamata con risposta
+Price per Bought Unit,Prezzo per unità acquistata
+Price per step,Prezzo per scatto
+Print Barcode,Stampa codice a barre
+Private file: make it public so the channel manager can fetch it.,File privato: renderlo pubblico perché il channel manager possa scaricarlo.
+Provide a reservation or a guest profile.,Indicare una prenotazione o un profilo ospite.
+Provider ID,ID fornitore
+Provider Task IDs,ID attività del fornitore
+Public Key,Chiave pubblica
+"Put the phone system's user and password in their own fields, not in the address.","Inserire utente e password del centralino nei rispettivi campi, non nell'indirizzo."
+Quantity,Quantità
+Queued At,In coda dal
+Rate batch window (seconds),Finestra di invio tariffe (secondi)
+Read only: the AI can look but not change anything.,Sola lettura: l'AI può consultare ma non modificare nulla.
+Receipt Design,Formato della ricevuta
+Receipt Logo,Logo della ricevuta
+Received,Ricevuto
+Recipient,Destinatario
+Recommendation (JSON),Raccomandazione (JSON)
+Refunded,Rimborsato
+Refunded By,Rimborsato da
+Removed,Rimosso
+Renewal Of,Rinnovo di
+Repeat,Ripeti
+Repeat guest,Ospite abituale
+Repeat must be one of {0}.,La ripetizione deve essere una di {0}.
+Replied at,Risposto il
+Replied by,Risposto da
+Reply,Risposta
+Reply error,Errore di risposta
+Reply sent,Risposta inviata
+Reply status,Stato della risposta
+Request status,Stato della richiesta
+Reservation {0} is not at this property.,La prenotazione {0} non è di questa struttura.
+Result,Risultato
+RevPAR,RevPAR
+Reverse payload (JSON),Dati per l'annullamento (JSON)
+Review,Recensione
+Review text,Testo della recensione
+Reviewer,Autore della recensione
+Ring,Chiama
+Rings,Squilla
+Risk,Rischio
+Role,Ruolo
+Room Checks,Controlli camera
+Room Given Away To,Camera ceduta a
+Room Revenue,Ricavi camere
+Room charge needs the guest's stay link,Per addebitare in camera serve il link del soggiorno dell'ospite
+Room charge not verified,Addebito in camera non verificato
+Room charges were blocked at check-in.,Gli addebiti in camera sono stati bloccati al check-in.
+"Room orders here are taken from your stay link only. Open the menu from your stay page, or ask the staff.","Qui gli ordini in camera si accettano solo dal link del soggiorno. Aprire il menu dalla pagina del soggiorno, o chiedere al personale."
+Room type,Tipologia camera
+Room type {0} is not an active room type of this property.,La tipologia camera {0} non è attiva in questa struttura.
+Room type {0} is not at this property.,La tipologia camera {0} non è di questa struttura.
+Room {0} for {1}: {2}.,Camera {0} per {1}: {2}.
+Room {0} has a guest: switch its phone off after check-out.,La camera {0} ha un ospite: disattivarne il telefono dopo il check-out.
+Room {0} has no guest: its phone stays internal only.,La camera {0} non ha ospiti: il suo telefono resta solo interno.
+Room {0} has no open housekeeping task.,La camera {0} non ha attività di pulizia aperte.
+"Room {0} has no phone extension yet (Phones, Extensions).","La camera {0} non ha ancora un interno telefonico (Telefoni, Interni)."
+Room {0} is not a {1}.,La camera {0} non è una {1}.
+Room {0} is not at this property.,La camera {0} non è di questa struttura.
+Room {0} needs a check,La camera {0} va controllata
+Rooms kept for direct sales,Camere riservate alla vendita diretta
+Rounding,Arrotondamento
+Row {0} already changes the price of {1} on {2}.,La riga {0} modifica già il prezzo di {1} il {2}.
+Row {0} already has {1} on {2}.,La riga {0} ha già {1} il {2}.
+Row {0}: a group can't give the role {1}. Choose one of: {2}.,Riga {0}: un gruppo non può dare il ruolo {1}. Scegliere uno di: {2}.
+"Row {0}: choose a property, or tick All properties.","Riga {0}: scegliere una struttura, o spuntare Tutte le strutture."
+Row {0}: fill in the group.,Riga {0}: compilare il gruppo.
+Rule,Regola
+SIP password,Password SIP
+SUPERVISOR_REQUIRED: billing a company needs a supervisor's approval with their PIN.,SUPERVISOR_REQUIRED: per fatturare a un'azienda serve l'approvazione di un supervisore con il suo PIN.
+SUPERVISOR_REQUIRED: cancelling a company bill needs a supervisor's approval with their PIN.,SUPERVISOR_REQUIRED: per annullare un conto aziendale serve l'approvazione di un supervisore con il suo PIN.
+Say which day is off.,Indicare quale giorno è libero.
+Say which integration you need.,Indicare quale integrazione serve.
+Say why the call is waived.,Indicare perché la chiamata viene abbuonata.
+Say why you are giving the discount.,Indicare perché si concede lo sconto.
+Score (out of 10),Punteggio (su 10)
+Search across properties is not available on this site.,La ricerca in tutte le strutture non è disponibile su questo sito.
+Self Check-in Details,Istruzioni per il self check-in
+Send at most {0} rows at once.,Inviare al massimo {0} righe alla volta.
+Send closed dates out,Invia le date chiuse
+Send the amounts to correct.,Inviare gli importi da correggere.
+"Send the invoice by email, WhatsApp or not at all.","Inviare la fattura via email, WhatsApp o non inviarla."
+Sender,Mittente
+Sent,Inviato
+Sent At,Inviato il
+Sent Values (JSON),Valori inviati (JSON)
+Sent at,Inviato il
+Sent on,Inviato il
+Session Minutes,Minuti per sessione
+Session price,Prezzo della sessione
+Sessions,Sessioni
+"Set at least one restriction: minimum or maximum nights, closed to arrival, closed to departure, stop-sell, cut-off or max advance.","Impostare almeno una restrizione: notti minime o massime, chiuso all'arrivo, chiuso alla partenza, blocco vendite, termine o anticipo massimo."
+Set by,Impostato da
+Set the value of a point in Settings first.,Impostare prima il valore di un punto nelle Impostazioni.
+Settings,Impostazioni
+Settled by,Saldato da
+Setup,Allestimento
+Several choices allowed,Più scelte consentite
+Shortest number,Numero più corto
+Show guest contact,Mostra i contatti dell'ospite
+Sign-in refused,Accesso rifiutato
+Signature,Firma
+Signed Contract,Contratto firmato
+Site,Sito
+Source Tag,Etichetta di origine
+Source rows,Righe di origine
+Speed Test (Mbps),Test di velocità (Mbps)
+Standard starting value: the property has {0} finished groups and needs {1} to use its own.,Valore iniziale standard: la struttura ha {0} gruppi conclusi e gliene servono {1} per usare i propri dati.
+Standard starting values: the property has {0} finished stays in the last year and needs {1} to use its own.,Valori iniziali standard: la struttura ha {0} soggiorni conclusi nell'ultimo anno e gliene servono {1} per usare i propri dati.
+Started,Iniziato
+Starts,Inizia
+Stay asked for,Soggiorno richiesto
+Stay {0},Soggiorno {0}
+Stock,Magazzino
+Stock Item Returned,Articolo reso a magazzino
+Stock units per buying unit,Unità di magazzino per unità di acquisto
+Stop Sell,Blocco vendite
+"Style must be formal, friendly or casual.","Lo stile deve essere formal, friendly o casual."
+Subject key,Chiave dell'oggetto
+Table {0},Tavolo {0}
+Takeaway,Asporto
+Tasting,Degustazione
+Tasting Notes,Note sulla degustazione
+Tasting On,Degustazione il
+Tasting Pax,Persone alla degustazione
+Tax % In Menu Prices,Imposta % nei prezzi di menu
+Tax Applies To The Levy,L'imposta si applica all'imposta di soggiorno
+Tax In Menu Prices,Imposta nei prezzi di menu
+Tax Name,Nome dell'imposta
+Tax Paid,Imposta versata
+Tax Part,Quota imposta
+Tax Withheld,Imposta trattenuta
+Tax applies to the levy,L'imposta si applica all'imposta di soggiorno
+Tax charged again: {0},Imposta applicata di nuovo: {0}
+Tax exempt,Esente da imposte
+Tax exempt: {0},Esente da imposte: {0}
+Tax exempted rate,Aliquota esentata
+"Tax exemption is changed with its own button, which needs the right to exempt tax and a reason.","L'esenzione da imposte si modifica con il suo pulsante, che richiede il permesso di esentare e un motivo."
+Tax exemption reason,Motivo dell'esenzione
+Tax not charged,Imposta non applicata
+Tell us what you need.,Descrivere cosa serve.
+Template Name,Nome del modello
+Template: come-back message,Modello: invito a tornare
+Template: invoice,Modello: fattura
+Template: post-stay thank-you,Modello: ringraziamento dopo il soggiorno
+Template: thank-you at check-out,Modello: ringraziamento al check-out
+Template: welcome at check-in,Modello: benvenuto al check-in
+"Thank you for staying with us, {0}. Your invoice is attached.","Grazie per il soggiorno, {0}. In allegato la fattura."
+That add-on is not offered at this property.,Questo supplemento non è offerto in questa struttura.
+That add-on is not offered here.,Questo supplemento non è offerto qui.
+That booking is already settled ({0}).,Quella prenotazione è già saldata ({0}).
+That booking is not staying at this property.,Quella prenotazione non soggiorna in questa struttura.
+That company is not allowed credit.,Quell'azienda non può avere credito.
+That customer already holds it.,Quel cliente ne è già titolare.
+That discount is not valid.,Lo sconto non è valido.
+That dish belongs to another property.,Quel piatto appartiene a un'altra struttura.
+That experience is not offered at this property.,Quell'esperienza non è offerta in questa struttura.
+That folio does not exist.,Quel conto non esiste.
+That is already how this booking is recorded.,La prenotazione è già registrata così.
+That membership is not frozen.,Quell'abbonamento non è sospeso.
+That package belongs to another property.,Quel pacchetto appartiene a un'altra struttura.
+That person is already on it.,Quella persona è già inclusa.
+That person is not on it.,Quella persona non è inclusa.
+That room already has extension {0}.,Quella camera ha già l'interno {0}.
+That room type belongs to another property.,Quella tipologia camera appartiene a un'altra struttura.
+That session does not exist.,Quella sessione non esiste.
+That session has already started.,Quella sessione è già iniziata.
+That session is not at this property.,Quella sessione non è di questa struttura.
+That session is {0}.,Quella sessione è {0}.
+That sign-in option is not available.,Quel modo di accedere non è disponibile.
+That step is not on this room's checklist.,Quella fase non è nella checklist di questa camera.
+That table is not at {0}.,Quel tavolo non è di {0}.
+That template belongs to another property.,Quel modello appartiene a un'altra struttura.
+The AI provider cannot be changed on the shared demo.,Il fornitore AI non si può cambiare nella demo condivisa.
+The Mercado Pago access token is required for live payment links.,Per i link di pagamento reali serve il token di accesso Mercado Pago.
+The Messages & Reviews app is not enabled for this property on Channex.,L'app Messages & Reviews non è attiva per questa struttura su Channex.
+"The account {0} is not on credit. Tick ""Credit allowed"" on it first.","Il conto {0} non è a credito. Spuntare prima ""Credito consentito""."
+The account {0} is switched off. Pick another one.,Il conto {0} è disattivato. Sceglierne un altro.
+The amount is too small to carry a surcharge.,L'importo è troppo piccolo per un supplemento.
+The arrival is earlier than the check-in ({0}): say why.,L'arrivo è precedente all'orario di check-in ({0}): indicare perché.
+The arrival time can only be corrected after check-in.,L'orario di arrivo si può correggere solo dopo il check-in.
+"The arrival time can't be before {0}, the day before the booked arrival.","L'orario di arrivo non può precedere il {0}, il giorno prima dell'arrivo prenotato."
+The arrival time can't be in the future.,L'orario di arrivo non può essere nel futuro.
+The arrival time can't be later than the departure ({0}).,L'orario di arrivo non può essere successivo alla partenza ({0}).
+The booking source can only be changed before check-in. This booking is {0}.,L'origine della prenotazione si può cambiare solo prima del check-in. Questa prenotazione è {0}.
+The channel did not take the message: {0},Il canale non ha accettato il messaggio: {0}
+The channel did not take the reply: {0},Il canale non ha accettato la risposta: {0}
+"The company has paid part of this bill, or it was changed on the company's account. Finance corrects it in Receivables.","L'azienda ha pagato parte di questo conto, o è stato modificato sul conto dell'azienda. Lo corregge l'amministrazione in Crediti."
+The confidence threshold is a number from 0 to 1.,La soglia di affidabilità è un numero da 0 a 1.
+The departure time can only be corrected after checkout.,L'orario di partenza si può correggere solo dopo il check-out.
+The departure time can't be earlier than the arrival ({0}).,L'orario di partenza non può precedere l'arrivo ({0}).
+The departure time can't be in the future.,L'orario di partenza non può essere nel futuro.
+The difference must be above -100%.,La differenza deve essere superiore a -100%.
+"The discount is more than 0, and under 100%.",Lo sconto è più di 0 e meno del 100%.
+The discount is more than the price.,Lo sconto supera il prezzo.
+The file is too large - keep the scan under 15 MB.,Il file è troppo grande: la scansione deve stare sotto i 15 MB.
+"The guest folio only has {0:,.{digits}f} in credit. Settle the bill or withhold against it before refunding the deposit.","Il conto dell'ospite ha solo {0:,.{digits}f} di credito. Saldare il conto o trattenere su di esso prima di rimborsare il deposito."
+"The guest has no email address. Type one, or send by WhatsApp.","L'ospite non ha un indirizzo email. Inserirne uno, o inviare su WhatsApp."
+The guest has no phone number.,L'ospite non ha un numero di telefono.
+The guest has only {0} points.,L'ospite ha solo {0} punti.
+The guest's bill was closed when the call came in.,Il conto dell'ospite era chiuso quando è arrivata la chiamata.
+The guest's name is required.,Il nome dell'ospite è obbligatorio.
+The holder is already covered.,Il titolare è già compreso.
+The link amount must be more than zero.,L'importo del link deve essere maggiore di zero.
+The link can't ask for more than the balance of {0}.,Il link non può chiedere più del saldo di {0}.
+The manifest's approvals must be a list of: {0},Le approvazioni del manifest devono essere un elenco di: {0}
+"The message was not made: it exists already, or the guest withdrew consent.","Il messaggio non è stato creato: esiste già, o l'ospite ha ritirato il consenso."
+The message was not sent: {0},Il messaggio non è stato inviato: {0}
+"The night audit for {0} has not run, so check-in is blocked. Close the day in End of Day, or have a supervisor approve this check-in.","La chiusura notturna del {0} non è stata eseguita, quindi il check-in è bloccato. Chiudere il giorno in Fine giornata, o far approvare questo check-in a un supervisore."
+The number of children must be zero or more.,Il numero di bambini deve essere zero o più.
+The package needs a name.,Il pacchetto deve avere un nome.
+The phone system's address can't have a ? or # in it.,L'indirizzo del centralino non può contenere ? o #.
+The phone system's address is not a valid URL.,L'indirizzo del centralino non è un URL valido.
+"The phone system's address is on a private network. On a server at the hotel, site config kamra_pbx_allow_private set to 1 allows it.",L'indirizzo del centralino è su una rete privata. Su un server in hotel lo consente la configurazione del sito kamra_pbx_allow_private impostata a 1.
+The phone system's address starts with http:// or https:// and names a host.,L'indirizzo del centralino inizia con http:// o https:// e indica un host.
+The phone system's host {0} can't be found.,L'host del centralino {0} non è stato trovato.
+The picture could not be deleted. Try again.,Impossibile eliminare l'immagine. Riprovare.
+The place lookup address must be a public https:// address.,L'indirizzo del servizio di ricerca luoghi deve essere un indirizzo https:// pubblico.
+The price of this night was changed after the engine set it; it is left as it is.,Il prezzo di questa notte è stato cambiato dopo che il motore l'aveva impostato; resta com'è.
+The sheet is empty.,Il foglio è vuoto.
+The sheet needs the Room type and Date columns of an exported rate sheet.,Il foglio deve avere le colonne Room type e Date di un foglio tariffe esportato.
+The signature didn't come through. Please sign again.,La firma non è arrivata. Firmare di nuovo.
+The site's calendar link,Link del calendario del sito
+"The slot ends at {0}, which has already passed today.","La fascia finisce alle {0}, che oggi sono già passate."
+The template needs a name.,Il modello deve avere un nome.
+The wake-up time has passed.,L'orario della sveglia è passato.
+Then charge every (seconds),Poi addebita ogni (secondi)
+Therapist,Terapista
+There can't be more extra beds than guests above the {0} the room price includes.,I letti extra non possono superare gli ospiti oltre i {0} compresi nel prezzo della camera.
+There is already a {0} checklist for this room type. Edit that one instead.,Esiste già una checklist {0} per questa tipologia camera. Modificare quella.
+There is nothing to bill on this order.,Su questo ordine non c'è nulla da fatturare.
+These cannot be corrected here: {0},Questi non si possono correggere qui: {0}
+These fields can't be copied: {0},Questi campi non si possono copiare: {0}
+This AI client asked for read-only access: it can look but not change anything.,Questo client AI ha chiesto l'accesso in sola lettura: può consultare ma non modificare nulla.
+"This Mercado Pago account charges in {0}, but the bill is in {1}.","Questo account Mercado Pago addebita in {0}, ma il conto è in {1}."
+This account does not belong to the organization this {product} site is set up for.,Questo account non appartiene all'organizzazione per cui è configurato il sito.
+This add-on is already on the bill; correct it there.,Questo supplemento è già sul conto; correggerlo lì.
+This add-on is not available.,Questo supplemento non è disponibile.
+This add-on is not on the booking.,Questo supplemento non è nella prenotazione.
+This app reaches a property you don't manage. Ask IT.,Questa app accede a una struttura non gestita dall'utente. Chiedere all'IT.
+This approval can only be approved. A manager cancels it in {product}.,Questa richiesta si può solo approvare. Un responsabile la annulla dal gestionale.
+This bill has no guest to take points from.,Questo conto non ha un ospite da cui prendere punti.
+"This bill is closed, so a card surcharge can't be added to it.","Questo conto è chiuso, quindi non si può aggiungere un supplemento carta."
+This bill is closed.,Questo conto è chiuso.
+"This bill is on a company's account. Cancel it at the till, or Finance corrects it in Receivables.","Questo conto è sul conto di un'azienda. Annullarlo alla cassa, o lo corregge l'amministrazione in Crediti."
+"This bill is on a room. Post it to the room, or take it off the room first.","Questo conto è su una camera. Registrarlo in camera, o prima toglierlo dalla camera."
+"This booking came in through your channel manager, so its source cannot be changed here.","Questa prenotazione è arrivata dal channel manager, quindi la sua origine non si può cambiare qui."
+This booking is for {0} people. Please ask the hotel to change the booking before adding more.,Questa prenotazione è per {0} persone. Chiedere all'hotel di modificarla prima di aggiungerne altre.
+This call is {0}; only a waiting or failed call can be settled.,Questa chiamata è {0}; si può gestire solo una chiamata in attesa o fallita.
+This day-use slot ended at {0}. Change its hours before checking the guest in.,Questa fascia day-use è finita alle {0}. Modificarne gli orari prima di fare il check-in.
+This decision cannot be reverted.,Questa decisione non si può annullare.
+This enquiry is already {0}.,Questa richiesta è già {0}.
+This folio is settled - refund the payment instead.,Questo conto è saldato: rimborsare il pagamento.
+"This function already has invoice {0}. Settle it on that invoice, not on a bill.","Questo evento ha già la fattura {0}. Saldarla su quella fattura, non su un conto."
+This function is billed on folio {0}; its invoice is the folio's.,Questo evento è fatturato sul conto {0}; la sua fattura è quella del conto.
+This guest order was already accepted or closed.,Questo ordine dell'ospite è già stato accettato o chiuso.
+This is an NC (complimentary) bill - there is nothing to bill.,Questo è un conto NC (omaggio): non c'è nulla da fatturare.
+This mailbox cannot send. A hotel admin sets its SMTP server in Settings → Email inbox.,Questa casella non può inviare. Un amministratore dell'hotel ne imposta il server SMTP in Impostazioni → Casella email.
+This message is no longer a draft.,Questo messaggio non è più una bozza.
+This ordering link is not valid anymore. Ask the staff for the menu.,Questo link per ordinare non è più valido. Chiedere il menu al personale.
+This ordering link is not valid.,Questo link per ordinare non è valido.
+This payment was already voided or partly refunded. Refund what is left.,Questo pagamento è già stato stornato o rimborsato in parte. Rimborsare quanto resta.
+This phone's alert keys could not be read.,Impossibile leggere le chiavi di avviso di questo telefono.
+This plan covers one person.,Questo piano vale per una persona.
+"This plan covers {0} people, the holder included.","Questo piano vale per {0} persone, titolare compreso."
+"This property has no card surcharge. Set one in Settings, Finance, Payment methods.","Questa struttura non ha un supplemento carta. Impostarlo in Impostazioni, Amministrazione, Metodi di pagamento."
+This property's levy is billed per guest by its country pack. Exempt the guests on the guest register instead of the whole stay.,In questa struttura l'imposta di soggiorno si calcola per ospite dal pacchetto del paese. Esentare gli ospiti nel registro ospiti invece dell'intero soggiorno.
+"This recommendation is {0}, not waiting for a decision.","Questa proposta è {0}, non in attesa di una decisione."
+This reservation has no linked guest profile.,Questa prenotazione non ha un profilo ospite collegato.
+This review already has a reply.,Questa recensione ha già una risposta.
+"This room order is not verified. Call the room to confirm it, then confirm it in the POS, or take payment at the outlet.","Questo ordine in camera non è verificato. Chiamare la camera per confermarlo, poi confermarlo nel POS, o incassare al punto vendita."
+This room type belongs to another property.,Questa tipologia camera appartiene a un'altra struttura.
+This session is not available.,Questa sessione non è disponibile.
+"This sign-in was not started in this browser, or it has run out of time. Please start again from {product}'s sign-in screen.","Questo accesso non è stato avviato in questo browser, o è scaduto. Ricominciare dalla schermata di accesso."
+"This stay has no channel conversation yet: the guest's channel manager has not sent one, or the booking did not come through a channel manager that supports messages.","Questo soggiorno non ha ancora una conversazione sul canale: il channel manager non ne ha inviata una, o la prenotazione non è arrivata da un channel manager che gestisce i messaggi."
+This stay is not at this property.,Questo soggiorno non è di questa struttura.
+This wake-up call is already {0}.,Questa sveglia è già {0}.
+Tick every checklist step first. Still open: {0},Spuntare prima ogni voce della checklist. Ancora aperte: {0}
+Till,Cassa
+Time,Orario
+Time already passed,Orario già passato
+Too few payments in the last year to judge how it pays,Troppo pochi pagamenti nell'ultimo anno per giudicare come paga
+Total At Menu Prices,Totale ai prezzi di menu
+Total Revenue,Ricavi totali
+Treatment,Trattamento
+Treatments,Trattamenti
+Typed Price,Prezzo inserito a mano
+Unit Type,Tipo di unità
+Unit Types,Tipi di unità
+Unit locked,Unità bloccata
+Units,Unità
+Units Owned,Unità di proprietà
+Units per Bought Unit,Unità per unità acquistata
+"Unknown action {0}. Use status, assign or unassign.","Azione {0} sconosciuta. Usare status, assign o unassign."
+Unknown approval type: {0},Tipo di approvazione sconosciuto: {0}
+Unknown engine: {0},Motore sconosciuto: {0}
+Unknown field(s): {0},Campi sconosciuti: {0}
+Unknown gender {0}.,Genere {0} sconosciuto.
+Unknown phone system: {0}.,Centralino sconosciuto: {0}.
+Unknown report.,Report sconosciuto.
+Up to {0} rooms at a time.,Al massimo {0} camere alla volta.
+Urgency,Urgenza
+"Use 2 to 60 letters, numbers and spaces for the role name.","Per il nome del ruolo usare da 2 a 60 lettere, numeri e spazi."
+"Use a voucher or type a discount, not both.","Usare un voucher o inserire uno sconto, non entrambi."
+User {0} is disabled,L'utente {0} è disabilitato
+Uses,Utilizza
+Usual Hall,Sala abituale
+Usual Room,Camera abituale
+Visa (foreign guests),Visto (ospiti stranieri)
+Visa Document,Documento del visto
+Visa Number,Numero del visto
+Visa Type,Tipo di visto
+Visa Valid Until,Visto valido fino al
+Visit,Visita
+Visit Limit Per,Limite di visite per
+Visit limit,Limite di visite
+Visits used,Visite usate
+Voucher Share,Quota voucher
+Waived by the setting.,Abbuonata dall'impostazione.
+Wake at,Sveglia alle
+Wants Connecting Rooms,Vuole camere comunicanti
+"We could not find a checked-in stay for that room and last name. Check them, or ask the staff.","Non risulta un soggiorno in casa per quella camera e quel cognome. Controllarli, o chiedere al personale."
+What was done,Cosa è stato fatto
+When,Quando
+Why,Perché
+Why It Failed,Perché non è riuscito
+WiFi Network,Rete WiFi
+WiFi Password / Coupons,Password / coupon WiFi
+Withheld On,Trattenuto il
+Working Hours,Orario di lavoro
+Would pay,Disposto a pagare
+"Write Yes or leave it blank, not {0}.","Scrivere Yes o lasciare vuoto, non {0}."
+Write why the room is not being checked.,Scrivere perché la camera non viene controllata.
+You are in too many groups for your sign-in provider to send them. Ask your administrator to use app roles instead.,L'utente è in troppi gruppi perché il fornitore di accesso li invii. Chiedere all'amministratore di usare i ruoli app.
+You are not allowed to check out without a room check.,Non è consentito fare il check-out senza un controllo camera.
+You are not allowed to give a discount.,Non è consentito concedere uno sconto.
+You can't change {0}.,Non è possibile modificare {0}.
+You can't read {0}.,Non è possibile leggere {0}.
+You do not have access to this guest profile.,Non si ha accesso a questo profilo ospite.
+You hit the rate limit because of too many requests. Please try after sometime.,Troppe richieste: è stato raggiunto il limite. Riprovare tra qualche tempo.
+Your invoice from {0},La fattura di {0}
+Your role can't delete an ID picture. Ask a Hotel Admin.,Il ruolo non consente di eliminare l'immagine di un documento. Chiedere a un amministratore dell'hotel.
+"Your sign-in provider did not send any groups for you, so {product} cannot tell what you may do. Ask your administrator.","Il fornitore di accesso non ha inviato nessun gruppo, quindi non è possibile stabilire i permessi. Rivolgersi all'amministratore."
+"Your sign-in provider has not confirmed this email address, so {product} cannot sign you in with it.","Il fornitore di accesso non ha confermato questo indirizzo email, quindi non è possibile usarlo per accedere."
+Your stay at {0},Il soggiorno presso {0}
+Zone,Zona
+Zone must be one of {0}.,La zona deve essere una di {0}.
+agreed_rate cannot be combined with night_prices.,agreed_rate non si può combinare con night_prices.
+agreed_rate cannot be negative.,agreed_rate non può essere negativo.
+agreed_rate is only accepted with override_package.,agreed_rate è accettato solo con override_package.
+agreed_rate must be a valid positive number.,agreed_rate deve essere un numero positivo valido.
+ends {0},finisce {0}
+last paid {0} days ago,ultimo pagamento {0} giorni fa
+linkedid is required.,linkedid è obbligatorio.
+lower,abbassare
+no credit limit,nessun limite di credito
+no payment in the last year,nessun pagamento nell'ultimo anno
+payment voided: {0},pagamento stornato: {0}
+raise,alzare
+result must be one of {0}.,result deve essere uno di {0}.
+rows must be a non-empty list.,rows deve essere un elenco non vuoto.
+{0} ({1}): {2} Ask for a deposit or reconfirm.,{0} ({1}): {2} Chiedere un acconto o una riconferma.
+{0} - it can't be voided. Refund it instead.,{0}: non si può stornare. Rimborsarlo.
+{0} already carries another company's account. Move this to a different bill.,{0} ha già il conto di un'altra azienda. Spostare questo su un altro conto.
+"{0} already has bookings, so its type can't be changed.","{0} ha già prenotazioni, quindi il tipo non si può cambiare."
+"{0} already has bookings. Hide it instead, so they keep their source.","{0} ha già prenotazioni. Nasconderla, così mantengono la loro origine."
+{0} can't be below zero.,{0} non può essere negativo.
+{0} can't be copied.,{0} non si può copiare.
+{0} cannot be below zero.,{0} non può essere negativo.
+{0} comes from the stay restriction {1}. Change it on the Stay restrictions screen.,{0} viene dalla restrizione di soggiorno {1}. Modificarlo nella schermata Restrizioni di soggiorno.
+{0} days,{0} giorni
+{0} decides this approval here. It is waiting for its answer.,Questa approvazione la decide {0}. Si attende la sua risposta.
+{0} did not answer the content push: {1},{0} non ha risposto all'invio dei contenuti: {1}
+{0} did not answer the rate check: {1},{0} non ha risposto al controllo delle tariffe: {1}
+{0} does not give that treatment.,{0} non esegue quel trattamento.
+"{0} does not let {product} read back the rates it holds, so parity cannot be checked.","{0} non permette di rileggere le tariffe che conserva, quindi la parità non si può controllare."
+{0} does not offer guest {1} to {product}.,{0} non rende disponibili qui questi contenuti degli ospiti: {1}.
+{0} does not take property content from {product}. Update photos and descriptions in {0} itself.,{0} non accetta contenuti della struttura da qui. Aggiornare foto e descrizioni direttamente in {0}.
+{0} follows another room type itself. Pick a room type that is priced on its own.,{0} segue a sua volta un'altra tipologia camera. Sceglierne una con un prezzo proprio.
+{0} has already passed today. Pick {1} or later.,Le {0} di oggi sono già passate. Scegliere {1} o più tardi.
+{0} held on this bill is a security deposit. Give it back from that stay's deposit.,{0} trattenuti su questo conto sono un deposito cauzionale. Restituirli dal deposito di quel soggiorno.
+"{0} in dispute, not counted as overdue.","{0} in contestazione, non contati come scaduti."
+{0} is a name {product} already uses. Pick another one.,{0} è un nome già usato dal sistema. Sceglierne un altro.
+{0} is already in the list.,{0} è già nell'elenco.
+"{0} is already set up on this site. Ask IT to connect it, or use another address.","{0} è già configurata su questo sito. Chiedere all'IT di collegarla, o usare un altro indirizzo."
+{0} is already the guest mailbox of another property.,{0} è già la casella ospiti di un'altra struttura.
+"{0} is built in, so its name and type can't be changed. You can hide it instead.","{0} è predefinita, quindi nome e tipo non si possono cambiare. Si può nasconderla."
+{0} is built in. Hide it instead.,{0} è predefinita. Si può solo nasconderla.
+{0} is not a date.,{0} non è una data.
+{0} is not a whole number of 0 or more.,{0} non è un numero intero da 0 in su.
+{0} is not in house.,{0} non è in casa.
+{0} is not working then.,{0} non lavora in quell'orario.
+"{0} is off for this property. Turn it on in Settings, Front Desk, Desk extras.","{0} è disattivato per questa struttura. Attivarlo in Impostazioni, Reception, Extra della reception."
+{0} is off that day.,{0} è di riposo quel giorno.
+{0} is on a break then.,{0} è in pausa in quell'orario.
+{0} is too long.,{0} è troppo lungo.
+{0} is {1}% full on {2}: {3} {4} from {5} to {6}.,{0} è pieno al {1}% il {2}: {3} {4} da {5} a {6}.
+{0} last stayed on {1} and agreed to hear from the hotel: send the come-back message by {2}.,{0} ha soggiornato l'ultima volta il {1} e ha accettato di ricevere messaggi dall'hotel: inviare l'invito a tornare entro il {2}.
+"{0} of the security deposit is still held on {1}. Refund it, or keep it for damage, before check-out.","{0} del deposito cauzionale sono ancora trattenuti su {1}. Rimborsarli, o trattenerli per danni, prima del check-out."
+{0} of {1} picked up; expected to end at {2} ({3}% pickup): release {4} before {5}.,{0} di {1} confermate; previsione finale {2} ({3}% di utilizzo): rilasciarne {4} prima del {5}.
+{0} of {1} picked up; expected to end at {2}: keep the block.,{0} di {1} confermate; previsione finale {2}: mantenere il blocco.
+{0} of {1} rooms booked; about {2} of them may cancel or not turn up: sell up to {3} over (limit {4}).,{0} camere prenotate su {1}; circa {2} potrebbero cancellare o non presentarsi: vendere fino a {3} in più (limite {4}).
+"{0} overdue, about {1} days late; {2}; {3}.","{0} scaduti, circa {1} giorni di ritardo; {2}; {3}."
+{0} payments in the last year,{0} pagamenti nell'ultimo anno
+{0} places are already booked.,{0} posti sono già prenotati.
+"{0} points are worth {1}, more than this bill owes ({2}).","{0} punti valgono {1}, più di quanto è dovuto su questo conto ({2})."
+{0} {1} not found,{0} {1} non trovato
+{0} {1} not found.,{0} {1} non trovato.
+{0}% chance to cancel ({1}% for the house): {2}.,Probabilità di cancellazione {0}% ({1}% per la struttura): {2}.
+{0}% of its credit limit,{0}% del suo limite di credito
+{0}: confirm what was typed online,{0}: confermare quanto scritto online
+"{0}{1:,.{digits}f} overdue (oldest due {2}).","{0}{1:,.{digits}f} scaduti (scadenza più vecchia {2})."
+"{0}{1:,.{digits}f} overdue by more than {2} days (oldest due {3}).","{0}{1:,.{digits}f} scaduti da più di {2} giorni (scadenza più vecchia {3})."

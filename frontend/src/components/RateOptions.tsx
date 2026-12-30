@@ -17,6 +17,12 @@ export interface Restriction {
   closed_to_arrival: boolean
   closed_to_departure: boolean
   stop_sell: boolean
+  /** no booking this many hours before check-in on the arrival date */
+  cut_off_hours?: number
+  /** no booking more than this many days before arrival */
+  max_advance_days?: number
+  /** set for this one night in the Rate calendar */
+  calendar?: boolean
 }
 
 export interface NightRate {
@@ -26,6 +32,12 @@ export interface NightRate {
   bar: number
   after_season: number
   rate: number
+  /** the room's own price and BAR, without the guests above its base occupancy */
+  room_rate?: number
+  room_bar?: number
+  /** what those guests add to the night, and to a night whose price is typed */
+  extra?: number
+  extra_typed?: number
   season: { label: string; change: string; type?: string; value?: number } | null
   demand: { premium_pct: number; min_rate: number; from_occupancy: number } | null
   /** the busy-house rule a percentage season on this night would meet */
@@ -35,6 +47,8 @@ export interface NightRate {
   calendar_price?: boolean
   /** a Holiday Package covers this date: a stay it prices keeps the package price */
   package?: { label: string } | null
+  /** occupancy prices set for this night only (rate calendar only) */
+  occupancy_prices?: { single_occupancy_price?: number; extra_adult_price?: number }
 }
 
 interface PlanRow {
@@ -45,17 +59,32 @@ interface PlanRow {
   vs_plain: number
   /** why this stay can't be booked on the plan (a Rate Restriction) */
   restriction?: string | null
+  /** a cut-off or max advance the desk may book past */
+  warning?: string | null
 }
 
 interface Options {
   nights: NightRate[]
-  plain: { room_total: number; amount_after_tax: number; restriction?: string | null }
+  plain: { room_total: number; amount_after_tax: number; restriction?: string | null; warning?: string | null }
   plans: PlanRow[]
   voucher: { code: string; valid: boolean; discount?: number; kind?: string; value?: number; reason?: string } | null
   /** the figures above (and a typed night price) include tax */
   tax_inclusive?: boolean
+  /** the hotel charges extra guests on top of a typed or agreed price */
+  extra_on_top?: 0 | 1
   /** ... and the room levy */
   levy_inclusive?: boolean
+}
+
+/** What the guests above the room's base occupancy pay on top of a night. */
+export function ExtraGuests({ amount }: { amount: number }) {
+  const { t } = useT()
+  if (!(amount > 0)) return null
+  return (
+    <span className="text-xs font-medium text-zinc-600 tabular-nums">
+      {t("+ {r} for extra guests", { r: `${cur()}${n0(amount)}` })}
+    </span>
+  )
 }
 
 /** The stay's rate, explained: each night's BAR and what moved it, the whole
@@ -128,7 +157,13 @@ export function RateOptions({
       })
         .then((d) => {
           if (live) {
-            setData(d)
+            // on top: the boxes hold the room's own price. Otherwise the price for everyone
+            setData({
+              ...d,
+              nights: d.nights.map((x) => d.extra_on_top
+                ? { ...x, rate: x.room_rate ?? x.rate, bar: x.room_bar ?? x.bar }
+                : { ...x, extra: 0, extra_typed: 0 }),
+            })
             setErr(null)
           }
         })
@@ -317,6 +352,7 @@ export function RateOptions({
                   </span>
                 )
               )}
+              <ExtraGuests amount={(typed ? x.extra_typed : x.extra) ?? 0} />
               {x.season && (
                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
                   {x.season.label} {x.season.change}
@@ -365,6 +401,7 @@ export function RateOptions({
               </span>
             </button>
             {data.plain.restriction && <p className="px-1 text-xs text-rose-700">{translate(data.plain.restriction)}</p>}
+            {data.plain.warning && <p className="px-1 text-xs text-amber-700">{translate(data.plain.warning)}</p>}
             {data.plans.map((p) => (
               <button
                 key={p.name}
@@ -381,6 +418,7 @@ export function RateOptions({
                   {p.label}
                   {p.code ? <span className="ms-1 text-xs text-zinc-400">{p.code}</span> : null}
                   {p.restriction ? <span className="block text-start text-xs text-rose-700">{translate(p.restriction)}</span> : null}
+                  {p.warning ? <span className="block text-start text-xs text-amber-700">{translate(p.warning)}</span> : null}
                 </span>
                 <span className="tabular-nums">
                   {cur()}

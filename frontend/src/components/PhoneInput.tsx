@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useT } from "../lib/i18n"
-import { PHONE_DIAL_CODES, dialForCountry, isPhoneComplete, joinPhone, phoneLengthForDial, splitPhone } from "../lib/phone"
+import { PHONE_DIAL_CODES, dialForCountry, isMaskedContact, isPhoneComplete, joinPhone, phoneLengthForDial, splitPhone } from "../lib/phone"
 
 /**
  * Default to the hotel's calling code, allowing a guest or booker to use any
@@ -23,6 +23,19 @@ export default function PhoneInput(props: {
   const { min, max } = phoneLengthForDial(dial)
   const invalid = !!props.value.trim() && !isPhoneComplete(props.value, props.country)
   const outsideRange = local.length < min || local.length > max
+  if (isMaskedContact(props.value)) {
+    // the role hides guest contact: show what is on file, keep it as it is
+    return (
+      <input
+        dir="ltr"
+        readOnly
+        aria-label={t("Phone")}
+        title={t("Your role hides guest phone and email.")}
+        className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-500"
+        value={props.value}
+      />
+    )
+  }
 
   function changeNumber(raw: string) {
     if (/^\s*(\+|00)/.test(raw)) {
@@ -40,7 +53,7 @@ export default function PhoneInput(props: {
       <div
         dir="ltr"
         className={
-          "flex items-center gap-1.5 rounded-lg border bg-white pl-3.5 " +
+          "@container flex items-center gap-1.5 rounded-lg border bg-white pl-3.5 " +
           "focus-within:outline-2 focus-within:outline-offset-1 " +
           (invalid
             ? "border-rose-300 focus-within:outline-rose-500"
@@ -52,7 +65,8 @@ export default function PhoneInput(props: {
           aria-invalid={invalid && !dial}
           title={t("Country calling code")}
           autoComplete="tel-country-code"
-          className="w-24 shrink-0 bg-transparent py-2.5 text-base text-zinc-600 focus:outline-none"
+          // ponytail: field-sizing fits "+91"; the w-24 fallback covers browsers without it
+          className="w-24 shrink-0 bg-transparent py-2.5 [field-sizing:content] text-base text-zinc-600 focus:outline-none"
           value={dial}
           onChange={(e) => {
             const nextDial = e.target.value
@@ -78,7 +92,8 @@ export default function PhoneInput(props: {
           onChange={(e) => changeNumber(e.target.value)}
           placeholder={props.placeholder ? t(props.placeholder) : dial === "91" ? "91488 69914" : t("Mobile number")}
         />
-        <span className="shrink-0 pr-3.5 text-xs tabular-nums text-zinc-400">
+        {/* narrow boxes (check-in, booker) drop the counter; the hint below still gives the length */}
+        <span className="hidden shrink-0 pr-3.5 text-xs tabular-nums text-zinc-400 @[16rem]:inline">
           {local.length}/{max}
         </span>
       </div>

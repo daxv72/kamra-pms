@@ -75,6 +75,10 @@ def line_amounts(paid: float, remaining: float, items: dict, picks: list,
 
 def why_not(doc) -> str | None:
 	"""Why this bill can't be refunded at the till, or None."""
+	from kamra.pos import company_bill
+	if doc.posted_to_folio and not doc.reservation and company_bill(doc):
+		return _("This bill is on a company's account. Cancel it at the till, or "
+		         "Finance corrects it in Receivables.")
 	if doc.posted_to_folio:
 		return _("Correct this on the room's bill at the desk.")
 	if not doc.paid or doc.nc or doc.status != "Delivered":
@@ -474,7 +478,7 @@ def refund_bill(order: str, kind: str, mode: str, reason_code: str,
 
 	from kamra.savings import log_action
 	log_action("pos_refund", "POS Order", doc.name, doc.property,
-	           rationale=f"{money_text(doc.property, total)} refunded ({mode}) - {why}; "
+	           rationale=f"{money_text(doc.property, total)} refunded ({mode}) - {why}{f': {note}' if note else ''}; "
 	                     f"approved by {approver}",
 	           approver=approver, channel="Desk")
 	from kamra import localization as loc

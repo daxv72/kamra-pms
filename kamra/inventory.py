@@ -42,6 +42,7 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, nowdate
 
 from kamra import pos_prices
+from kamra.activity import log_row, noted
 from kamra.authz import require_perm
 from kamra.localization import money_text
 
@@ -78,6 +79,28 @@ def check_outlet(property: str, outlet: str) -> None:
 	with the other's outlet and leave a stock row labelled A under B."""
 	if frappe.db.get_value("POS Outlet", outlet, "property") != property:
 		frappe.throw(_("That outlet is not at this property."))
+
+
+def check_ingredients(property: str, names) -> None:
+	"""Refuse an ingredient of another property, for every name in a list
+	(recipe or stock rows). require_perm checks the arguments, not the
+	ingredient ids inside them."""
+	for name in dict.fromkeys(names):
+		if frappe.db.get_value("Ingredient", name, "property") != property:
+			frappe.throw(_("{0} belongs to another property.").format(name))
+
+
+def check_recipe(doc) -> None:
+	"""check_ingredients for a dish or recipe being saved, on the rows that
+	are new or whose ingredient changed (all of them if the property did). A
+	row saved before this check keeps saving, so a re-cost or an edit
+	elsewhere on the dish doesn't fail on it; the patch
+	v48.remap_foreign_recipe_ingredients repairs those rows."""
+	before = doc.get_doc_before_save()
+	old = ({r.name: r.ingredient for r in before.get("recipe") or []}
+	       if before and before.property == doc.property else {})
+	check_ingredients(doc.property, [r.ingredient for r in doc.get("recipe") or []
+	                                 if r.ingredient and old.get(r.name) != r.ingredient])
 
 
 def _stock_row(property: str, outlet: str, ingredient: str,
@@ -679,9 +702,7 @@ def save_recipe(menu_item: str, rows):
 			continue
 		if qty <= 0:
 			frappe.throw(_("Every recipe line needs a quantity above zero."))
-		ing_property = frappe.db.get_value("Ingredient", ing, "property")
-		if ing_property != doc.property:
-			frappe.throw(_("{0} belongs to another property.").format(ing))
+		check_ingredients(doc.property, [ing])
 		clean.append({"ingredient": ing, "qty": qty, "note": r.get("note") or None})
 	doc.set("recipe", clean)
 	doc.save()
@@ -1062,7 +1083,7 @@ def adjust_stock(property: str, outlet: str, rows, note: str,
 		            for r in out)
 		log_action("stock_count", "POS Outlet", outlet, property,
 		           rationale=f"{len(out)} variance(s), ~{money_text(property, round(value))} adjusted - "
-		                     f"{note.strip()[:80]}",
+		                     f"{note.strip()[:500]}",
 		           channel="API")
 	return {"ok": True, "batch_id": batch, "adjusted": out}
 
@@ -1093,7 +1114,7 @@ def record_wastage(property: str, outlet: str, ingredient: str, qty: float,
 	cost = float(frappe.db.get_value("Ingredient", ingredient, "cost_per_unit") or 0)
 	log_action("stock_wastage", "Ingredient", ingredient, property,
 	           rationale=f"{qty} wasted (~{money_text(property, round(qty * cost))}) - "
-	                     f"{reason_note.strip()[:80]}",
+	                     f"{reason_note.strip()[:500]}",
 	           channel="API")
 	return {"ok": True, "qty_on_hand": after}
 
@@ -1155,7 +1176,7 @@ def produce(property: str, outlet: str, ingredient: str, qty: float,
 
 	from kamra.savings import log_action
 	log_action("stock_produce", "Ingredient", ingredient, property,
-	           rationale=f"{made_qty:g} {held[ingredient].uom} of {name} made at {outlet}",
+	           rationale=f"{made_qty:g} {held[ingredient].uom} of {name} made at {outlet}{noted(note)}",
 	           channel="API")
 	return {
 		"ok": True, "batch_id": batch, "qty_on_hand": after[ingredient],
@@ -1219,7 +1240,7 @@ def cancel_stock_entry(property: str, entry: str, reason: str):
 	schedule_recost(repriced)
 	from kamra.savings import log_action
 	log_action("stock_cancel", "Ingredient Ledger Entry", entry, property,
-	           rationale=f"{len(rows)} stock line(s) cancelled - {why[:80]}",
+	           rationale=f"{len(rows)} stock line(s) cancelled - {why}",
 	           channel="API")
 	return {"ok": True, "cancelled": len(rows),
 	        "cost_unchanged": list(dict.fromkeys(unchanged))}
@@ -1557,6 +1578,8 @@ def wastage_report(property: str, outlet: str | None = None, days: int = 30):
 	they cost. reason="Wastage" in the ledger stays reserved for stock
 	destroyed outside a sale, so SUM(qty_change) always equals reality.
 	"""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
 	conds = ["p.property = %(property)s", "i.voided = 1", "i.stock_posted = 1",
 	         "p.creation >= DATE_SUB(NOW(), INTERVAL %(days)s DAY)"]
 	params = {"property": property, "days": int(days or 30)}
@@ -1591,16 +1614,16 @@ def wastage_report(property: str, outlet: str | None = None, days: int = 30):
 				costs[ing] = float(frappe.db.get_value(
 					"Ingredient", ing, "cost_per_unit") or 0)
 			value += per * float(r.qty or 0) * costs[ing]
-		r["value"] = round(value, 2)
+		r["value"] = round(value, digits)
 		total += value
 		key = (r.void_reason or "no reason given").strip()
 		by_reason[key] = by_reason.get(key, 0.0) + value
 	return {
 		"lines": lines,
-		"by_reason": sorted(({"reason": k, "value": round(v, 2)}
+		"by_reason": sorted(({"reason": k, "value": round(v, digits)}
 		                     for k, v in by_reason.items()),
 		                    key=lambda x: -x["value"]),
-		"total_value": round(total, 2),
+		"total_value": round(total, digits),
 	}
 
 
@@ -1638,6 +1661,10 @@ def set_par_level(property: str, outlet: str, ingredient: str, par_level: float)
 		frappe.throw(_("A low-stock level cannot be below zero."))
 	check_outlet(property, outlet)
 	name = _stock_row(property, outlet, ingredient)
+	was = frappe.db.get_value("Ingredient Stock", name, "par_level")
 	frappe.db.set_value("Ingredient Stock", name, "par_level", par,
 	                    update_modified=False)
+	log_row("stock_low_level", "POS Outlet", outlet, property,
+	        f"{frappe.db.get_value('Ingredient', ingredient, 'ingredient_name') or ingredient}: "
+	        f"low-stock level {flt(was):g} → {par:g}")
 	return {"ok": True}

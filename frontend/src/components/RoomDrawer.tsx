@@ -60,7 +60,7 @@ export const HK_TONE: Record<HkStatus, string> = {
 const HK_SET: HkStatus[] = ["Dirty", "Clean", "Inspected", "Ready"]
 
 /** What the person picks; the Room Block reason it is stored as. */
-const OUT_KINDS = [
+export const OUT_KINDS = [
   { id: "ooo", reason: "Maintenance", label: "Out of order (repairs)" },
   { id: "house", reason: "House Use", label: "House use" },
   { id: "owner", reason: "Owner", label: "Owner stay" },
@@ -328,7 +328,7 @@ function StatusTab({
       <Section title={t("Housekeeping status")}>
         {d.can.supervise ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {HK_SET.map((s) => (
+            {HK_SET.filter((s) => s !== "Inspected" || !d.requires_inspection || s === status).map((s) => (
               <button
                 key={s}
                 disabled={busy || s === status}
@@ -674,7 +674,7 @@ function AvailabilityTab({ room }: { room: string }) {
                       ? `${c.guest_name ?? ""}`
                       : c.state === "blocked"
                         ? t(REASON_LABEL[c.reason ?? ""] ?? c.reason ?? "")
-                        : t("Free"))
+                        : t("Vacant"))
                   }
                   className={cn(
                     "min-w-0 rounded-lg border px-1 py-1.5 text-center",
@@ -694,7 +694,7 @@ function AvailabilityTab({ room }: { room: string }) {
                         : t("Booked")
                       : c.state === "blocked"
                         ? t("Held")
-                        : t("Free")}
+                        : t("Vacant")}
                   </div>
                 </div>
               )
@@ -708,7 +708,7 @@ function AvailabilityTab({ room }: { room: string }) {
               <span className="size-3 rounded border border-rose-300 bg-rose-100" /> {t("Held / out of service")}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="size-3 rounded border border-zinc-300 bg-white" /> {t("Free")}
+              <span className="size-3 rounded border border-zinc-300 bg-white" /> {t("Vacant")}
             </span>
           </div>
           {stays.length > 0 && (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { singleRoomMaxCapacity } from "../lib/occupancy"
 import { CountInput } from "../components/CountInput"
 import PrivacyNotice, { setPrivacyTerms } from "../components/PrivacyNotice"
+import { BotCheck } from "../components/BotCheck"
 import TrackingConsent from "../components/TrackingConsent"
 import { trackEvent } from "../lib/tracking"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
@@ -37,8 +38,10 @@ import { accentVars } from "../lib/accents"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import { Sheet } from "../components/ui/sheet"
+import PinMap, { type Pin } from "../components/PinMap"
 import { cur, locale, adoptUiLocale, fmtAmount } from "../lib/money"
 import { formatPhoneDisplay, formatPhoneTel } from "../lib/phone"
+import { referrerTag } from "../lib/referrer"
 import { petChargeBasis } from "../lib/pets"
 import { useT, t as translate } from "../lib/i18n"
 import { adoptGuestLanguage } from "../lib/dir"
@@ -155,6 +158,7 @@ interface Showcase {
     /** what the guest pays for one, where extras carry the levy */
     levy_gross?: number
   }[]
+  bot_check?: { enabled: boolean; provider?: string; site_key?: string; mode?: string }
 }
 
 /** One way to buy the stay: room only, or with a meal plan. Totals are the
@@ -266,25 +270,93 @@ interface PropertyCard {
   from_rate: number
 }
 
-/** /book on a site with several properties: pick one, then book it. Each
- *  card opens that property's own page with the stay already filled in. */
+/** One room type that can take the stay, from search_properties. */
+interface PlaceResult {
+  property: string
+  property_name: string
+  property_slug: string
+  city: string | null
+  room_type: string
+  room_type_name: string
+  location_name: string | null
+  image: string | null
+  latitude: number | null
+  longitude: number | null
+  distance_km: number | null
+  amount_after_tax: number
+  nights: number
+  rooms_left: number
+  needs_confirmation: boolean
+  currency_symbol: string
+}
+
+type Stay = ReturnType<typeof stayFromParams>
+
+/** /book on a site with several properties: search them all by place, dates
+ *  and guests (#868), or pick one, then book it. Each card opens that
+ *  property's own page with the stay already filled in. */
 function PropertyChooser({
   properties,
+  radii,
+  search,
+  setSearch,
   stayPath,
   query,
 }: {
   properties: PropertyCard[]
+  radii: number[]
+  search: Stay
+  setSearch: (fn: (s: Stay) => Stay) => void
   stayPath: string
   query: string
 }) {
-  const { t } = useT()
+  const { t, tn } = useT()
   useEffect(() => {
     document.title = t("Places to stay - book direct")
   }, [t])
-  const linkFor = (slug: string) => {
+  const linkFor = (slug: string, room?: string) => {
     const qs = new URLSearchParams(query)
     qs.set("property", slug)
+    if (room) qs.set("room", room)
     return `/book${stayPath}?${qs}`
+  }
+  const [place, setPlace] = useState("")
+  const [radius, setRadius] = useState(0)
+  const [found, setFound] = useState<{
+    center: { latitude: number; longitude: number } | null
+    results: PlaceResult[]
+    more: boolean
+  } | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+
+  function runSearch(e: React.FormEvent) {
+    e.preventDefault()
+    setSearching(true)
+    setSearchError(null)
+    callGuest<NonNullable<typeof found>>("kamra.public_api.search_properties", {
+      place,
+      check_in_date: search.check_in_date,
+      check_out_date: search.check_out_date,
+      adults: search.adults,
+      children: search.children,
+      radius_km: radius || undefined,
+    })
+      .then(setFound)
+      .catch((err) => {
+        setFound(null)
+        setSearchError(serverError(err) || t("Search failed. Please try again."))
+      })
+      .finally(() => setSearching(false))
+  }
+
+  // one numbered pin per property, in the order the results show them
+  const pinNo: Record<string, number> = {}
+  const pins: Pin[] = []
+  for (const r of found?.results ?? []) {
+    if (r.property in pinNo || r.latitude == null || r.longitude == null) continue
+    pinNo[r.property] = pins.length + 1
+    pins.push({ lat: r.latitude, lon: r.longitude, label: String(pins.length + 1), title: r.property_name })
   }
   return (
     <div className="min-h-screen bg-zinc-50">
@@ -300,6 +372,158 @@ function PropertyChooser({
           </div>
           <LanguageSwitcher />
         </div>
+        <form
+          onSubmit={runSearch}
+          className="mt-8 grid grid-cols-2 gap-3 rounded-2xl border border-zinc-200 bg-white p-4 md:grid-cols-6"
+        >
+          <label className="col-span-2 block">
+            <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Where")}</span>
+            <input
+              type="search"
+              className={inputCls}
+              value={place}
+              maxLength={100}
+              placeholder={t("Town, area or property")}
+              onChange={(e) => setPlace(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Check-in")}</span>
+            <input
+              type="date"
+              className={inputCls}
+              value={search.check_in_date}
+              min={todayPlus(0)}
+              onChange={(e) => {
+                const check_in_date = e.target.value
+                if (!parseDate(check_in_date)) return
+                const next = addDays(check_in_date, 1)
+                setSearch((s) => ({
+                  ...s,
+                  check_in_date,
+                  check_out_date: s.check_out_date > check_in_date ? s.check_out_date : next,
+                }))
+              }}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Check-out")}</span>
+            <input
+              type="date"
+              className={inputCls}
+              value={search.check_out_date}
+              min={addDays(search.check_in_date, 1)}
+              onChange={(e) => {
+                const check_out_date = e.target.value
+                if (parseDate(check_out_date) && check_out_date > search.check_in_date)
+                  setSearch((s) => ({ ...s, check_out_date }))
+              }}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Adults")}</span>
+            <CountInput
+              min={1}
+              max={30}
+              inputClassName={inputCls}
+              value={search.adults}
+              onChange={(n) => setSearch((s) => ({ ...s, adults: n }))}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Children")}</span>
+            <CountInput
+              min={0}
+              max={20}
+              inputClassName={inputCls}
+              value={search.children}
+              onChange={(n) => setSearch((s) => ({ ...s, children: n }))}
+            />
+          </label>
+          {radii.length > 0 && (
+            <label className="col-span-2 block md:col-span-2">
+              <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Distance")}</span>
+              <select className={inputCls} value={radius} onChange={(e) => setRadius(Number(e.target.value))}>
+                <option value={0}>{t("Only this place")}</option>
+                {radii.map((km) => (
+                  <option key={km} value={km}>{t("Within {n} km", { n: km })}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className={`col-span-2 flex items-end ${radii.length ? "md:col-span-4" : "md:col-span-6"}`}>
+            <Button type="submit" disabled={searching} className="w-full md:w-auto">
+              <Search className="size-4" aria-hidden />
+              {searching ? t("Searching…") : t("Search")}
+            </Button>
+          </div>
+        </form>
+
+        {searchError && (
+          <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{searchError}</p>
+        )}
+
+        {found && (
+          <section className="mt-8" aria-live="polite">
+            <h2 className="text-lg font-semibold text-zinc-900">
+              {found.results.length
+                ? tn(found.results.length, "{n} stay found", "{n} stays found")
+                : t("Nothing free for these dates and guests. Try other dates or a wider distance.")}
+            </h2>
+            {pins.length > 0 && (
+              <div className="mt-4">
+                <PinMap
+                  pins={pins}
+                  center={found.center ? { lat: found.center.latitude, lon: found.center.longitude } : null}
+                />
+              </div>
+            )}
+            <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {found.results.map((r) => (
+                <li key={`${r.property}/${r.room_type}`}>
+                  <Link
+                    to={linkFor(r.property_slug, r.room_type)}
+                    className="group flex h-full gap-3 overflow-hidden rounded-2xl border border-zinc-200 bg-white p-3 transition hover:border-zinc-300 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                  >
+                    <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-zinc-100">
+                      {r.image && <img src={r.image} alt="" loading="lazy" className="size-full object-cover" />}
+                      {pinNo[r.property] && (
+                        <span className="absolute start-1 top-1 flex size-6 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">
+                          {pinNo[r.property]}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-zinc-900">{r.room_type_name}</p>
+                      <p className="truncate text-sm text-zinc-600">
+                        {[r.property_name, r.location_name || r.city].filter(Boolean).join(" · ")}
+                      </p>
+                      {r.distance_km != null && (
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-zinc-500">
+                          <MapPin className="size-3" aria-hidden />
+                          {t("{n} km away", { n: r.distance_km })}
+                        </p>
+                      )}
+                      <p className="mt-1 text-sm text-zinc-500">
+                        <span className="text-base font-semibold text-zinc-900">
+                          {r.currency_symbol}{inr(r.amount_after_tax)}
+                        </span>{" "}
+                        {tn(r.nights, "for {n} night, all in", "for {n} nights, all in")}
+                      </p>
+                      {r.needs_confirmation && (
+                        <p className="text-xs text-amber-700">{t("The property confirms this party size")}</p>
+                      )}
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {found.more && (
+              <p className="mt-3 text-sm text-zinc-500">{t("More places match. Type a more exact place to see them.")}</p>
+            )}
+          </section>
+        )}
+
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {properties.map((p) => (
             <Link
@@ -603,6 +827,7 @@ export default function PublicBooking() {
   const [data, setData] = useState<Showcase | null>(null)
   // several properties live on one site: the guest picks one first
   const [properties, setProperties] = useState<PropertyCard[]>([])
+  const [radii, setRadii] = useState<number[]>([])
   // A property slug where the check-in date goes (/book/kamra-demo-palace,
   // a hand-typed or older link) means that property, not a date.
   const slugInPath = params.checkin && !parseDate(params.checkin) ? params.checkin : null
@@ -758,7 +983,7 @@ export default function PublicBooking() {
   const linkRef = useRef(new URLSearchParams(location.search))
   const linkPick = useRef<{ room: string; plan: string | null } | null>(
     linkRef.current.get("room") ? { room: linkRef.current.get("room")!, plan: linkRef.current.get("plan") } : null)
-  const sourceTag = linkRef.current.get("src") || linkRef.current.get("utm_source") || ""
+  const sourceTag = linkRef.current.get("src") || linkRef.current.get("utm_source") || referrerTag(document.referrer)
   const [lightbox, setLightbox] = useState<{ photos: Photo[]; start: number; title: string } | null>(null)
   const [booking, setBooking] = useState<string | null>(null) // room type name
   const [form, setForm] = useState({ guest_name: "", phone: "", email: "", special_requests: "", marketing_consent: 0 })
@@ -780,6 +1005,9 @@ export default function PublicBooking() {
   const [errorRoomIndex, setErrorRoomIndex] = useState<number | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [botToken, setBotToken] = useState("")
+  const [botReset, setBotReset] = useState(0)
+  const [botNote, setBotNote] = useState<string | null>(null)
 
   const checkOut = search.check_out_date
   const nights = nightsBetween(search.check_in_date, checkOut)
@@ -797,6 +1025,7 @@ export default function PublicBooking() {
       sites?: typeof sites
       listing_slug?: string
       properties?: PropertyCard[]
+      radius_km?: number[]
       ui_locale?: { currency_symbol?: string; locale?: string }
     }>("kamra.public_api.catalog_index", propertySlug ? { property_slug: propertySlug } : {})
       .then((idx) => {
@@ -809,6 +1038,7 @@ export default function PublicBooking() {
           // nothing to show until the guest picks a property
           adoptUiLocale(idx.ui_locale)
           setProperties(idx.properties ?? [])
+          setRadii(idx.radius_km ?? [])
           return null
         }
         if (idx.mode === "sites" && idx.sites) {
@@ -856,7 +1086,8 @@ export default function PublicBooking() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, checkOut])
 
-  // SEO: title, description, canonical, and schema.org Hotel JSON-LD
+  // SEO: title and description. The canonical link and schema.org data come in
+  // the HTML itself (kamra/agent_ready.py), for readers that never run this.
   useEffect(() => {
     if (!data) return
     const p = data.property
@@ -875,62 +1106,6 @@ export default function PublicBooking() {
     if (p.og_image) {
       setMetaTag("og:image", p.og_image)
     }
-    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-    if (!canonical) {
-      canonical = document.createElement("link")
-      canonical.rel = "canonical"
-      document.head.appendChild(canonical)
-    }
-    canonical.href = `${window.location.origin}/book${propertySlug ? `?property=${encodeURIComponent(propertySlug)}` : ""}`
-
-    const isStr = p.property_kind === "Short Term Rental"
-    const schemaType = isStr ? "VacationRental" : "Hotel"
-    const offerType = isStr ? "Accommodation" : "HotelRoom"
-    const jsonld = {
-      "@context": "https://schema.org",
-      "@type": schemaType,
-      name: p.property_name,
-      description: p.description ?? undefined,
-      image: p.hero_image ?? undefined,
-      logo: p.logo_url ?? undefined,
-      telephone: p.phone
-        ? formatPhoneTel(p.phone, p.country)
-        : undefined,
-      address: {
-        "@type": "PostalAddress",
-        addressLocality: p.city,
-        addressRegion: p.state,
-        addressCountry: "IN",
-      },
-      checkinTime: p.checkin_time?.slice(0, 5),
-      checkoutTime: p.checkout_time?.slice(0, 5),
-      amenityFeature: p.amenities.map((a) => ({
-        "@type": "LocationFeatureSpecification",
-        name: a,
-      })),
-      makesOffer: data.room_types.map((rt) => ({
-        "@type": "Offer",
-        name: rt.room_type_name,
-        priceCurrency: locale().currency || undefined,
-        price: rt.base_price,
-        itemOffered: {
-          "@type": offerType,
-          name: rt.room_type_name,
-          occupancy: {
-            "@type": "QuantitativeValue",
-            maxValue: rt.adults_capacity,
-          },
-        },
-      })),
-    }
-    let script = document.getElementById("kamra-jsonld") as HTMLScriptElement | null
-    if (!script) {
-      script = document.createElement("script")
-      script.id = "kamra-jsonld"
-      script.type = "application/ld+json"
-      document.head.appendChild(script)
-    }
-    script.textContent = JSON.stringify(jsonld)
   }, [data, t])
 
   useEffect(() => {
@@ -1134,7 +1309,11 @@ export default function PublicBooking() {
         advance_due: number
         balance_at_hotel: number
         status: string
-      }>("kamra.public_api.book", { ...body, idempotency_key: attempt.current.key })
+      }>("kamra.public_api.book", {
+        ...body,
+        idempotency_key: attempt.current.key,
+        bot_check_token: botToken,
+      })
       setDone({
         reservation: res.reservation,
         reservations: res.reservations,
@@ -1158,6 +1337,11 @@ export default function PublicBooking() {
     } catch (e) {
       setError(serverError(e))
       setErrorRoomIndex(roomIndexFromError(e))
+      if (data?.bot_check?.enabled) {
+        setBotToken("")
+        setBotReset((n) => n + 1)
+        setBotNote(t("Please complete the booking check and try again."))
+      }
     } finally {
       setBusy(false)
     }
@@ -1184,6 +1368,9 @@ export default function PublicBooking() {
     return (
       <PropertyChooser
         properties={properties}
+        radii={radii}
+        search={search}
+        setSearch={setSearch}
         stayPath={`/${search.check_in_date}/${checkOut}/${search.adults}/${search.children}`}
         query={new URLSearchParams([...new URLSearchParams(location.search)].filter(([k]) => k !== "property")).toString()}
       />
@@ -2584,9 +2771,20 @@ export default function PublicBooking() {
               <div className="w-full space-y-2">
                 <PrivacyNotice propertyName={p.property_name} contact={p.privacy_contact}
                   retentionMonths={p.guest_retention_months} />
+                {data.bot_check?.enabled && data.bot_check.site_key && (
+                  <BotCheck
+                    siteKey={data.bot_check.site_key}
+                    mode={data.bot_check.mode || "Managed"}
+                    resetKey={botReset}
+                    onToken={(token) => { setBotToken(token); if (token) setBotNote(null) }}
+                    onExpire={() => setBotNote(t("The booking check expired. Please try again."))}
+                  />
+                )}
+                {botNote && <p className="text-center text-xs text-rose-700">{botNote}</p>}
                 <Button
                   className="w-full justify-center py-2.5 text-base"
-                  disabled={busy || !form.guest_name.trim() || !form.phone.trim()}
+                  disabled={busy || !form.guest_name.trim() || !form.phone.trim()
+                    || (!!data.bot_check?.enabled && !botToken)}
                   onClick={submitBooking}
                 >
                   {busy ? t("Booking…") : bookCta}

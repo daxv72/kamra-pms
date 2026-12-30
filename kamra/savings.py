@@ -34,7 +34,8 @@ def log_action(
 	executed_at=None,
 ) -> str | None:
 	"""Write one row to the savings ledger. Never raises — logging must
-	not break the business action it describes — but never fails silently
+	not break the business action it describes — except on a deadlock or
+	error 1020, which has already undone that action. Never fails silently
 	either: an unknown channel is mapped to an allowed one, and a row that
 	still fails is reported (server log + Error Log) and retried once with
 	the minimal fields. Returns the log row name, or None if both failed.
@@ -48,6 +49,7 @@ def log_action(
 	if executed_at is None and approval_status in ("Executed", "Approved", "Rejected"):
 		executed_at = frappe.utils.now_datetime()
 	channel, note = _normalise_channel(channel)
+	property = property or _property_for(reference_doctype, reference_name)
 	row = {
 		"doctype": "Agent Action Log",
 		"actor": getattr(frappe.session, "user", None),
@@ -69,6 +71,10 @@ def log_action(
 	}
 	try:
 		return _insert(row)
+	except frappe.QueryDeadlockError:
+		# MariaDB rolled back the whole transaction, the business action with
+		# it: saying it went through would be a lie (#1043)
+		raise
 	except Exception as exc:
 		first = exc
 	# The row didn't validate. Losing it silently is how agent actions went
@@ -89,6 +95,23 @@ def log_action(
 	except Exception as exc:
 		_report_failure(action_type, fallback, exc, fallback=True)
 		return None
+
+
+def _property_for(doctype: str | None, name: str | None) -> str | None:
+	"""The property of the record a row is about, for a caller that left it
+	out: a row without one is missing from its hotel's activity log. A guest
+	or a company belongs to every hotel, so on a site with one hotel it is
+	that hotel's, and otherwise the row stays the chain's."""
+	try:
+		if doctype and name and doctype != "Property" and frappe.get_meta(doctype).has_field("property"):
+			if found := frappe.db.get_value(doctype, name, "property"):
+				return found
+		hotels = frappe.get_all("Property", pluck="name", limit=2, order_by=None)
+		return hotels[0] if len(hotels) == 1 else None
+	except frappe.QueryDeadlockError:
+		raise
+	except Exception:
+		return None  # the row matters more than its property
 
 
 # The Select only takes Desk / Voice / WhatsApp / API / Chat / MCP. The one
@@ -120,6 +143,8 @@ def _insert(row: dict) -> str:
 	frappe.db.savepoint(sp)
 	try:
 		name = frappe.get_doc(dict(row)).insert(ignore_permissions=True).name
+	except frappe.QueryDeadlockError:
+		raise  # the savepoint went with the whole transaction (#1043)
 	except Exception:
 		frappe.db.rollback(save_point=sp)
 		raise

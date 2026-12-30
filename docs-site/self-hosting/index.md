@@ -26,11 +26,8 @@ own-server steps).
 
 Measured on our own servers: a full single-property stack (database,
 cache, workers, web) idles around 600 MB of RAM - 4 GB leaves comfortable
-headroom for busy days. By default the Docker installer **builds the
-image on your server** (20-45 minutes the first time; on boxes under 8 GB
-it adds a swap file for the build). With access to the
-[prebuilt image](#docker-images) it pulls instead - a few minutes, no
-build memory needed.
+headroom for busy days. The Docker installer downloads the
+[prebuilt image](#docker-images), which takes a few minutes.
 
 **Also needed:** a domain or subdomain (`pms.yourhotel.com`) pointed at
 the server; ports 80/443 open; SSL via Let's Encrypt.
@@ -38,9 +35,7 @@ the server; ports 80/443 open; SSL via Let's Encrypt.
 ## Docker images
 
 Each release is published to `ghcr.io/kamra-pms/kamra`
-(linux/amd64). The [installer](/quickstart#faster-pull-the-prebuilt-image)
-uses it with `KAMRA_PULL=1`; the package is not public yet, so the server
-needs `docker login ghcr.io` with a `read:packages` token until it is.
+(linux/amd64), and the [installer](/quickstart) uses it.
 
 | Tag | What it is | Use for |
 | --- | --- | --- |
@@ -108,6 +103,10 @@ to self-hosting any time; that's the point of open source.
 7. **Security** - `developer_mode 0`, strong admin password, HTTPS only.
 8. **AI (optional)** - [bring your own model](/ai-and-mcp) or Connect Claude
    over MCP; then optionally Connect HeyKoala WhatsApp from Marketplace.
+9. **MariaDB 11.6.2 or later** - turn `innodb_snapshot_isolation` off
+   (`--innodb-snapshot-isolation=OFF`, or `innodb_snapshot_isolation = OFF`
+   under `[mysqld]`). It is on by default from 11.6.2, and two bookings at
+   the same moment then fail with error 1020. The Docker quickstart sets it.
 
 ## Updating (Docker install)
 
@@ -122,6 +121,17 @@ recorded in `/opt/kamra/apps.json` (pin a release with
 `:stable` and pin it (or `KAMRA_TAG=vX.Y.Z`; a few minutes). Both recreate
 the containers and run `bench migrate` on every site. Details:
 [quickstart → Updating](/quickstart#updating).
+
+### Hosting Kamra for hotels
+
+If you host Kamra for other hotels and install the updates yourself, turn off
+the update reminder, so hotel admins are not asked to do something they cannot:
+
+```bash
+bench set-config -g kamra_managed_updates 1
+```
+
+System Health then says that the host installs updates.
 
 ### Going back (downgrade)
 

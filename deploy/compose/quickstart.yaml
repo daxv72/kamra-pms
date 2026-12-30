@@ -1,11 +1,5 @@
 # Kamra — run it in 5 minutes (local evaluation, prebuilt image).
 #
-# Needs pull access to ghcr.io/kamra-pms/kamra. The package is private for
-# now: log in first with a GitHub token that has read:packages —
-#   echo "$GITHUB_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
-# (once the image is public, no login is needed). Without access, use
-# deploy/install.sh, which builds the image on your machine.
-#
 #   export KAMRA_ADMIN_PASSWORD='pick-a-password'      # Administrator login
 #   export KAMRA_DB_PASSWORD="$(openssl rand -hex 16)"  # MariaDB root
 #   docker compose -f quickstart.yaml up -d
@@ -166,6 +160,10 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --skip-character-set-client-handshake
+      # MariaDB 11.6.2+ turns this on: two bookings at the same moment then
+      # fail with error 1020 on tabSeries. Kamra's row locks keep stays from
+      # double-booking without it (#1043).
+      - --innodb-snapshot-isolation=OFF
     environment:
       MARIADB_ROOT_PASSWORD: ${KAMRA_DB_PASSWORD:?set KAMRA_DB_PASSWORD (e.g. export KAMRA_DB_PASSWORD=$(openssl rand -hex 16))}
       MARIADB_AUTO_UPGRADE: "1"

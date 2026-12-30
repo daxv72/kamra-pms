@@ -10,6 +10,7 @@ import { chargesTax, cur, taxLabel, useLocale, fmtAmount } from "../lib/money"
 import { serverError } from "../lib/resource"
 import { useT, t as translate, useUILanguage } from "../lib/i18n"
 import { cn } from "../lib/utils"
+import { useCashierAuth } from "../lib/cashierAuth"
 import RoomChangeDialog from "../components/RoomChangeDialog"
 
 
@@ -28,7 +29,12 @@ interface Occupant {
   phone: string | null
   has_id?: boolean
   has_photo?: boolean
+  has_id_picture?: boolean
   extra?: Record<string, string>
+  date_of_birth?: string | null
+  address?: string | null
+  /** their own signature from online check-in */
+  signature?: string | null
   /** "YYYY-MM-DD HH:MM:SS"; guests sharing a room can arrive and leave apart */
   arrived_at?: string | null
   left_at?: string | null
@@ -65,6 +71,7 @@ interface Grc {
     check_in_date: string
     actual_check_in?: string | null
     actual_check_out?: string | null
+    checked_in_at?: string | null
     check_out_date: string
     planned_check_in_time?: string | null
     planned_check_out_time?: string | null
@@ -97,6 +104,8 @@ interface Grc {
     id_file?: string | null
     address_proof_file?: string | null
     guest_id?: string
+    gender?: string | null
+    date_of_birth?: string | null
     address: string
     age?: number | null
   }
@@ -138,6 +147,7 @@ const asGuest = (o: Occupant): GuestOccupant => ({
   has_id: !!o.has_id,
   exempt: false,
   has_photo: o.has_photo,
+  has_id_picture: o.has_id_picture,
   extra: o.extra ?? {},
   arrived_at: o.arrived_at,
   left_at: o.left_at,
@@ -148,7 +158,7 @@ function OccupantRegister(props: {
   guest: Grc["guest"]
   stay: Grc["reservation"]
   occupants: Occupant[]
-  onSaved: () => void
+  onSaved: () => Promise<void>
 }) {
   useUILanguage()
   const loc = useLocale()
@@ -170,7 +180,8 @@ function OccupantRegister(props: {
         children={props.stay.children}
         occupants={props.occupants.map(asGuest)}
         idTypes={loc.id_types}
-        onChanged={props.onSaved}
+        onChanged={() => void props.onSaved()}
+        onPicture={props.onSaved}
         hideHolder
         readOnly={!editable}
         showTimes
@@ -203,16 +214,26 @@ function ActualTimeRow(props: {
   reservation: string
   field: "actual_check_in" | "actual_check_out"
   value?: string | null
+  /** when Check-in was pressed: an arrival before it needs a reason and the PIN */
+  checkedInAt?: string | null
   onSaved: () => void
 }) {
   useUILanguage()
+  const { ensureUnlocked } = useCashierAuth()
   const [editing, setEditing] = useState(false)
   const [val, setVal] = useState("")
+  const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const shown = props.value
     ? props.value.replace("T", " ").slice(0, 16)
     : "-"
+  const pressed = props.checkedInAt ? toDatetimeLocalValue(props.checkedInAt) : null
+  // both are "YYYY-MM-DDTHH:MM", so they compare as strings
+  const early = props.field === "actual_check_in" && !!pressed && !!val && val.slice(0, 16) < pressed
+  const earlyHint = pressed
+    ? translate("Earlier than the check-in ({at}): why? Needs your PIN.", { at: pressed.replace("T", " ") })
+    : ""
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 py-1.5 text-sm">
       <span className="w-40 shrink-0 text-zinc-500">{translate(props.label)}</span>
@@ -230,12 +251,13 @@ function ActualTimeRow(props: {
           <Button
             variant="outline"
             className="!px-2 !py-1 text-xs"
-            disabled={busy || !val}
+            disabled={busy || !val || (early && !reason.trim())}
             onClick={async () => {
               if (!val) return
               setBusy(true)
               setError(null)
               try {
+                if (early) await ensureUnlocked({ always: true })
                 // datetime-local is "YYYY-MM-DDTHH:MM" (sometimes with
                 // seconds). Frappe wants "YYYY-MM-DD HH:MM:SS".
                 const local = val.replace("T", " ")
@@ -245,6 +267,7 @@ function ActualTimeRow(props: {
                 await call("kamra.api.set_actual_times", {
                   reservation: props.reservation,
                   [props.field]: payload,
+                  ...(early ? { reason: reason.trim() } : {}),
                 })
                 setEditing(false)
                 props.onSaved()
@@ -267,6 +290,15 @@ function ActualTimeRow(props: {
           >
             ✕
           </button>
+          {early && (
+            <input
+              className="basis-full rounded-lg border border-zinc-300 px-2 py-1 text-sm"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={earlyHint}
+              aria-label={earlyHint}
+            />
+          )}
           {error && (
             <span className="basis-full text-right text-xs text-rose-600">
               {translate(error)}
@@ -281,6 +313,7 @@ function ActualTimeRow(props: {
             className="ms-auto text-xs font-medium text-brand-700 hover:underline print:hidden"
             onClick={() => {
               setVal(toDatetimeLocalValue(props.value))
+              setReason("")
               setError(null)
               setEditing(true)
             }}
@@ -374,9 +407,9 @@ export default function RegistrationCard() {
   const [changingRoom, setChangingRoom] = useState(false)
   const [uploading, setUploading] = useState<string | null>(null)
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (name)
-      call<Grc>("kamra.api.registration_card", { reservation: name })
+      await call<Grc>("kamra.api.registration_card", { reservation: name })
         .then((g) => {
           setD(g)
           setError(null)
@@ -384,7 +417,7 @@ export default function RegistrationCard() {
         .catch((e) => setError(serverError(e)))
   }, [name])
 
-  useEffect(load, [load])
+  useEffect(() => { void load() }, [load])
 
   if (error && !d)
     return (
@@ -515,9 +548,13 @@ export default function RegistrationCard() {
                   guestId={d.guest.guest_id}
                   value={d.guest.nationality}
                   variant="row"
-                  onSaved={(nationality) =>
+                  onSaved={(nationality) => {
                     setD((prev) => (prev ? { ...prev, guest: { ...prev.guest, nationality } } : prev))
-                  }
+                    // stay-only online answers are what the card reloads; keep them in step
+                    void call("kamra.checkin.save_guest_details", { reservation: r.name, nationality })
+                      .then(() => load())
+                      .catch(() => undefined)
+                  }}
                 />
               ) : (
                 <Row label={t("Nationality")} value={d.guest.nationality} />
@@ -526,6 +563,8 @@ export default function RegistrationCard() {
                 label={t("ID")}
                 value={d.guest.id_type ? `${t(d.guest.id_type)} · ${d.guest.id_number ?? ""}` : null}
               />
+              {d.guest.gender && <Row label={t("Gender")} value={t(d.guest.gender)} />}
+              {d.guest.date_of_birth && <Row label={t("Date of birth")} value={d.guest.date_of_birth} />}
               <Row label={t("Address")} value={d.guest.address} />
               {r.company && <Row label={t("Company")} value={r.company} />}
               {r.booked_by_name && <Row label={t("Booked by")} value={r.booked_by_name} />}
@@ -549,7 +588,8 @@ export default function RegistrationCard() {
               <Row label={t("Check-in")} value={`${r.check_in_date} (${(r.planned_check_in_time || d.property.checkin_time).slice(0, 5)})`} />
               <Row label={t("Check-out")} value={`${r.check_out_date} (${(r.planned_check_out_time || d.property.checkout_time).slice(0, 5)})`} />
               <ActualTimeRow label={t("Actual check-in")} reservation={r.name}
-                field="actual_check_in" value={r.actual_check_in} onSaved={load} />
+                field="actual_check_in" value={r.actual_check_in}
+                checkedInAt={r.checked_in_at} onSaved={load} />
               <ActualTimeRow label={t("Actual check-out")} reservation={r.name}
                 field="actual_check_out" value={r.actual_check_out} onSaved={load} />
               <Row label={t("Nights")} value={String(r.nights)} />
@@ -614,8 +654,14 @@ export default function RegistrationCard() {
               <tbody>
                 {d.occupants.map((o, i) => (
                   <tr key={i} className="border-b border-zinc-200">
-                    <td className="py-1.5 pe-3 font-medium">{o.full_name}</td>
-                    <td className="py-1.5 pe-3">{o.age ?? "-"}</td>
+                    <td className="py-1.5 pe-3 font-medium">
+                      {o.full_name}
+                      {o.address && <span className="block text-xs font-normal text-zinc-500">{o.address}</span>}
+                    </td>
+                    <td className="py-1.5 pe-3">
+                      {o.age ?? "-"}
+                      {o.date_of_birth && <span className="block text-xs text-zinc-500">{t("Born {date}", { date: o.date_of_birth })}</span>}
+                    </td>
                     <td className="py-1.5 pe-3">{o.gender ? t(o.gender) : "-"}</td>
                     <td className="py-1.5 pe-3">{o.nationality || "-"}</td>
                     <td className="py-1.5 pe-3">{o.id_type ? `${t(o.id_type)} · ${o.id_number ?? ""}` : "-"}</td>
@@ -655,6 +701,18 @@ export default function RegistrationCard() {
               <div className="h-16" />
               <div className="border-t border-zinc-400 pt-1">{t("Front desk (name & sign)")}</div>
             </div>
+            {/* each adult staying signs their own line at online check-in */}
+            {d.occupants.filter((o) => o.signature).map((o, i) => (
+              <div key={i} className="text-center text-xs text-zinc-500">
+                <div className="flex h-16 items-end justify-center">
+                  <img src={o.signature!} alt={t("Signature of {name}", { name: o.full_name })} className="max-h-16 object-contain" />
+                </div>
+                <div className="border-t border-zinc-400 pt-1">
+                  {t("Signature of {name}", { name: o.full_name })}
+                  <span className="block text-[10px] text-zinc-400">{t("signed online at pre-check-in")}</span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 

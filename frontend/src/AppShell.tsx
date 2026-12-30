@@ -8,6 +8,7 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
+  Minus,
   Moon,
   Plus,
   Search,
@@ -20,12 +21,14 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import UpdateNag from "./components/UpdateNag"
 import ErrorBoundary from "./components/ErrorBoundary"
 import SetupNag from "./components/SetupNag"
+import WhatsNewTour from "./components/WhatsNewTour"
 import { Avatar } from "./components/ui/avatar"
 import { Button } from "./components/ui/button"
 import {
   appForPath,
   useConnectedApps,
   itemVisible,
+  simpleItems,
   visibleApps,
   type AppDef,
   type AppNavItem,
@@ -38,6 +41,7 @@ import {
   myProperties,
   setCurrentProperty,
   type PropertyRow,
+  signInOptions,
 } from "./lib/api"
 import { useAuth } from "./lib/auth"
 import { productLogo } from "./lib/product"
@@ -52,6 +56,7 @@ import { useKiosk } from "./lib/kiosk"
 import { getSiteInfo, versionLabel } from "./lib/siteInfo"
 import AlertSettings from "./components/AlertSettings"
 import NotificationHost from "./components/NotificationHost"
+import PhoneEmergencyAlert from "./components/PhoneEmergencyAlert"
 import NotificationBell from "./components/NotificationBell"
 import CashierPinDialog from "./components/CashierPinDialog"
 import { useCashierAuth } from "./lib/cashierAuth"
@@ -80,6 +85,10 @@ export interface BookingInitial {
   adults?: number
   children?: number
   walkIn?: boolean
+  /** nights asked for (an enquiry being booked) */
+  nights?: number
+  /** booking this Room Enquiry: linked to the booking once it is saved */
+  enquiry?: string
 }
 
 export interface ShellContext {
@@ -133,6 +142,10 @@ function AccountMenu({
   const [open, setOpen] = useState(false)
   const { status: pinStatus, refresh: refreshPinStatus } = useCashierAuth()
   const [settingPin, setSettingPin] = useState(false)
+  const [passwords, setPasswords] = useState(true)
+  useEffect(() => {
+    signInOptions().then((o) => setPasswords(o.password_login))
+  }, [])
   const [dark, setDark] = useState(() =>
     document.documentElement.classList.contains("dark"),
   )
@@ -177,7 +190,7 @@ function AccountMenu({
         <span className="hidden min-w-0 truncate text-xs font-medium sm:inline">
           {user}
         </span>
-        <ChevronDown className="size-3.5 shrink-0 text-zinc-400" aria-hidden />
+        <ChevronDown className="hidden size-3.5 shrink-0 text-zinc-400 sm:block" aria-hidden />
       </button>
       {open && (
         <div
@@ -227,15 +240,17 @@ function AccountMenu({
             <SettingsIcon className="size-4 shrink-0 text-zinc-500" aria-hidden />
             {t("Settings")}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={itemCls}
-            onClick={() => go("/update-password")}
-          >
-            <KeyRound className="size-4 shrink-0 text-zinc-500" aria-hidden />
-            {t("Change password")}
-          </button>
+          {passwords && (
+            <button
+              type="button"
+              role="menuitem"
+              className={itemCls}
+              onClick={() => go("/update-password")}
+            >
+              <KeyRound className="size-4 shrink-0 text-zinc-500" aria-hidden />
+              {t("Change password")}
+            </button>
+          )}
           {pinStatus?.approves && (
             <button
               type="button"
@@ -280,14 +295,14 @@ function LanguageToggle() {
   return (
     <label
       title={t("Language")}
-      className="flex items-center gap-1 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+      className="relative flex shrink-0 items-center gap-1 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
     >
       <Globe className="size-4 shrink-0" aria-hidden />
       <select
         aria-label={t("Language")}
         value={lang}
         onChange={(e) => setLang(e.target.value)}
-        className="max-w-[6rem] cursor-pointer bg-transparent text-xs outline-none"
+        className="absolute inset-0 cursor-pointer opacity-0 sm:static sm:max-w-[6rem] sm:bg-transparent sm:text-xs sm:opacity-100 sm:outline-none"
       >
         {langs.map((l) => (
           <option key={l.code} value={l.code}>
@@ -509,6 +524,7 @@ export default function AppShell() {
   // panels other apps declared join their app's menu like any page
   const uiExtensions = useUiExtensions(property)
   const apps = withExtensions(visibleApps(roles, modules, can), uiExtensions)
+  const [fullMenu, setFullMenu] = useState(false) // "More" on the simple menu
   // the app the desk was last in, kept across reloads of a shared page
   const lastApp = useRef<string | undefined>(
     (() => {
@@ -538,9 +554,16 @@ export default function AppShell() {
   const { on: kiosk } = useKiosk()
   const canBook = allowed("Reservation", "handle_stays", BOOKING_ROLES)
 
-  const items = (currentApp?.items ?? []).filter(
-    (item) => itemVisible(item, roles, can),
-  )
+  // Small hotels: only the everyday pages. An app outside that list (POS,
+  // Settings) still brings its own full menu, so nobody gets stuck in it.
+  const everyday = properties.find((p) => p.name === property)?.simple_menu
+    ? simpleItems(apps, roles, can)
+    : []
+  const isEveryday = everyday.some((i) => i.to === location.pathname)
+  const simple = everyday.length > 0 && !fullMenu && (isEveryday || currentApp?.id === "front-desk")
+  const items = simple
+    ? everyday
+    : (currentApp?.items ?? []).filter((item) => itemVisible(item, roles, can))
 
   const renderItem = (item: AppNavItem) =>
     item.href ? (
@@ -587,7 +610,8 @@ export default function AppShell() {
       <NavLink
         key={item.to}
         to={item.to!}
-        end={item.to === "/"}
+        end={item.to === "/" || !!item.end}
+        data-tour={`nav-${item.to!.slice(1).replace(/\//g, "-")}`}
         className={({ isActive }) =>
           cn(
             "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium",
@@ -657,7 +681,21 @@ export default function AppShell() {
     </NavLink>
   )
 
-  const navAppLabel = currentApp ? (
+  const menuSwitch = everyday.length > 0 ? (
+    <button
+      type="button"
+      onClick={() => {
+        setFullMenu(simple)
+        if (!simple && !isEveryday && currentApp?.id !== "front-desk") navigate("/")
+      }}
+      className="mt-3 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-zinc-500 hover:bg-zinc-100"
+    >
+      {simple ? <Plus className="size-4 shrink-0" aria-hidden /> : <Minus className="size-4 shrink-0" aria-hidden />}
+      <span className="truncate">{simple ? t("More") : t("Simple menu")}</span>
+    </button>
+  ) : null
+
+  const navAppLabel = currentApp && !simple ? (
     <div className="mb-2 flex items-center gap-2 rounded-lg px-2 py-1.5">
       <span
         className={cn(
@@ -694,6 +732,7 @@ export default function AppShell() {
     // content scrolls; everything else keeps normal page flow.
     <div className={cn("flex min-h-screen flex-col", floor && "lg:h-screen")}>
       <NotificationHost />
+      <PhoneEmergencyAlert property={property} />
       {demoMode && !kiosk && (
         <div className="bg-amber-500 px-4 py-1.5 text-center text-xs font-medium text-amber-950">
           {t("Shared playground, not your hotel. Data is wiped every night.")}
@@ -708,12 +747,13 @@ export default function AppShell() {
       )}
       {!kiosk && !demoMode && <UpdateNag />}
       {!kiosk && !demoMode && properties.some((p) => p.name === property) && <SetupNag />}
+      {!kiosk && !demoMode && <WhatsNewTour />}
       <div className="flex min-h-0 flex-1">
       {!kiosk && (
       <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200 bg-white px-3 py-5 sm:sticky sm:top-0 sm:flex sm:h-screen sm:overflow-y-auto sm:overscroll-contain print:hidden">
         <div className="mb-5">{navBrand}</div>
         {navAppLabel}
-        <nav className="space-y-0.5">{navGroups}</nav>
+        <nav className="space-y-0.5">{navGroups}{menuSwitch}</nav>
         {navFooter}
       </aside>
       )}
@@ -739,7 +779,7 @@ export default function AppShell() {
               </button>
             </div>
             {navAppLabel}
-            <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">{navGroups}</nav>
+            <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">{navGroups}{menuSwitch}</nav>
             {navFooter}
           </aside>
         </div>
@@ -795,7 +835,7 @@ export default function AppShell() {
               <Search className="size-4" aria-hidden />
             </button>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
             <NotificationBell property={property} />
             <LanguageToggle />
             {user ? <AccountMenu user={user} onSignOut={signOut} /> : null}

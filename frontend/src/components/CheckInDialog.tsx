@@ -10,7 +10,11 @@ import {
   Star,
   Wifi,
 } from "lucide-react"
-import { amendStayPreview, call, type RepricePreview } from "../lib/api"
+import {
+  amendStayPreview, call, guestFile, idDocumentImage, removeGuestFile, removeIdDocument, type RepricePreview,
+} from "../lib/api"
+import { useAuth } from "../lib/auth"
+import { DELETE_ID } from "../lib/can"
 import { serverError } from "../lib/resource"
 import { toFullPath } from "../lib/routing"
 import { fmtMoney, sellsAlcohol, useLocale } from "../lib/money"
@@ -28,8 +32,10 @@ import type { IdRead } from "./IdScan"
 import { SignaturePad } from "./SignaturePad"
 import DepositPanel, { type DepositState } from "./DepositPanel"
 import SecurityDepositPanel, { type SecurityDepositState } from "./SecurityDepositPanel"
+import { GuestCountRow, type GuestCount } from "./GuestCountDialog"
 import RoomChangeDialog from "./RoomChangeDialog"
 import TillCard, { type TillState } from "./TillCard"
+import { isMaskedContact } from "../lib/phone"
 import {
   StepFlowFooter,
   StepFlowHeader,
@@ -90,6 +96,8 @@ interface Flow {
     id_type: string | null
     id_number: string | null
     id_on_file: boolean
+    /** where the ID picture on file hangs: this stay, or the guest's profile */
+    id_picture: "stay" | "profile" | null
     /** what the profile already holds: warnings for the desk, never a block */
     id_status: "none" | "valid" | "expiring" | "expired"
     id_expiry_date: string | null
@@ -108,6 +116,10 @@ interface Flow {
     keeps_id_images: boolean
     /** the pack's holder fields as stored on the guest profile */
     extra?: Record<string, string>
+    /** typed online on a link that does not own the profile: saving this form confirms it */
+    to_confirm?: boolean
+    /** another name than the profile's, typed online: the desk may use it */
+    typed_name?: string | null
     gender?: string | null
     date_of_birth?: string | null
     age?: number | null
@@ -128,6 +140,14 @@ interface Flow {
   rooms: Room[]
   /** booked to arrive after today: check-in moves the arrival to this date */
   early_arrival_to: string | null
+  /** the night audit is overdue: a supervisor approves the check-in */
+  audit_block: {
+    business_date: string
+    can_approve: boolean
+    approvers: { user: string; full_name: string }[]
+  } | null
+  /** how many sleep in the room, and its limits (kamra.extra_bed.state) */
+  guest_count?: GuestCount
   request_presets: { key: string; label: string; priced?: boolean }[]
   ids: {
     ok: boolean
@@ -344,6 +364,7 @@ export default function CheckInDialog(props: {
   onClose: () => void
 }) {
   const { t, tn } = useT()
+  const mayDeleteId = useAuth().allowed(...DELETE_ID)
   const [flow, setFlow] = useState<Flow | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -358,6 +379,8 @@ export default function CheckInDialog(props: {
     visa_type: "", visa_number: "", visa_expiry_date: "",
   })
   const [detailsDirty, setDetailsDirty] = useState(false)
+  // the name typed online differs from the profile's and the desk accepted it
+  const [useTypedName, setUseTypedName] = useState(false)
   // the country pack's extra fields for the main guest
   const [holderExtra, setHolderExtra] = useState<Record<string, string>>({})
   const loc = useLocale()
@@ -382,12 +405,24 @@ export default function CheckInDialog(props: {
   const [keyMessage, setKeyMessage] = useState<string | null>(null)
   // an early arrival's new price, from the server's own preview
   const [early, setEarly] = useState<RepricePreview | null>(null)
+  const [sup, setSup] = useState("")
+  const [supPin, setSupPin] = useState("")
 
   const adopt = useCallback((f: Flow) => {
     setFlow(f)
     setError(null)
     if (f.key_result?.message) setKeyMessage(f.key_result.message)
   }, [])
+
+  /** After a picture is saved or deleted: the new state, and what the desk
+   *  has typed but not saved stays. */
+  const refresh = useCallback(async () => {
+    try {
+      adopt(await call<Flow>("kamra.checkin.checkin_flow", { reservation: props.reservation }))
+    } catch (e) {
+      setError(serverError(e))
+    }
+  }, [props.reservation, adopt])
 
   const load = useCallback(async () => {
     try {
@@ -404,6 +439,9 @@ export default function CheckInDialog(props: {
         visa_expiry_date: f.guest.visa_expiry_date ?? "",
       })
       setHolderExtra({ ...(f.guest.extra ?? {}) })
+      // Continue then saves what is shown, even with nothing retyped
+      setDetailsDirty(!!f.guest.to_confirm)
+      setUseTypedName(false)
       setPayer((f.records.billing_check as { payer?: string } | undefined)?.payer ?? f.billing.payer)
       setKeyCount(f.keys.count || Math.max(1, Math.min(f.reservation.adults || 1, 4)))
       setKeyCards(f.keys.cards || "")
@@ -518,6 +556,9 @@ export default function CheckInDialog(props: {
       visa_number: details.visa_number,
       visa_expiry_date: details.visa_expiry_date || undefined,
       extra: holderFields.length ? holderExtra : undefined,
+      // this form shows what the guest typed online: saving it confirms it
+      confirm: flow?.guest.to_confirm ? 1 : undefined,
+      use_typed_name: flow?.guest.typed_name && useTypedName ? 1 : undefined,
     }, false)
     if (f) {
       setDetailsDirty(false)
@@ -629,6 +670,7 @@ export default function CheckInDialog(props: {
         {
           reservation: props.reservation,
           ...(early ? { early_arrival: 1, confirm_price: early.needs_confirmation ? 1 : 0 } : {}),
+          ...(auditBlock && !auditBlock.can_approve ? { supervisor: sup, supervisor_pin: supPin } : {}),
         },
       )
       setFinished({ room: flow?.room.room_number ?? out.room, keys: out.keys ?? null })
@@ -698,6 +740,8 @@ export default function CheckInDialog(props: {
   }
 
   const isConfirm = nav.current === "confirm"
+  const auditBlock = flow?.audit_block ?? null
+  const needsSupervisor = !!auditBlock && !auditBlock.can_approve && !(sup && supPin.trim())
   const hardStep = step?.step_key === HARD_STEP
   const optional = !isConfirm && step && !hardStep && step.state !== "done"
   const softPending = flow?.pending_backfill?.length ?? 0
@@ -733,10 +777,12 @@ export default function CheckInDialog(props: {
           onBack={nav.isFirst ? undefined : nav.back}
           onSkip={optional ? onSkip : undefined}
           onContinue={onContinue}
-          continueDisabled={isConfirm && (!!flow?.missing_required.length || (!!earlyTo && !early))}
+          continueDisabled={isConfirm && (!!flow?.missing_required.length || (!!earlyTo && !early) || needsSupervisor)}
           disabledReason={flow?.missing_required.length
             ? t("Assign a room before check-in.")
-            : t("Check-in needs the new price first.")}
+            : needsSupervisor
+              ? t("A supervisor approves this check-in first.")
+              : t("Check-in needs the new price first.")}
           continueLabel={
             busy
               ? t("Saving…")
@@ -814,6 +860,19 @@ export default function CheckInDialog(props: {
                       when: flow.ids.precheckin_on ? ` (${when(flow.ids.precheckin_on)})` : "",
                     })}
                   </p>
+                </div>
+              )}
+              {flow.guest.typed_name && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <p>{t("The guest typed another name online: {name}. Check the document.", { name: flow.guest.typed_name })}</p>
+                  <label className="mt-2 flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={useTypedName}
+                      onChange={(e) => setUseTypedName(e.target.checked)}
+                    />
+                    {t("Use the name typed online")}
+                  </label>
                 </div>
               )}
               <dl className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white px-4">
@@ -928,9 +987,18 @@ export default function CheckInDialog(props: {
               <IdDocumentField
                 method="kamra.api.upload_id_document"
                 params={{ reservation: r.name }}
-                uploaded={flow.guest.id_on_file}
-                onUploaded={load}
+                key={`${flow.guest.name}:${flow.guest.id_picture}`}
+                uploaded={!!flow.guest.id_picture}
+                onUploaded={refresh}
+                saved={{
+                  onProfile: flow.guest.id_picture === "profile",
+                  load: () => flow.guest.id_picture === "profile" && flow.guest.name
+                    ? guestFile(flow.guest.name, "id") : idDocumentImage(r.name),
+                  remove: mayDeleteId ? () => flow.guest.id_picture === "profile" && flow.guest.name
+                    ? removeGuestFile(flow.guest.name, "id") : removeIdDocument(r.name) : undefined,
+                }}
                 label={t("Photograph the guest's ID")}
+                camera
               />
               {(isForeign(details.nationality, flow.guest.home_nationality) || !!flow.guest.visa_type) && (
                 <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
@@ -1029,6 +1097,7 @@ export default function CheckInDialog(props: {
                 occupants={flow.ids.occupants}
                 idTypes={flow.vocabulary.id_types}
                 onChanged={load}
+                onPicture={refresh}
                 onMainRead={(read) => {
                   setDetails((d) => ({
                     ...d,
@@ -1321,7 +1390,7 @@ export default function CheckInDialog(props: {
               {flow.request_presets.filter((p) => p.priced && requests.includes(p.key)).map((p) => (
                 <label key={p.key} className="flex items-center gap-2 text-sm">
                   <span className="w-40 text-zinc-600">{t("Price for {what}", { what: t(REQUEST_LABEL[p.key] ?? p.label) })}</span>
-                  <input className={cn(inputCls, "w-36")} inputMode="decimal" placeholder={t("Free")}
+                  <input className={cn(inputCls, "w-36")} inputMode="decimal" placeholder={t("No charge")}
                     value={prices[p.key] ?? ""}
                     onChange={(e) => setPrices((x) => ({ ...x, [p.key]: e.target.value.replace(/[^0-9.]/g, "") }))} />
                 </label>
@@ -1373,6 +1442,33 @@ export default function CheckInDialog(props: {
           {isConfirm && (
             <div className="space-y-3">
               <h3 className="text-lg font-semibold text-zinc-900">{t("Check-in summary")}</h3>
+              {auditBlock && (
+                <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                  <p>
+                    {t("The night audit for {date} has not run. Check-in is blocked until End of Day closes that day.", { date: auditBlock.business_date })}
+                  </p>
+                  {auditBlock.can_approve ? (
+                    <p className="font-medium">{t("You approve this check-in as a supervisor. It is logged.")}</p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_7rem]">
+                      <select className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                        value={sup} onChange={(e) => setSup(e.target.value)} aria-label={t("Supervisor")}>
+                        <option value="">{t("Supervisor…")}</option>
+                        {auditBlock.approvers.map((a) => <option key={a.user} value={a.user}>{a.full_name}</option>)}
+                      </select>
+                      <input className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                        type="password" inputMode="numeric" autoComplete="off" value={supPin}
+                        onChange={(e) => setSupPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                        placeholder={t("Their PIN")} aria-label={t("Supervisor PIN")} />
+                      {auditBlock.approvers.length === 0 && (
+                        <p className="text-xs sm:col-span-2">
+                          {t("No supervisor with a cashier PIN can approve here yet. A Hotel Admin or Finance user sets a PIN first.")}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               {earlyTo && early && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                   {t("Booked to arrive {date}. Checking in now moves the arrival to {target}: {n} extra night(s), total {old} → {new}.", {
@@ -1432,6 +1528,14 @@ export default function CheckInDialog(props: {
                     )
                   })}
               </ul>
+              <GuestCountRow
+                className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5"
+                reservation={r.name}
+                guests={flow.guest_count}
+                tellsNow
+                canChange
+                onDone={() => void load()}
+              />
               {flow.missing_required.length > 0 ? (
                 <p className="text-sm font-medium text-rose-700">
                   {t("Assign a room before check-in.")}
@@ -1477,7 +1581,7 @@ function StayInfoCard({ flow }: { flow: Flow }) {
     ] as [string, string][]
   ).filter(([, v]) => v)
   const text = lines.map(([k, v]) => `${k}: ${v}`).join("\n")
-  const phone = (flow.guest.phone ?? "").replace(/[^\d]/g, "")
+  const phone = isMaskedContact(flow.guest.phone) ? "" : (flow.guest.phone ?? "").replace(/[^\d]/g, "")
 
   function print() {
     const w = window.open("", "_blank", "width=420,height=600")

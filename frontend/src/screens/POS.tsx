@@ -13,13 +13,14 @@ import UnsentDialog from "./pos/UnsentDialog"
 import { billReady, settleStep, unsentItems } from "../lib/unsentItems"
 import {
   browserStore, countWaiting, newLineKey, notYetSent, putBack, readAllWaiting, readWaiting, saveWaiting,
-  waitingOrder, billWithWaiting, withStored, type Waiting,
+  waitingOrder, billWithWaiting, serverRound, withStored, type Waiting,
 } from "../lib/waitingItems"
 import WaitingBadge from "./pos/WaitingBadge"
 import OrderHistory from "./pos/OrderHistory"
 import MoveRoomBill from "./pos/MoveRoomBill"
 import ModifierSheet, { type ModGroup, extrasOf } from "./pos/ModifierSheet"
 import VoidApproval, { type VoidArgs } from "./pos/VoidApproval"
+import CompanyBill, { type CompanyBillArgs } from "./pos/CompanyBill"
 import { useNavigate } from "react-router-dom"
 import { call, getCurrentProperty } from "../lib/api"
 import { subscribeRealtime } from "../lib/realtime"
@@ -30,7 +31,7 @@ import { printThermal, kotHtml, billHtml, PRINT_DIALOG_EVENT, type BillData, typ
 import { useFloorFullscreen } from "../lib/kiosk"
 import { Button } from "../components/ui/button"
 import { cn } from "../lib/utils"
-import { cur, fmtAmount, moneyDigits, useLocale } from "../lib/money"
+import { calcDigits, cur, fmtAmount, moneyDigits, useLocale } from "../lib/money"
 import { addUp } from "../lib/addUp"
 import { includesCharges, menuBill } from "../lib/posPrices"
 import { stockNotice } from "../lib/stockNotice"
@@ -81,6 +82,8 @@ interface OpenOrder {
   age_min?: number
   /** nothing sent to the kitchen for longer than the F&B setting allows */
   stale?: 0 | 1
+  /** "QR": a guest sent it from the QR menu and staff have not accepted it */
+  source?: string | null
 }
 interface TableBill {
   order: string
@@ -208,6 +211,11 @@ interface Detail {
   guest?: string | null
   reservation?: string | null
   allergy_note?: string | null
+  source?: string | null
+  /** a QR room order proved only by room number and last name, not the stay link */
+  room_unverified?: number
+  notes?: string | null
+  kot_fired?: number
   /** live lines the kitchen already has: 0 = the captain cancels alone */
   kitchen_lines?: number
   /** the signed-in user may approve voids of food the kitchen has */
@@ -724,7 +732,7 @@ export default function POS() {
   const levyAmt = selected && detail ? Number(detail.levy_amount || 0)
     : cut ? cut.levy
     : Number(outletDoc?.levy_percent) > 0 && newSubtotal - disc > 0
-      ? Math.round((newSubtotal - disc) * Number(outletDoc?.levy_percent)) / 100 : 0
+      ? serverRound((newSubtotal - disc) * Number(outletDoc?.levy_percent) / 100, calcDigits()) : 0
   const levyLabel = (selected && detail ? detail.levy_label || outletDoc?.levy_label : outletDoc?.levy_label) || t("Service charge")
   const levyTaxed = (selected && detail ? detail.levy_taxable : outletDoc?.levy_taxable) !== 0
   const billed = selected && detail ? Number(detail.order_total || 0) - levyAmt : cut ? cut.base : newSubtotal - disc
@@ -753,7 +761,7 @@ export default function POS() {
         ...waitingLines],
       Number(counting.menu_discount || 0))
     : null
-  const pending = inclusive ?? (counting ? billWithWaiting(counting, waitingLines, outletDoc ?? {}) : null)
+  const pending = inclusive ?? (counting ? billWithWaiting(counting, waitingLines, outletDoc ?? {}, calcDigits()) : null)
   const shown = pending ?? { levy: levyAmt, tax: gstAmt, total: grand }
   // the figures as printed on the bill: the lines add up to the subtotal, and a Rounding row
   // appears only when the printed pieces still miss the printed total (see lib/addUp.ts)
@@ -894,6 +902,17 @@ export default function POS() {
       await act(async () => { await createBill(true); newOrder() })
     }
   }
+  /** A guest's QR order: staff take it over and it goes to the kitchen like any KOT. */
+  async function acceptGuestOrder() {
+    if (!selected || busy || !detail) return
+    const order = selected
+    await act(async () => {
+      const kot = await call<Parameters<typeof maybePrintKot>[0]>("kamra.guest_ordering.accept_guest_order", { order })
+      maybePrintKot(kot, orderLabel(detail), detail.order_type,
+        detail.customer_name, detail.delivery_address, detail.nc_authorized_by)
+      await reloadDetail()
+    })
+  }
   async function hold() { // F5 - park the bill without firing
     if (busy || selected || cart.length === 0) return
     await act(async () => { await createBill(false); newOrder() })
@@ -975,20 +994,42 @@ export default function POS() {
   /** Close at zero: Deliver posts NC bills / room-service to their homes. */
   async function settleDeliver() {
     if (!selected) return
+    const confirmed = roomConfirmed()
+    if (confirmed === null) return
     await act(async () => {
-      await call("kamra.pos.deliver_order", { order: selected })
+      await call("kamra.pos.deliver_order", { order: selected, room_confirmed: confirmed })
       newOrder()
     })
+  }
+  /** A QR room order on room number + last name posts to the room only once
+   *  staff say they called the room. null = they haven't: don't send it. */
+  function roomConfirmed(): number | null {
+    if (!detail?.room_unverified || detail.paid || detail.nc) return 0
+    return window.confirm(t("Did you call the room and confirm this order with the guest?")) ? 1 : null
   }
   /** A dine-in guest signs the bill to their room: link the stay, then
    *  Deliver posts it to their folio (billing rules and alcohol rule apply). */
   async function chargeToRoom() {
     if (!selected || !postRoom) return
     const order = selected
+    const confirmed = roomConfirmed()
+    if (confirmed === null) return
     await act(async () => {
       await call("kamra.pos.charge_to_room", { order, room: postRoom })
-      await call("kamra.pos.deliver_order", { order })
+      await call("kamra.pos.deliver_order", { order, room_confirmed: confirmed })
       setPostRoom("")
+      newOrder()
+    })
+  }
+  /** Bill to a company: on the company's account, then print the bill.
+   *  Errors go back to the CompanyBill box (credit control, approval). */
+  async function billCompany(a: CompanyBillArgs) {
+    if (!selected) return
+    const order = selected
+    await ensureUnlocked()
+    await call("kamra.pos.bill_to_company", { order, ...a })
+    await act(async () => {
+      await sendBill(order)
       newOrder()
     })
   }
@@ -1062,9 +1103,11 @@ export default function POS() {
     const sent = voiding.kot_status !== "New" ? 1 : 0
     await act(async () => {
       await selfApproval(sent)
-      await call("kamra.pos.void_item", { order: selected, item_row: voiding.row, ...a })
+      const r = await call<{ pending?: boolean }>("kamra.pos.void_item", { order: selected, item_row: voiding.row, ...a })
       setVoiding(null)
       await reloadDetail()
+      // a connected app approves voids here: the line stays until it answers
+      if (r?.pending) setError("Sent for approval. The line stays on the bill until it is approved.")
     })
   }
   /** A line nobody sent to the kitchen comes off: no reason, nothing cooked. */
@@ -1079,7 +1122,12 @@ export default function POS() {
     if (!selected) return
     await act(async () => {
       await selfApproval(detail?.kitchen_lines ?? 0)
-      await call("kamra.pos.cancel_order", { order: selected, ...a })
+      const r = await call<{ pending?: boolean }>("kamra.pos.cancel_order", { order: selected, ...a })
+      if (r?.pending) {
+        await reloadDetail()
+        setError("Sent for approval. The bill stays open until it is approved.")
+        return
+      }
       forgetBill(selected)
       newOrder()
     })
@@ -1387,7 +1435,10 @@ export default function POS() {
                             className={cn("flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs",
                               o.stale ? "border-rose-300 bg-rose-50" : "border-amber-200 bg-amber-50",
                               selected === o.name && "ring-2 ring-brand-600")}>
-                            <span className={cn("min-w-0 truncate font-semibold", o.stale ? "text-rose-900" : "text-amber-900")}>{translate(o.label)}</span>
+                            <span className={cn("min-w-0 truncate font-semibold", o.stale ? "text-rose-900" : "text-amber-900")}>
+                              {o.source === "QR" && <span className="me-1 rounded bg-brand-600 px-1 text-[10px] font-bold text-white">{t("QR")}</span>}
+                              {translate(o.label)}
+                            </span>
                             <span className="flex shrink-0 items-center gap-1.5">
                               <WaitingBadge n={waitingOn(o.name)} />
                               <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
@@ -1977,6 +2028,28 @@ export default function POS() {
                           <span className="ms-1">{t("auth")}: {detail.nc_authorized_by}{detail.nc_note ? ` · ${detail.nc_note}` : ""}</span>
                         </li>
                       )}
+                      {!!detail.room_unverified && !detail.posted_to_folio && !detail.paid && detail.status !== "Cancelled" && (
+                        <li role="alert" className="list-none rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                          <p className="font-bold">{t("Room charge not verified")}</p>
+                          <p>{t("The guest gave only a room number and last name, not their stay link. Call the room to confirm the order before you charge it to the room.")}</p>
+                        </li>
+                      )}
+                      {detail.source === "QR" && detail.status === "Placed" && !detail.kot_fired && (
+                        <li className="list-none space-y-2 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-2 text-xs text-brand-800">
+                          <p className="font-semibold">{t("A guest sent this order from the QR menu. Check it, then accept it to send it to the kitchen.")}</p>
+                          {detail.notes && <p>{t("Guest note")}: {detail.notes}</p>}
+                          {detail.allergy_note && <p className="font-semibold text-rose-700">{t("Allergies")}: {detail.allergy_note}</p>}
+                          <div className="flex gap-2">
+                            <Button className="h-9 text-xs" disabled={busy} onClick={() => acceptGuestOrder()}>
+                              <Send className="size-3.5" />{t("Accept and send")}
+                            </Button>
+                            <Button variant="outline" className="h-9 text-xs" disabled={busy}
+                              onClick={() => { setCancelling(true); setVoiding(null); setSettling(false) }}>
+                              <Ban className="size-3.5" />{t("Decline")}
+                            </Button>
+                          </div>
+                        </li>
+                      )}
                       {splitMode && (
                         <li className="list-none rounded-lg bg-brand-50 px-2.5 py-1.5 text-xs text-brand-700">
                           {t("Tick the lines moving to the new bill.")}
@@ -2244,6 +2317,10 @@ export default function POS() {
           onChargeToRoom={chargeToRoom}
           onSettleNc={settleNc}
           onClose={() => { setSettling(false); setSheetNc(false) }}
+          companyBill={
+            <CompanyBill property={getCurrentProperty()} outlet={outlet} busy={busy}
+              canApprove={!!detail.can_approve} onBill={billCompany} />
+          }
         />
       )}
 

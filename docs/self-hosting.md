@@ -33,13 +33,13 @@ classic bench install.
 
 ## Install (Docker, recommended)
 
-Preferred: one script that **builds on your server** (no GHCR pull):
+Preferred: one script that downloads the ready-made image:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kamra-PMS/kamra-pms/main/deploy/install.sh | bash
 ```
 
-See [deploy/README.md](../deploy/README.md). First build is 20–45 minutes.
+See [deploy/README.md](../deploy/README.md). Allow 5–10 minutes.
 Update later with `sudo /opt/kamra/install.sh update`. For a manual
 frappe_docker layered build, use the same `apps.json` shape as
 `.github/workflows/release.yml`, pass a fresh `CACHE_BUST` build arg, and
@@ -49,7 +49,7 @@ tag a local image with `PULL_POLICY=never`.
 
 ```bash
 pip install frappe-bench
-bench init --frappe-branch v16.50.0 frappe-bench && cd frappe-bench
+bench init --frappe-branch v16.55.0 frappe-bench && cd frappe-bench
 bench get-app payments --branch version-16
 bench get-app kamra https://github.com/Kamra-PMS/kamra-pms
 bench new-site pms.yourhotel.com --admin-password <strong-password>
@@ -101,9 +101,9 @@ bench --site pms.yourhotel.com migrate
 bench build && bench restart
 ```
 
-**Frappe v16.50.0 or later is required** (security fix for
-CVE-2026-137550). On an existing bench, check `bench version` and move
-Frappe to v16.50.0 or later **before** you update Kamra, because Kamra
+**Frappe v16.55.0 or later is required** (the CVE-2026-137550 security fix
+and the sign-in hook single sign-on uses). On an existing bench, check `bench version` and move
+Frappe to v16.55.0 or later **before** you update Kamra, because Kamra
 now requires it. The wrapper below stops if Frappe is older.
 
 Or use the wrapper that refuses to continue without a successful backup:

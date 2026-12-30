@@ -1,12 +1,14 @@
 """Payment Links for folio settlement.
 
 Lightweight by design: one REST call out, one webhook in. Which gateways a
-property may use is its country pack's call (India: Razorpay, Cashfree);
+property may use is its country pack's call (India: Razorpay, Cashfree;
+Argentina: Mercado Pago);
 this module decides what a link is for and posts the money, and never
 speaks a gateway's API itself.
 """
 
 import frappe
+from frappe.rate_limiter import rate_limit
 from frappe.utils import nowdate
 
 from kamra.authz import require_perm
@@ -77,12 +79,18 @@ def settle_payment_link(folio_name: str, link_id: str, amount: float) -> bool:
 	arrives before the guest does is an Advance on the booking: it counts
 	toward the deposit and confirms a held booking."""
 	folio = frappe.get_doc("Folio", folio_name)
-	if amount <= 0 or any(p.reference == link_id for p in folio.payments):
+	if amount <= 0 or any(p.reference == link_id for p in folio.payments) \
+			or frappe.db.exists("Folio Payment", {  # or it has since moved to another bill
+				"reference": link_id, "mode": "Payment Link"}):
 		return False
 	res = frappe.get_doc("Reservation", folio.reservation) \
 		if folio.reservation else None
 	pre_arrival = bool(res and res.status in (
 		"Confirmed", "Pending Payment", "Held"))
+	# the folio row and the ledger land together or not at all: a failure
+	# raises, so the gateway retries the event
+	sp = "plink_" + frappe.generate_hash(length=8)
+	frappe.db.savepoint(sp)
 	folio.append("payments", {
 		"posting_date": nowdate(),
 		"payment_kind": "Advance" if pre_arrival else "Payment",
@@ -93,11 +101,14 @@ def settle_payment_link(folio_name: str, link_id: str, amount: float) -> bool:
 	from kamra.folio import _recalculate
 	_recalculate(folio)
 	folio.save(ignore_permissions=True)
+	from kamra.ledger import record_payment_ledger
 	try:
-		from kamra.ledger import record_payment_ledger
 		record_payment_ledger(folio, folio.payments[-1].as_dict())
+	except frappe.QueryDeadlockError:
+		raise  # the savepoint went with the whole transaction
 	except Exception:
-		frappe.log_error(title="ledger payment-link write failed")
+		frappe.db.rollback(save_point=sp)
+		raise
 	if pre_arrival:
 		frappe.db.set_value("Reservation", res.name, "advance_paid",
 		                    float(res.advance_paid or 0) + amount)
@@ -114,12 +125,13 @@ def settle_payment_link(folio_name: str, link_id: str, amount: float) -> bool:
 	return True
 
 
-def handle_webhook(gateway: str, payload: bytes, headers: dict) -> dict:
+def handle_webhook(gateway: str, payload: bytes, headers: dict,
+                   query: dict | None = None) -> dict:
 	"""Settle a gateway's "link paid" event. Idempotent: a retried event
 	never posts the same payment twice. A bad signature raises."""
 	from kamra import localization as loc
 
-	paid = loc.parse_payment_webhook(gateway, payload, headers, _settings)
+	paid = loc.parse_payment_webhook(gateway, payload, headers, _settings, query)
 	if not paid:
 		return {"ignored": True}
 	if paid["folio"].startswith("VB:"):
@@ -132,7 +144,8 @@ def handle_webhook(gateway: str, payload: bytes, headers: dict) -> dict:
 
 def _webhook(gateway: str) -> dict:
 	headers = {k.lower(): v for k, v in (frappe.request.headers or {}).items()}
-	out = handle_webhook(gateway, frappe.request.get_data() or b"{}", headers)
+	out = handle_webhook(gateway, frappe.request.get_data() or b"{}", headers,
+	                     (frappe.request.args or {}))
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- persists the completed operation before returning to an external/public caller; reviewed as intentional
 	return out
 
@@ -148,6 +161,15 @@ def razorpay_webhook():
 def cashfree_webhook():
 	"""Cashfree posts here for every link (set per link as notify_url)."""
 	return _webhook("Cashfree")
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=1200, seconds=3600)
+def mercado_pago_webhook():
+	"""Mercado Pago calls this on its "order" event. Set this address in the
+	application's Webhooks page:
+	/api/method/kamra.payments.mercado_pago_webhook"""
+	return _webhook("Mercado Pago")
 
 
 @frappe.whitelist()

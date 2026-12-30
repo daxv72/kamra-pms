@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { calcDigits } from "../lib/money"
 import { Check } from "lucide-react"
 
 import { listResource, serverError, updateResource, type Row } from "../lib/resource"
@@ -7,6 +8,7 @@ import { t, useUILanguage } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import ImageField from "./ImageField"
 import OutletWaiters from "./OutletWaiters"
+import GuestOrderingQr from "./GuestOrderingQr"
 import { Switch } from "./ui/switch"
 
 type Design = "Stacked" | "Columns"
@@ -27,7 +29,7 @@ const SAMPLE_ITEMS = [
   { item_name: "Apple Pie", qty: 3, rate: 7, amount: 21 },
 ]
 const sampleFmt = (n: number) =>
-  n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  n.toLocaleString("en-US", { minimumFractionDigits: calcDigits(), maximumFractionDigits: calcDigits() })
 
 function sampleBill(design: Design, bits: Bits): BillData {
   return {
@@ -210,6 +212,7 @@ export default function OutletExtras({ row, reload }: { row: Row; reload: () => 
       )}
       {error && <p className="text-xs text-rose-600">{t(error)}</p>}
       <OutletWaiters row={row} reload={reload} />
+      <GuestOrderingQr row={row} />
     </div>
   )
 }

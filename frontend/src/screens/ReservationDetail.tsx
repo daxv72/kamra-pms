@@ -20,16 +20,20 @@ import {
   acceptBookingRequest,
   amendStayConfirmed,
   call,
+  confirmHold,
   declineBookingRequest,
   idDocumentImage,
+  removeIdDocument,
   promoteWaitlist,
+  changeWaitlistRoomType,
   reservationDetail,
   setLateArrival,
   verifyPrecheckin,
   type ReservationDetail as Detail,
 } from "../lib/api"
+import DeletePicture from "../components/DeletePicture"
 import { IdDocumentField } from "../components/IdDocumentField"
-import { serverError, updateResource, type Row } from "../lib/resource"
+import { listResource, serverError, updateResource, type Row } from "../lib/resource"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import CancelPanel from "../components/CancelPanel"
@@ -46,8 +50,14 @@ import StayInstructions from "../components/StayInstructions"
 import StayRates from "../components/StayRates"
 import ChangeGuestDialog from "../components/ChangeGuestDialog"
 import ExtensionSections from "../components/ext/ExtensionSections"
+import EditableGuestName from "../components/EditableGuestName"
+import ChangeSourceDialog from "../components/ChangeSourceDialog"
+import { GuestCountRow } from "../components/GuestCountDialog"
+import HoldCountdown from "../components/HoldCountdown"
 import { useAuth } from "../lib/auth"
-import { cur, fmtAmount } from "../lib/money"
+import { DELETE_ID } from "../lib/can"
+import { stayRatesVersion } from "../lib/nightPrices"
+import { cur, fmtAmount, moneyEps } from "../lib/money"
 import { t as translate, tn, useUILanguage } from "../lib/i18n"
 
 const inr = (n: number) =>
@@ -55,6 +65,8 @@ const inr = (n: number) =>
 
 const STATUS_TONE: Record<string, string> = {
   Waitlist: "bg-amber-100 text-amber-800",
+  Held: "bg-amber-100 text-amber-800",
+  "Pending Payment": "bg-amber-100 text-amber-800",
   Confirmed: "bg-sky-100 text-sky-800",
   "Checked In": "bg-emerald-100 text-emerald-800",
   "Checked Out": "bg-zinc-200 text-zinc-700",
@@ -101,6 +113,7 @@ function Field(props: { label: string; value: React.ReactNode }) {
    broken image. */
 function IdentityCard({ d, reload }: { d: Detail; reload: () => void }) {
   useUILanguage()
+  const mayDeleteId = useAuth().allowed(...DELETE_ID)
   const [img, setImg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -145,10 +158,31 @@ function IdentityCard({ d, reload }: { d: Detail; reload: () => void }) {
         <Field label={translate("Pre-check-in")} value={d.precheckin_status} />
         <Field label={translate("ID captured by")} value={d.id_document_source} />
       </dl>
+      {d.precheckin_details ? (
+        <dl className="mb-3 grid grid-cols-2 gap-3">
+          <Field label={translate("ID type")} value={d.precheckin_details.id_type} />
+          <Field label={translate("ID number")} value={d.precheckin_details.id_number} />
+          <Field label={translate("Nationality")} value={d.precheckin_details.nationality} />
+          <Field label={translate("Gender")} value={d.precheckin_details.gender} />
+          <Field label={translate("Date of birth")} value={d.precheckin_details.date_of_birth} />
+          <Field label={translate("City")} value={d.precheckin_details.city} />
+          <Field label={translate("Postal code")} value={d.precheckin_details.postcode} />
+          <Field label={translate("Country")} value={d.precheckin_details.country} />
+          <Field label={translate("Address")} value={d.precheckin_details.address_line} />
+        </dl>
+      ) : null}
 
       {img ? (
-        <img src={img} alt={translate("Guest ID document")}
-          className="max-h-56 w-auto rounded-lg border border-zinc-200" />
+        <div className="relative w-fit">
+          <img src={img} alt={translate("Guest ID document")}
+            className="max-h-56 w-auto rounded-lg border border-zinc-200" />
+          {mayDeleteId && <DeletePicture label={translate("Picture of the ID")}
+            onDelete={async () => {
+              await removeIdDocument(d.name)
+              setImg(null)
+              reload()
+            }} />}
+        </div>
       ) : d.id_document ? (
         <p className="text-sm text-zinc-400">{translate("Loading the document…")}</p>
       ) : d.id_document_discarded ? (
@@ -204,6 +238,7 @@ export default function ReservationDetail({
   const [reverseKeys, setReverseKeys] = useState<string | null>(null)
   const [changingRoom, setChangingRoom] = useState(false)
   const [changingGuest, setChangingGuest] = useState(false)
+  const [changingSource, setChangingSource] = useState(false)
   const { allowed } = useAuth()
   const [declineReason, setDeclineReason] = useState("")
 
@@ -223,7 +258,7 @@ export default function ReservationDetail({
   // (the socket may be down, e.g. behind the dev proxy) and re-check when
   // the tab regains focus - the guest often pays while staff wait.
   const linkPending =
-    !!d?.deposit?.link_url && (d?.deposit?.due ?? 0) > 0.009
+    !!d?.deposit?.link_url && (d?.deposit?.due ?? 0) > moneyEps()
   useEffect(() => {
     if (!linkPending) return
     const timer = setInterval(() => {
@@ -265,6 +300,13 @@ export default function ReservationDetail({
   const [checkingIn, setCheckingIn] = useState(false)
   const [markingNoShow, setMarkingNoShow] = useState(false)
   const [groupNotice, setGroupNotice] = useState<string | null>(null)
+  // a Held enquiry whose price moved since it was held: the desk picks one
+  const [priceCheck, setPriceCheck] = useState<{ held: number; now: number } | null>(null)
+  const confirmEnquiry = (reprice?: 0 | 1) =>
+    act(async () => {
+      const out = await confirmHold(name, reprice)
+      setPriceCheck(out.price_changed ? { held: out.held_total ?? 0, now: out.current_total ?? 0 } : null)
+    })
 
   function checkInGroup(group: NonNullable<Detail["group"]>) {
     if (!confirm(translate("Check in all {v0} waiting rooms of {v1}? Rooms with no room number get a free room of their type.", {
@@ -327,8 +369,17 @@ export default function ReservationDetail({
         {d.booking_type && d.booking_type !== "Individual" && (
           <Badge>{translate(d.booking_type)}</Badge>
         )}
-        {d.source && <Badge>{translate(d.source)}</Badge>}
+        {(d.direct_source || d.source) && <Badge>{d.direct_source || translate(d.source ?? "")}</Badge>}
         {d.channel && <Badge>{translate(d.channel)}</Badge>}
+        {/* before check-in only, like Change guest */}
+        {!["Checked In", "Checked Out", "Cancelled", "No Show"].includes(d.status) &&
+          allowed("Reservation", "handle_stays", ["Front Desk", "Hotel Admin"]) && (
+            <button
+              type="button"
+              className="text-xs font-medium text-brand-700 hover:underline"
+              onClick={() => setChangingSource(true)}
+            >{translate("Change source")}</button>
+          )}
         {d.guest?.vip === 1 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
             <Star className="size-3" /> VIP
@@ -484,7 +535,14 @@ export default function ReservationDetail({
             </label>
           )}
           <dl className="mt-3 grid grid-cols-2 gap-3">
-            <Field label={translate("Nights")} value={d.nights} />
+            {d.is_day_use ? (
+              <Field label={translate("Day-use hours")}
+                value={d.planned_check_in_time && d.planned_check_out_time
+                  ? `${d.planned_check_in_time}-${d.planned_check_out_time}`
+                  : translate("Day use")} />
+            ) : (
+              <Field label={translate("Nights")} value={d.nights} />
+            )}
             <Field
               label={translate("Guests")}
               value={`${tn(d.adults, "{n} adult", "{n} adults")}${
@@ -508,7 +566,16 @@ export default function ReservationDetail({
               <Field label={translate("Pre-check-in")} value={d.precheckin_status} />
             )}
           </dl>
-          <StayRates reservation={name} onSaved={() => { refresh(); reload() }} />
+          <GuestCountRow
+            className="mt-3 border-t border-zinc-100 pt-3"
+            reservation={d.name}
+            guests={d.guest_count}
+            tellsNow={d.status === "Checked In" || (d.check_in_date ?? "") <= todayLocal()}
+            canChange={["Confirmed", "Checked In"].includes(d.status) &&
+              allowed("Reservation", "handle_stays", ["Front Desk", "Hotel Admin"])}
+            onDone={() => { refresh(); reload() }}
+          />
+          <StayRates reservation={name} version={stayRatesVersion(d)} onSaved={() => { refresh(); reload() }} />
           {d.booked_check_out_date && (
             <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
               {translate("Left early: booked to {date}.", { date: d.booked_check_out_date })}
@@ -521,7 +588,17 @@ export default function ReservationDetail({
               <ul className="mt-1 space-y-0.5 text-sm">
                 {(d.occupants ?? []).map((o, i) => (
                   <li key={i} className="flex flex-wrap justify-between gap-x-2">
-                    <span className={o.left_at ? "text-zinc-400 line-through" : ""}>{o.full_name}</span>
+                    <span className={o.left_at ? "text-zinc-400 line-through" : ""}>
+                      {o.full_name}
+                      {/* what the guest gave online or the desk typed; IDs stay on the registration card */}
+                      <span className="block text-xs text-zinc-500 no-underline">
+                        {[o.age != null ? translate("Age") + " " + o.age : null,
+                          o.gender ? translate(o.gender) : null,
+                          o.date_of_birth ? translate("Born {date}", { date: o.date_of_birth }) : null,
+                          o.nationality, o.country, o.signed ? translate("Signed online") : null,
+                        ].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
                     <span className="text-xs tabular-nums text-zinc-500">
                       {o.arrived_at ? translate("Arrived {time}", { time: o.arrived_at.slice(0, 16) }) : ""}
                       {o.left_at ? ` · ${translate("Left {time}", { time: o.left_at.slice(0, 16) })}` : ""}
@@ -589,7 +666,21 @@ export default function ReservationDetail({
         >
           {d.guest ? (
             <dl className="grid grid-cols-2 gap-3">
-              <Field label={translate("Name")} value={d.guest.full_name} />
+              <Field
+                label={translate("Name")}
+                value={
+                  <EditableGuestName
+                    value={d.guest.full_name}
+                    guestId={d.guest.name}
+                    reservation={d.name}
+                    editable={allowed("Guest", "handle_guests", ["Front Desk", "Hotel Admin"])}
+                    onSaved={() => {
+                      refresh()
+                      reload()
+                    }}
+                  />
+                }
+              />
               <Field label={translate("Phone")} value={d.guest.phone} />
               {d.guest.email && <Field label={translate("Email")} value={d.guest.email} />}
               <Field
@@ -692,6 +783,52 @@ export default function ReservationDetail({
         </div>
       )}
 
+      {(d.status === "Held" || d.status === "Pending Payment") && (
+        <div className="rounded-xl border border-dashed border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">
+            {d.status === "Held" ? translate("Enquiry hold") : translate("Waiting for payment")}
+            {d.hold_seconds_left != null && (
+              <>
+                {" · "}
+                <HoldCountdown key={d.hold_seconds_left} seconds={d.hold_seconds_left} />
+              </>
+            )}
+          </p>
+          <p className="mt-0.5 text-xs">{translate("The room is kept for this guest until the hold ends. Then it is released and goes back on sale.")}</p>
+          {priceCheck ? (
+            <div className="mt-2 space-y-2">
+              <p className="text-xs">
+                {translate("The price changed since the hold: held {held}, today {now}.", {
+                  held: inr(priceCheck.held), now: inr(priceCheck.now),
+                })}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => confirmEnquiry(1)}>
+                  {translate("Confirm at today's price")}
+                </Button>
+                <Button variant="outline" disabled={busy} onClick={() => confirmEnquiry(0)}>
+                  {translate("Confirm at the held price")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button disabled={busy} onClick={() => confirmEnquiry()}>{translate("Confirm booking")}</Button>
+              <Button
+                variant="outline"
+                className="text-rose-700"
+                disabled={busy}
+                onClick={() =>
+                  act(() => call("kamra.api.cancel_reservation", {
+                    reservation: name, reason: "Other", note: "Hold released by the desk",
+                  }))
+                }
+              >{translate("Release hold")}</Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {d.status === "Requested" && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-semibold">{translate("Booking request - waiting for your answer")}</p>
@@ -717,6 +854,15 @@ export default function ReservationDetail({
 
       {/* primary actions */}
       <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
+        {d.status === "Waitlist" && (
+          <WaitlistRoomType
+            reservation={name}
+            property={d.property}
+            current={d.room_type ?? ""}
+            busy={busy}
+            act={act}
+          />
+        )}
         {d.status === "Waitlist" && (
           <Button
             disabled={busy}
@@ -845,6 +991,22 @@ export default function ReservationDetail({
           }}
         />
       )}
+      {changingSource && (
+        <ChangeSourceDialog
+          reservation={d.name}
+          property={d.property}
+          source={d.source}
+          directSource={d.direct_source}
+          channel={d.channel}
+          otaRef={d.ota_ref}
+          onClose={() => setChangingSource(false)}
+          onDone={() => {
+            setChangingSource(false)
+            refresh()
+            reload()
+          }}
+        />
+      )}
       {changingGuest && (
         <ChangeGuestDialog
           reservation={d.name}
@@ -870,6 +1032,55 @@ export default function ReservationDetail({
           }}
         />
       )}
+    </div>
+  )
+}
+
+/** A waitlisted stay offered another room type (an upgrade, or a type with
+ * rooms free), before it is promoted. Keeps the booked rate unless the
+ * desk unticks it (an OTA's contracted price must not move). #974 */
+function WaitlistRoomType({ reservation, property, current, busy, act }: {
+  reservation: string
+  property: string
+  current: string
+  busy: boolean
+  act: (fn: () => Promise<unknown>) => Promise<void> | void
+}) {
+  const [types, setTypes] = useState<Row[]>([])
+  const [pick, setPick] = useState(current)
+  const [keep, setKeep] = useState(true)
+  useEffect(() => {
+    listResource("Room Type", {
+      fields: ["name", "room_type_name"],
+      filters: [["property", "=", property], ["disabled", "=", 0]],
+      orderBy: "room_type_name asc",
+    }).then(setTypes).catch(() => setTypes([]))
+  }, [property])
+  useEffect(() => setPick(current), [current])
+  if (types.length < 2) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label={translate("Room type")}
+        value={pick}
+        onChange={(e) => setPick(e.target.value)}
+        className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm"
+      >
+        {types.map((rt) => (
+          <option key={rt.name} value={rt.name}>
+            {String(rt.room_type_name ?? rt.name)}
+          </option>
+        ))}
+      </select>
+      <label className="flex items-center gap-1.5 text-xs text-zinc-700">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        {translate("Keep the booked rate")}
+      </label>
+      <Button
+        variant="outline"
+        disabled={busy || pick === current}
+        onClick={() => act(() => changeWaitlistRoomType(reservation, pick, keep))}
+      >{translate("Change room type")}</Button>
     </div>
   )
 }

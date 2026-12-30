@@ -20,6 +20,7 @@ from frappe.utils import add_days, cint, date_diff, get_datetime, getdate, nowda
 from kamra.api import HK_SUPERVISOR, _is_room_supervisor, _stay_balances
 from kamra.authz import ADMIN, assert_property_access, require_perm
 from kamra.floors import floors_for
+from kamra.turnover import requires_inspection
 
 # who may look at rooms: the desk, housekeeping supervisors, night audit,
 # revenue, and the agent. Admins always pass.
@@ -79,9 +80,12 @@ def _room_or_404(room: str) -> dict:
 def rooms_board(property: str):
 	"""Every room of the property as a tile: housekeeping status, who is in
 	it, who arrives or leaves today, whether it is out of service, and its
-	open housekeeping task. One call, a fixed number of queries."""
+	open housekeeping task. One call, a fixed number of queries. "Today" is
+	the hotel's business date, as on In House, so the two agree until the
+	night audit rolls it."""
 	assert_property_access(property)
-	today = getdate(nowdate())
+	from kamra.business_date import get_business_date
+	today = getdate(get_business_date(property))
 	rooms = frappe.get_all(
 		"Room", filters={"property": property},
 		fields=["name", "room_number", "room_type", "floor",
@@ -117,7 +121,9 @@ def rooms_board(property: str):
 			fields=["name", "room", "task_type", "status", "priority",
 			        "assigned_to_user", "due_by"],
 			order_by="creation asc"):
-		tasks.setdefault(t.room, t)
+		# a bed to bring never hides the room's clean
+		if t.room not in tasks or tasks[t.room].task_type == "Extra Bed":
+			tasks[t.room] = t
 	names = _user_names(t.assigned_to_user for t in tasks.values())
 	for r in rooms:
 		r["room_type_name"] = rt_names.get(r.room_type, r.room_type)
@@ -156,6 +162,8 @@ def rooms_board(property: str):
 		# the Floor master's order (name, sort_order); rooms[].floor is unchanged
 		"floors": floors_for(property),
 		"can": _permissions(),
+		# inspections on: only a Ready room is sellable, Inspected is not used
+		"requires_inspection": requires_inspection(property),
 	}
 
 
@@ -249,6 +257,7 @@ def room_detail(room: str):
 		"blocks": blocks,
 		"tasks": tasks,
 		"can": can,
+		"requires_inspection": requires_inspection(r.property),
 	}
 
 
@@ -542,6 +551,8 @@ def room_insights(property: str, days: int = 30, refresh: int = 0,
 
 def _compute_insights(property: str, days: int, today, money: bool,
                       clean_to: str | None = None) -> dict:
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
 	start = getdate(add_days(today, -days))
 	end = today  # nights up to last night
 	rooms = frappe.get_all(
@@ -608,7 +619,7 @@ def _compute_insights(property: str, days: int, today, money: bool,
 		"Housekeeping Task",
 		filters={"property": property,
 		         "creation": ("between", [str(start), f"{clean_to or today} 23:59:59"]),
-		         "task_type": ("!=", "Inspection"),
+		         "task_type": ("not in", ("Inspection", "Extra Bed")),
 		         "status": ("in", ["Done", "Verified"])},
 		fields=["name", "room"])
 	timeline = _task_timeline([t.name for t in tasks])
@@ -632,7 +643,7 @@ def _compute_insights(property: str, days: int, today, money: bool,
 		mins = row.pop("clean_minutes")
 		all_minutes += mins
 		row["avg_clean_minutes"] = round(sum(mins) / len(mins), 1) if mins else None
-		row["revenue"] = round(row["revenue"], 2) if money else None
+		row["revenue"] = round(row["revenue"], digits) if money else None
 		out_rooms.append(row)
 
 	total_nights = sum(r["nights"] for r in out_rooms)
@@ -650,7 +661,7 @@ def _compute_insights(property: str, days: int, today, money: bool,
 			"rooms": len(out_rooms),
 			"room_nights": total_nights,
 			"occupancy_pct": round(100 * total_nights / sellable, 1) if sellable else 0.0,
-			"revenue": round(sum(r["revenue"] or 0 for r in out_rooms), 2) if money else None,
+			"revenue": round(sum(r["revenue"] or 0 for r in out_rooms), digits) if money else None,
 			"out_of_service_nights": sum(r["out_of_service_nights"] for r in out_rooms),
 			"avg_clean_minutes": round(sum(all_minutes) / len(all_minutes), 1)
 			if all_minutes else None,

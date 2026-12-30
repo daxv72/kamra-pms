@@ -190,6 +190,13 @@ def movement_counts(property: str, start: str, date: str) -> dict:
 		"in_house": frappe.db.count("Reservation", {
 			"property": property, "status": "Checked In"}),
 		"no_shows": count("check_in_date", ["No Show"]),
+		# booked and cancelled on these days (any status / arrival date)
+		"new_bookings": frappe.db.count("Reservation", {
+			"property": property,
+			"creation": ("between", [f"{start} 00:00:00", f"{date} 23:59:59.999999"])}),
+		"cancellations": frappe.db.count("Reservation", {
+			"property": property, "status": "Cancelled",
+			"cancelled_on": ("between", [f"{start} 00:00:00", f"{date} 23:59:59.999999"])}),
 	}
 
 
@@ -261,6 +268,8 @@ def business_date(property: str):
 def kpi_figures(property: str, date: str) -> dict:
 	"""One date's figures as the manager flash shows them (its "today" and
 	collections), plus the AR ledger balance at that date."""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
 	from kamra.api import cash_summary
 	from kamra.ledger import ledger_balances
 	total_rooms = frappe.db.count("Room", {"property": property}) or 0
@@ -272,7 +281,7 @@ def kpi_figures(property: str, date: str) -> dict:
 	        "revenue_by_group": {"rooms": day["room_revenue"], "fnb": day["fnb_revenue"],
 	                             "other": day["other_revenue"],
 	                             "allowances": day["allowances"]},
-	        "collections": collections, "ar_balance": round(float(ar), 2)}
+	        "collections": collections, "ar_balance": round(float(ar), digits)}
 
 
 def write_kpi_snapshot(property: str, date: str) -> str:
@@ -527,9 +536,11 @@ def contribution(property: str, from_date: str, to_date: str,
 	commission paid for it (travel agent or OTA), grouped by booking source,
 	company, travel agent or OTA channel.
 	by = source | company | travel_agent | channel."""
-	col = {"source": "r.source", "company": "r.company",
+	# a direct source staff picked (WhatsApp) has its own line, not "Manual"
+	source = "IF(r.source='Manual' AND r.direct_source!='', r.direct_source, r.source)"
+	col = {"source": source, "company": "r.company",
 	       "travel_agent": "r.travel_agent",
-	       "channel": "r.channel"}.get(by, "r.source")
+	       "channel": "r.channel"}.get(by, source)
 	rows = frappe.db.sql(  # nosemgrep: frappe-sql-format-injection -- values are parameterized; interpolated text is a constant or whitelisted identifier, not user input
 		f"""
 		SELECT COALESCE({col}, 'Direct') AS label,
@@ -702,6 +713,8 @@ def booking_link_sources(property: str, from_date: str | None = None,
 	"""Bookings made from booking links, per source tag (#560): how many,
 	room nights and booked value, by the date the booking was made
 	(default: the last 90 days). Cancelled bookings are left out."""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
 	from frappe.utils import date_diff
 
 	from kamra.authz import assert_property_access
@@ -720,10 +733,123 @@ def booking_link_sources(property: str, from_date: str | None = None,
 		   GROUP BY source_tag ORDER BY bookings DESC, source_tag""",
 		(property, from_date, to_date), as_dict=True)
 	for r in rows:
-		r["amount"] = round(float(r["amount"] or 0), 2)
+		r["amount"] = round(float(r["amount"] or 0), digits)
 		r["room_nights"] = int(r["room_nights"] or 0)
 	from frappe.utils import cint
 
+	from kamra.agent_ready import reads
 	from kamra.settings import get_setting
-	return {"from_date": from_date, "to_date": to_date, "rows": rows,
+	# assistants read the site's public pages, so on a site with several
+	# hotels this count is for all of them
+	return {"from_date": from_date, "to_date": to_date, "rows": rows, "assistants": reads(from_date, to_date),
 	        "enabled": bool(cint(get_setting(property, "booking_links")))}
+
+
+# ── Pickup and booking window ────────────────────────────────────────────────
+
+PICKUP_WINDOWS = (1, 7, 30)
+# (first day, last day) of lead time before arrival; None = no upper end
+LEAD_BUCKETS = ((0, 0), (1, 7), (8, 14), (15, 30), (31, 60), (61, 90), (91, None))
+LIVE = ("Confirmed", "Checked In", "Checked Out")
+
+
+def future_part(check_in, check_out, amount, as_of) -> tuple[int, float]:
+	"""(room nights, revenue) of one stay that fall on or after as_of.
+	Revenue is the stay's amount spread evenly over its nights. A day-use
+	stay (out on the day it came) is one night."""
+	check_in, as_of = getdate(check_in), getdate(as_of)
+	check_out = max(getdate(check_out), getdate(add_days(check_in, 1)))
+	nights = (check_out - check_in).days
+	future = max((check_out - max(check_in, as_of)).days, 0)
+	return future, float(amount or 0) * future / nights
+
+
+def _pickup_at(property: str, as_of) -> list[dict]:
+	"""Bookings made in the last 1, 7 and 30 days up to as_of (included),
+	still on the books, counted for their nights from as_of on."""
+	from kamra.ledger import calc_digits
+	digits = calc_digits(property)
+	as_of = getdate(as_of)
+	longest = max(PICKUP_WINDOWS)
+	rows = frappe.db.sql(
+		"""SELECT DATE(creation) AS made, check_in_date, check_out_date,
+		          amount_before_tax
+		   FROM `tabReservation`
+		   WHERE property = %(p)s AND status IN %(live)s
+		     AND creation >= %(s)s AND creation < %(e)s
+		     AND GREATEST(check_out_date, DATE_ADD(check_in_date, INTERVAL 1 DAY)) > %(d)s""",
+		{"p": property, "live": LIVE, "d": str(as_of),
+		 "s": str(add_days(as_of, 1 - longest)), "e": str(add_days(as_of, 1))},
+		as_dict=True)
+	out = []
+	for days in PICKUP_WINDOWS:
+		since = getdate(add_days(as_of, 1 - days))
+		bookings, nights, revenue = 0, 0, 0.0
+		for r in rows:
+			if getdate(r.made) >= since:
+				n, rev = future_part(r.check_in_date, r.check_out_date,
+				                     r.amount_before_tax, as_of)
+				bookings, nights, revenue = bookings + 1, nights + n, revenue + rev
+		out.append({"days": days, "bookings": bookings, "room_nights": nights,
+		            "revenue": round(revenue, digits)})
+	return out
+
+
+@frappe.whitelist()
+@require_perm("Property", "view_performance")
+def pickup(property: str, as_of: str | None = None):
+	"""Pickup: room nights and revenue (before tax) booked in the last 1, 7
+	and 30 days for stay dates from as_of on, next to the same point a year
+	earlier. `last_year` is None when the property has no booking that old.
+	Bookings since cancelled are left out."""
+	from frappe.utils import add_years
+	as_of = getdate(as_of or nowdate())
+	ly = getdate(add_years(as_of, -1))
+	has_ly = frappe.db.exists("Reservation", {
+		"property": property, "creation": ("<", str(add_days(ly, 1 - max(PICKUP_WINDOWS))))})
+	return {"as_of": str(as_of), "last_year_as_of": str(ly),
+	        "windows": _pickup_at(property, as_of),
+	        "last_year": _pickup_at(property, ly) if has_ly else None}
+
+
+def lead_bucket(lead_days: int) -> int:
+	"""Index into LEAD_BUCKETS for a lead time in days (negative = 0)."""
+	lead_days = max(int(lead_days), 0)
+	return next(i for i, (lo, hi) in enumerate(LEAD_BUCKETS)
+	            if lead_days >= lo and (hi is None or lead_days <= hi))
+
+
+@frappe.whitelist()
+@require_perm("Property", "view_performance")
+def booking_window(property: str, from_date: str | None = None,
+                   to_date: str | None = None):
+	"""How far ahead guests book: stays arriving from_date..to_date (default
+	the last 90 days), grouped by the days between booking and arrival.
+	Cancelled bookings and no-shows are left out."""
+	from frappe.utils import date_diff
+	to_date = str(getdate(to_date or nowdate()))
+	from_date = str(getdate(from_date or add_days(to_date, -90)))
+	if date_diff(to_date, from_date) < 0:
+		frappe.throw("to_date is before from_date.")
+	if date_diff(to_date, from_date) > 366:
+		frappe.throw("Pick at most a year.")
+	rows = frappe.db.sql(
+		"""SELECT DATEDIFF(check_in_date, DATE(creation)) AS lead_days,
+		          GREATEST(DATEDIFF(check_out_date, check_in_date), 1) AS nights
+		   FROM `tabReservation`
+		   WHERE property = %(p)s AND status IN %(live)s
+		     AND check_in_date BETWEEN %(f)s AND %(t)s""",
+		{"p": property, "live": LIVE, "f": from_date, "t": to_date}, as_dict=True)
+	buckets = [{"from_days": lo, "to_days": hi, "bookings": 0, "room_nights": 0}
+	           for lo, hi in LEAD_BUCKETS]
+	for r in rows:
+		b = buckets[lead_bucket(r.lead_days or 0)]
+		b["bookings"] += 1
+		b["room_nights"] += int(r.nights)
+	total = len(rows)
+	for b in buckets:
+		b["share"] = round(100 * b["bookings"] / total, 1) if total else 0
+	leads = [max(int(r.lead_days or 0), 0) for r in rows]
+	return {"from_date": from_date, "to_date": to_date, "bookings": total,
+	        "average_lead_days": round(sum(leads) / total, 1) if total else 0,
+	        "buckets": buckets}

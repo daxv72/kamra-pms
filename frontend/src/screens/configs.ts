@@ -9,6 +9,7 @@ const GroupControl = lazy(() => import("../components/GroupControl"))
 const RoomTypeMedia = lazy(() => import("../components/RoomTypeMedia"))
 const OutletExtras = lazy(() => import("../components/OutletExtras"))
 const ChannelConnectionActions = lazy(() => import("../components/ChannelConnectionActions"))
+const ICalFeedActions = lazy(() => import("../components/ICalFeedActions"))
 const HkTaskMediaPanel = lazy(() =>
   import("../components/HkMedia").then((m) => ({ default: m.HkTaskMediaPanel })),
 )
@@ -86,7 +87,10 @@ export const roomTypesConfig: ScreenConfig = {
     { field: "room_type_code", label: "Code (e.g. DLX)", type: "data", required: true },
     { field: "listing_slug", label: "Public listing URL slug (/stay/…)", type: "data" },
     { field: "room_category", label: "Unit kind", type: "select", options: ["Villa", "Private", "Shared"] },
-    { field: "base_price", label: "Base price / night", type: "currency", required: true },
+    { field: "parent_room_type", label: "Price follows room type", type: "link", linkDoctype: "Room Type", linkPropertyScoped: true, hint: "Blank = priced on its own. Set: sells at that room type's price every night, plus or minus the difference. A season or Rate calendar price on this room type still wins for its dates." },
+    { field: "derived_adjustment_type", label: "Difference in", type: "select", options: ["Percent", "Amount"], defaultValue: "Percent", dependsOn: (d) => !!d.parent_room_type },
+    { field: "derived_adjustment_value", label: "Difference (10 = more, -10 = less)", type: "float", dependsOn: (d) => !!d.parent_room_type },
+    { field: "base_price", label: "Base price / night", type: "currency", required: true, dependsOn: (d) => !d.parent_room_type },
     { field: "base_occupancy", label: "Adults included in base price", type: "int" },
     { field: "single_occupancy_price", label: "Single occupancy price", type: "currency", dependsOn: (d) => d.room_category !== "Villa" },
     { field: "extra_adult_price", label: "Extra adult / night", type: "currency" },
@@ -99,7 +103,7 @@ export const roomTypesConfig: ScreenConfig = {
     { field: "max_extra_beds", label: "Guests allowed above capacity", type: "int", hint: "Only for a single unit with no second room to split into. 0 = never over capacity; the price is agreed on each booking" },
     { field: "small_group_max_adults", label: "Small-group threshold (adults)", type: "int", hint: "Below this many adults, price per person instead of the house rate. Blank or 0 = off" },
     { field: "small_group_price_per_adult", label: "Small-group price / adult", type: "currency", dependsOn: (d) => Number(d.small_group_max_adults) > 0 },
-    { field: "small_group_days", label: "Small-group days (e.g. sun, mon, tue, wed, thu)", type: "data", hint: "Blank = every day", dependsOn: (d) => Number(d.small_group_max_adults) > 0 },
+    { field: "small_group_days", label: "Small-group days", type: "weekdays", hint: "Leave unchecked for every day", dependsOn: (d) => Number(d.small_group_max_adults) > 0 },
     { field: "small_group_whole_stay", label: "Small-group rate needs the whole stay", type: "check", hint: "A stay touching a non-small-group day is charged at the house rate throughout", dependsOn: (d) => Number(d.small_group_max_adults) > 0 },
     { field: "bed_type", label: "Bed type", type: "select", options: ["King", "Queen", "Twin", "Double", "Single"], dependsOn: (d) => d.room_category !== "Villa" },
     { field: "air_conditioning", label: "Air Conditioning", type: "select", options: ["AC", "Non AC"], dependsOn: (d) => d.room_category !== "Villa" },
@@ -111,6 +115,7 @@ export const roomTypesConfig: ScreenConfig = {
     { field: "google_maps_url", label: "Google Maps link", type: "data" },
     { field: "latitude", label: "Latitude", type: "float" },
     { field: "longitude", label: "Longitude", type: "float" },
+    { field: "channel_hold_back", label: "Rooms kept for direct sales", type: "int", hint: "Never offered to the channel manager. The desk and the booking page can still sell them. 0 = every free room goes to the channels" },
     { field: "disabled", label: "Disabled", type: "check" },
   ],
   extra: RoomTypeMedia,
@@ -162,7 +167,7 @@ export const seasonsConfig: ScreenConfig = {
     { field: "end_date", label: "To" },
     { field: "adjustment_type", label: "Type" },
     { field: "adjustment_value", label: "Value" },
-    { field: "days_of_week", label: "Days" },
+    { field: "days_of_week", label: "Days", format: "weekdays" },
     { field: "priority", label: "Priority" },
     { field: "disabled", label: "Status", statusCheck: true },
   ],
@@ -173,7 +178,9 @@ export const seasonsConfig: ScreenConfig = {
     { field: "end_date", label: "End date (inclusive)", type: "date", required: true },
     { field: "adjustment_type", label: "Adjustment", type: "select", options: ["Percent", "Amount", "Absolute"] },
     { field: "adjustment_value", label: "Value (20 = +20%)", type: "float" },
-    { field: "days_of_week", label: "Days of week (e.g. fri, sat)", type: "data" },
+    { field: "extra_adult_price", label: "Extra adult / night", type: "currency", hint: "Optional override for this season. Blank or 0 = use room type price" },
+    { field: "child_price", label: "Extra child / night", type: "currency", hint: "Optional override for this season. Blank or 0 = use room type price" },
+    { field: "days_of_week", label: "Days of week", type: "weekdays", hint: "Leave unchecked for every day" },
     { field: "priority", label: "Priority", type: "int" },
     { field: "minimum_nights", label: "Minimum nights", type: "int", hint: "Shortest stay allowed on these dates. 0 = no minimum" },
     { field: "non_refundable", label: "Non-refundable", type: "check", hint: "A stay touching these dates cannot be cancelled free of charge" },
@@ -189,7 +196,7 @@ export const rateRestrictionsConfig: ScreenConfig = {
   doctype: "Rate Restriction",
   title: "Stay restrictions",
   description:
-    "Minimum and maximum nights, closed to arrival, closed to departure and stop-sell, per rate plan, room type and dates. Quotes refuse a stay that breaks one, and they go to the channel manager with your rates. Overlapping rules take the strictest.",
+    "Minimum and maximum nights, closed to arrival, closed to departure, stop-sell, cut-off and max advance, per rate plan, room type and dates. Quotes refuse a stay that breaks one, and they go to the channel manager with your rates. Overlapping rules take the strictest.",
   propertyScoped: true,
   orderBy: "start_date asc",
   columns: [
@@ -198,7 +205,7 @@ export const rateRestrictionsConfig: ScreenConfig = {
     { field: "room_type", label: "Room type" },
     { field: "start_date", label: "From" },
     { field: "end_date", label: "To" },
-    { field: "days_of_week", label: "Days" },
+    { field: "days_of_week", label: "Days", format: "weekdays" },
     { field: "min_nights", label: "Min" },
     { field: "max_nights", label: "Max" },
     { field: "disabled", label: "Status", statusCheck: true },
@@ -209,12 +216,14 @@ export const rateRestrictionsConfig: ScreenConfig = {
     { field: "room_type", label: "Room type (blank = all)", type: "link", linkDoctype: "Room Type" },
     { field: "start_date", label: "Start date", type: "date", required: true },
     { field: "end_date", label: "End date (inclusive)", type: "date", required: true },
-    { field: "days_of_week", label: "Days of week (e.g. fri, sat)", type: "data", hint: "Blank = every day. Add another restriction for other days" },
+    { field: "days_of_week", label: "Days of week", type: "weekdays", hint: "Leave unchecked for every day. Add another restriction for other days" },
     { field: "min_nights", label: "Minimum nights", type: "int", hint: "Shortest stay arriving on these dates. 0 = no minimum" },
     { field: "max_nights", label: "Maximum nights", type: "int", hint: "Longest stay arriving on these dates. 0 = no maximum" },
     { field: "closed_to_arrival", label: "Closed to arrival", type: "check", hint: "No stay may start on these dates" },
     { field: "closed_to_departure", label: "Closed to departure", type: "check", hint: "No stay may end on these dates" },
     { field: "stop_sell", label: "Stop-sell", type: "check", hint: "No stay may include a night on these dates" },
+    { field: "cut_off_hours", label: "Cut-off (hours)", type: "int", hint: "No new booking this many hours before check-in time on the arrival date. 0 = none. The desk can still book, with a warning" },
+    { field: "max_advance_days", label: "Max advance (days)", type: "int", hint: "No new booking more than this many days before arrival. 0 = none. The desk can still book, with a warning" },
     { field: "disabled", label: "Disabled", type: "check", hint: "Tick to deactivate; clear to activate" },
   ],
 }
@@ -319,6 +328,31 @@ export const longStayConfig: ScreenConfig = {
   ],
 }
 
+export const bookingWindowConfig: ScreenConfig = {
+  doctype: "Booking Window Discount",
+  title: "Early-bird and last-minute",
+  description:
+    "Automatic discounts by how far ahead a guest books. Off each room night after any long-stay discount, never below its guardrail floor. Not sent to channels.",
+  propertyScoped: true,
+  orderBy: "rule asc, days asc",
+  columns: [
+    { field: "rule", label: "Rule" },
+    { field: "days", label: "Days before arrival" },
+    { field: "discount_type", label: "Type" },
+    { field: "value", label: "Value" },
+    { field: "room_type", label: "Room type (blank = all)" },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "rule", label: "Rule", type: "select", options: ["Early bird", "Last minute"], required: true, hint: "Early bird: booked at least this many days before arrival. Last minute: at most this many days before." },
+    { field: "days", label: "Days before arrival", type: "int", required: true },
+    { field: "discount_type", label: "Type", type: "select", options: ["Percent", "Amount"] },
+    { field: "value", label: "Off each night (10 = 10%, or an amount)", type: "float", required: true },
+    { field: "room_type", label: "Room type (blank = all)", type: "link", linkDoctype: "Room Type" },
+    { field: "disabled", label: "Disabled", type: "check", hint: "Tick to deactivate; clear to activate" },
+  ],
+}
+
 export const mealPlansConfig: ScreenConfig = {
   doctype: "Meal Plan",
   title: "Meal Plans",
@@ -357,6 +391,7 @@ export const experiencesConfig: ScreenConfig = {
     { field: "experience_name", label: "Experience" },
     { field: "category", label: "Category", badge: true },
     { field: "price", label: `Price ${cur()}` },
+    { field: "posts_as", label: "Posts as", badge: true },
     { field: "duration", label: "Duration" },
     { field: "show_on_booking_page", label: "On booking page" },
   ],
@@ -365,11 +400,50 @@ export const experiencesConfig: ScreenConfig = {
     { field: "category", label: "Category", type: "select", options: ["Spa", "Tour", "Dining", "Activity", "Transport", "Other"] },
     { field: "price", label: "Price", type: "currency" },
     { field: "gst_rate", label: "Tax %", type: "float" },
+    { field: "posts_as", label: "Posts as (Credit: comes off the bill, given on the folio)", type: "select", options: ["Charge", "Credit"], defaultValue: "Charge" },
     { field: "duration", label: "Duration (e.g. 90 min, half day)", type: "data" },
     { field: "description", label: "Description (shown to guests)", type: "data" },
     { field: "image_url", label: "Photo", type: "image" },
     { field: "show_on_booking_page", label: "Show on the public booking page", type: "check", defaultValue: 1 },
     { field: "disabled", label: "Disabled", type: "check" },
+    // sessions (Experience bookings): leave as they are for a plain add-on
+    { field: "capacity_default", label: "Places per session", type: "int", hint: "For experiences that run at set times. Leave empty for a plain add-on." },
+    { field: "child_price", label: "Child price", type: "currency", hint: "0 charges children the adult price." },
+    { field: "children_free", label: "Children go free", type: "check" },
+    { field: "cancel_hours", label: "Free cancellation (hours before)", type: "int" },
+    { field: "no_show_fee_percent", label: "Late cancellation and no-show fee %", type: "float" },
+    { field: "operator_commission_percent", label: "Hotel's commission % when an outside operator runs it", type: "float" },
+  ],
+}
+
+/** Settings > Booking sources: what "Booked via" offers on a booking. */
+export const bookingSourcesConfig: ScreenConfig = {
+  doctype: "Booking Source",
+  title: "Booking sources",
+  titleField: "source_name",
+  searchFields: ["source_name"],
+  filters: [{ field: "source_type", label: "Type", options: ["Direct", "OTA"] }],
+  orderBy: "source_type asc, source_name asc",
+  pageSize: 50,
+  columns: [
+    { field: "source_name", label: "Booking source" },
+    { field: "source_type", label: "Type", badge: true },
+    { field: "commission_pct", label: "Commission %", zeroAsDash: true },
+    { field: "ar_account", label: "AR account" },
+    { field: "disabled", label: "Status", statusCheck: true, statusLabels: ["Shown to staff", "Hidden"] },
+  ],
+  form: [
+    { field: "source_name", label: "Name", type: "data", required: true,
+      hint: "A new name also changes on the bookings that have it." },
+    { field: "source_type", label: "Type", type: "select", options: ["Direct", "OTA"], required: true, defaultValue: "Direct",
+      hint: "Direct: the guest booked with the hotel, no commission. OTA: a booking site, with its reference and commission." },
+    { field: "commission_pct", label: "Commission %", type: "float", dependsOn: (d) => d.source_type === "OTA",
+      hint: "Filled in on a new booking from this site. Staff can change it on the booking." },
+    { field: "ar_account", label: "AR account", type: "link", linkDoctype: "Corporate Account",
+      linkFilters: [["disabled", "=", 0], ["credit_allowed", "=", 1]], dependsOn: (d) => d.source_type === "OTA",
+      hint: "Offered at check-in when this site has collected the room. Empty: the account with the site's own name. New accounts are opened in Finance > Receivables." },
+    { field: "disabled", label: "Hide from staff", type: "check",
+      hint: "Not offered on new bookings. Old bookings and reports keep it." },
   ],
 }
 
@@ -631,21 +705,21 @@ export const guardrailsConfig: ScreenConfig = {
     { field: "room_type", label: "Room type (blank = all)" },
     { field: "floor_price", label: `Floor ${cur()}` },
     { field: "ceiling_price", label: `Ceiling ${cur()}` },
-    { field: "days_of_week", label: "Days" },
+    { field: "days_of_week", label: "Days", format: "weekdays" },
     { field: "disabled", label: "Status", statusCheck: true },
   ],
   form: [
     { field: "room_type", label: "Room type (blank = all)", type: "link", linkDoctype: "Room Type" },
     { field: "floor_price", label: "Floor price / night", type: "currency", required: true },
     { field: "ceiling_price", label: "Ceiling price / night", type: "currency", required: true },
-    { field: "days_of_week", label: "Days of week (e.g. fri, sat)", type: "data", hint: "Blank = every day. Lets a weekend floor sit above the midweek one" },
+    { field: "days_of_week", label: "Days of week", type: "weekdays", hint: "Leave unchecked for every day. Lets a weekend floor sit above the midweek one" },
     { field: "disabled", label: "Disabled", type: "check", hint: "Tick to deactivate; clear to activate" },
   ],
 }
 
 export const companiesConfig: ScreenConfig = {
   doctype: "Corporate Account",
-  title: "Accounts Receivable",
+  title: "Companies",
   description: "Companies with negotiated rates and credit terms.",
   searchFields: ["company_name", "gstin"],
   pageSize: 25,
@@ -695,6 +769,26 @@ export const housekeepingConfig: ScreenConfig = {
   extra: HkTaskMediaPanel,
 }
 
+export const cleaningChecklistsConfig: ScreenConfig = {
+  doctype: "Cleaning Checklist",
+  title: "Cleaning Checklists",
+  description: "The steps an attendant ticks on each kind of clean. The phone app will not finish a clean until every step is ticked.",
+  propertyScoped: true,
+  orderBy: "task_type asc, room_type asc",
+  columns: [
+    { field: "task_type", label: "Clean", badge: true },
+    { field: "room_type", label: "Room type (blank = all)" },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "task_type", label: "Clean", type: "select", options: ["Checkout Clean", "Stayover Clean", "Deep Clean"], required: true },
+    { field: "room_type", label: "Room type (blank = all)", type: "link", linkDoctype: "Room Type", linkPropertyScoped: true,
+      hint: "Blank: used for every room type that has no list of its own." },
+    { field: "items", label: "Steps", type: "text", required: true, hint: "One step per line, in the order the attendant does them." },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
+
 export const reservationsConfig: ScreenConfig = {
   doctype: "Reservation",
   title: "Reservations",
@@ -730,7 +824,7 @@ export const reservationsConfig: ScreenConfig = {
     { field: "check_out_date", label: "Out" },
     { field: "status", label: "Status", badge: true },
     { field: "booking_type", label: "Type" },
-    { field: "source", label: "Source" },
+    { field: "source", label: "Source", or: "direct_source" },
     { field: "amount_after_tax", label: `Total ${cur()}` },
     { field: "advance_paid", label: `Advance ${cur()}` },
   ],
@@ -800,6 +894,8 @@ export const outletsConfig: ScreenConfig = {
       hint: "On: tax is charged on the bill plus the levy. Off: tax is charged on the bill only." },
     { field: "prices_include_levy", label: "Menu prices include the levy", type: "switch", ownRow: true,
       hint: "On: your menu prices already contain the levy and {product} backs it out. Bills already started keep their prices." },
+    { field: "tables", label: "Tables", type: "text", ownRow: true,
+      hint: "One table per line. T1:4 is table T1 with 4 seats. A line like [Patio] starts an area." },
     { field: "disabled", label: "Disabled", type: "check" },
     {
       field: "kot_mode",
@@ -934,8 +1030,13 @@ export const channelConnectionsConfig: ScreenConfig = {
     { field: "meta_language", label: "Template language code", type: "data" },
     { field: "tpl_booking_confirmation", label: "Template: booking confirmation", type: "data", hint: "Args: guest, property, check-in, check-out" },
     { field: "tpl_precheckin", label: "Template: self check-in link", type: "data", hint: "Args: guest, link" },
+    { field: "tpl_checkin_welcome", label: "Template: welcome at check-in", type: "data", hint: "Args: guest, property, room. Sent when Front Desk settings turn on the check-in welcome on WhatsApp" },
+    { field: "tpl_checkout_thanks", label: "Template: thank-you at check-out", type: "data", hint: "Args: guest, property, invoice number. Sent when Front Desk settings turn on the check-out thank-you on WhatsApp" },
     { field: "tpl_payment_request", label: "Template: payment request", type: "data", hint: "Args: guest, amount, note" },
     { field: "tpl_room_charge", label: "Template: room charge alert", type: "data", hint: "Args: guest, amount, what and where, balance. Sent only when Front Desk settings turn on room charge alerts" },
+    { field: "tpl_invoice", label: "Template: invoice", type: "data", hint: "Args: guest, invoice number, total, property. Sent by express check-out" },
+    { field: "tpl_post_stay", label: "Template: post-stay thank-you", type: "data", hint: "Marketing template. Args: guest, property, message. Sent only to guests who agreed to marketing" },
+    { field: "tpl_winback", label: "Template: come-back message", type: "data", hint: "Marketing template. Args: guest, property, message. Sent only to guests who agreed to marketing" },
     { field: "active", label: "Active", type: "check", defaultValue: 1 },
   ],
 }
@@ -974,6 +1075,33 @@ export const channelManagerConfig: ScreenConfig = {
   extra: ChannelConnectionActions,
 }
 
+export const icalFeedsConfig: ScreenConfig = {
+  doctype: "iCal Feed",
+  title: "Calendar sync (iCal)",
+  description:
+    "Keep Airbnb, Vrbo, Booking.com and other sites in step with Kamra through calendar links, one listing at a time. Paste the site's calendar link here and Kamra brings its bookings in every 15 minutes; paste Kamra's link into the site and it closes the nights you have sold. Calendar links carry no prices or guest names, and sites read them every few hours, so a channel manager is still the safer choice for busy listings.",
+  searchFields: ["channel", "room_type"],
+  pageSize: 20,
+  propertyScoped: true,
+  orderBy: "modified desc",
+  columns: [
+    { field: "channel", label: "Site", badge: true },
+    { field: "room_type", label: "Room type" },
+    { field: "last_sync", label: "Last read" },
+    { field: "last_status", label: "Result" },
+    { field: "active", label: "Active", statusCheck: true },
+  ],
+  form: [
+    { field: "channel", label: "Site", type: "select", options: ["Airbnb", "Vrbo", "Booking.com", "Agoda", "Expedia", "Google", "Other"], required: true },
+    { field: "room_type", label: "Room type (the listing)", type: "link", linkDoctype: "Room Type", linkPropertyScoped: true, required: true },
+    { field: "import_url", label: "The site's calendar link", type: "data", hint: "Airbnb: Calendar, Availability, Connect calendars, Export calendar. Leave empty to only send your closed dates." },
+    { field: "export_url", label: "Kamra's calendar link", type: "readonly", hint: "Shown after you save. Paste it into the site's import calendar box. Keep it private." },
+    { field: "last_status", label: "Last result", type: "readonly" },
+    { field: "active", label: "Active", type: "check", defaultValue: 1 },
+  ],
+  extra: ICalFeedActions,
+}
+
 export const channelRoomMappingsConfig: ScreenConfig = {
   doctype: "Channel Room Mapping",
   title: "OTA Room Mappings",
@@ -995,6 +1123,9 @@ export const channelRoomMappingsConfig: ScreenConfig = {
     { field: "external_room_id", label: "Provider room ID", type: "data", required: true },
     { field: "external_rate_id", label: "Provider rate plan ID", type: "data" },
     { field: "rate_plan", label: "Rate plan", type: "link", linkDoctype: "Rate Plan", linkPropertyScoped: true, hint: "Empty: the room type's base price" },
+    { field: "markup_type", label: "Channel markup", type: "select", options: ["Percent", "Amount"], hint: "Added only to prices sent to this rate plan. The desk and the booking page keep the plain price" },
+    { field: "markup_value", label: "Markup value", type: "float", dependsOn: (d) => !!d.markup_type, hint: "Percent: 15 sends 115 for a 100 night. Amount: added to each night" },
+    { field: "max_rooms", label: "Most rooms for sale", type: "int", hint: "The most rooms of this type the channel may sell each night. Empty or 0: no limit" },
   ],
 }
 
@@ -1073,9 +1204,9 @@ export const transactionCodesConfig: ScreenConfig = {
       hint: "Alcohol never bills a Company folio." },
     { field: "charge_type", label: "Legacy charge type", type: "select",
       options: [
-        "Room", "Meal Plan", "Food & Beverage", "Minibar", "Laundry", "Spa", "Taxi",
+        "Room", "Meal Plan", "Food & Beverage", "Minibar", "Laundry", "Spa", "Taxi", "Telephone",
         "Early Check-in", "Late Checkout", "Early Departure", "Cleaning Fee", "Extra Guests",
-        "Pet Charge", "Room Levy", "Discount", "Stolen / Damaged Items", "Misc", "Allowance", "Opening Balance",
+        "Pet Charge", "Room Levy", "Discount", "Stolen / Damaged Items", "Card Surcharge", "Misc", "Allowance", "Opening Balance",
       ],
       hint: "Maps to Folio Charge.charge_type for display on older lines." },
     { field: "disabled", label: "Disabled", type: "check",

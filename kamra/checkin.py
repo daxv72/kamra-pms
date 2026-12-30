@@ -126,7 +126,7 @@ def record_step(res, key: str, state: str = "done", note: str | None = None,
 	what = "skipped" if state == "skipped" else "done"
 	log_action(f"checkin_{key}", "Reservation", res.name, res.property,
 	           rationale=f"Check-in step {key} {what} for {res.guest_name}"
-	                     + (f": {str(note)[:140]}" if note else ""))
+	                     + (f": {str(note)[:500]}" if note else ""))
 	return rec
 
 
@@ -136,6 +136,84 @@ def _symbol(property: str) -> str:
 	from kamra.localization import pack_for
 	prop = frappe.get_cached_doc("Property", property)
 	return pack_for(property).locale(prop).get("currency_symbol", "")
+
+
+def _stay_details(res) -> dict:
+	"""Answers kept on the stay when the check-in link does not own the profile."""
+	if not res.get("precheckin_details"):
+		return {}
+	try:
+		return frappe.parse_json(res.precheckin_details) or {}
+	except ValueError:
+		return {}
+
+
+def _to_confirm(res, pack) -> bool:
+	"""Stay-only answers the desk has not saved yet, where the country pack has
+	its own guest form: its register reads the profile, which still holds what
+	an earlier stay left there."""
+	from kamra.localization import has_guest_form
+	mine = _stay_details(res)
+	return bool(mine) and not mine.get("confirmed") and has_guest_form(pack)
+
+
+def _stay_answers(mine: dict) -> dict:
+	"""Stay-only answers as Guest fields, for the desk's save. The name is left
+	out: the profile was matched by it, so the desk decides (_typed_name)."""
+	core = ("id_type", "id_number", "nationality", "gender", "date_of_birth", "address_line", "city")
+	return {**{k: mine[k] for k in core if mine.get(k)},
+	        **{k: v for k, v in (mine.get("extra") or {}).items()
+	           if v and k not in ("first_name", "last_name")}}
+
+
+def _plain(value) -> str:
+	return "".join(str(value or "").split()).casefold()
+
+
+def _other_document(mine: dict, guest) -> bool:
+	"""Whether the guest typed another ID document than the one on the profile.
+	Type, number, issuer and expiry then belong together: what was left blank
+	is asked, never taken from the old document."""
+	if not guest:
+		return False
+	number, id_type = mine.get("id_number"), mine.get("id_type")
+	return bool(
+		number and _plain(number) != _plain(guest.get("id_number"))
+		or id_type and guest.get("id_type") and id_type != guest.get("id_type"))
+
+
+def _document_fields(pack) -> list[str]:
+	"""The pack's Guest fields that describe the ID document itself."""
+	from kamra.localization import holder_fields
+	return [f["fieldname"] for f in holder_fields(pack)
+	        if f["store"] == "Guest" and (f.get("document") or f.get("replaces") == "id_type")]
+
+
+def _typed_name(mine: dict, guest) -> tuple[str, str] | None:
+	"""(first, last) typed online when it differs from the profile's name."""
+	typed = mine.get("extra") or {}
+	if not guest or not (typed.get("first_name") or typed.get("last_name")):
+		return None
+	name = tuple(" ".join(str(typed.get(k) or guest.get(k) or "").split())
+	             for k in ("first_name", "last_name"))
+	same = _plain("".join(name)) == _plain(f"{guest.get('first_name') or ''}{guest.get('last_name') or ''}")
+	return None if same else name
+
+
+def _rename_guest(res, name: tuple[str, str]) -> None:
+	"""Give the profile the name the desk accepted, first and last as typed."""
+	from kamra.kamra.doctype.guest.guest import sync_guest_name, validate_guest_name
+	full = validate_guest_name(" ".join(p for p in name if p))
+	doc = frappe.get_doc("Guest", res.guest)
+	before = (doc.full_name or "").strip()
+	doc.first_name, doc.last_name = name
+	# as in update_guest_name: only this property's open records follow
+	doc.flags.skip_guest_name_sync = True
+	doc.save(ignore_permissions=True)
+	sync_guest_name(doc.name, full, properties={res.property}, previous_name=before)
+	note = _("Guest name updated from {0} to {1}.").format(before or "-", full)
+	doc.add_comment("Comment", note)
+	res.add_comment("Comment", note)
 
 
 def _ids(res, guest) -> dict:
@@ -150,10 +228,13 @@ def _ids(res, guest) -> dict:
 	occupant_cols = installed_occupant_fields(pack, "Stay Occupant")
 	need = [f for f in occupant_cols if f.get("required")]
 	need_holder = [f for f in holder_fields(pack) if f.get("required")]
+	mine = _stay_details(res)
 	primary_ok = bool(guest and (guest.get("id_number") or guest.get("id_file"))
-	                  or res.get("id_document"))
+	                  or res.get("id_document") or mine.get("id_number"))
 	if not primary_ok:
 		missing.append(res.guest_name or _("the guest"))
+	if _to_confirm(res, pack):
+		missing.append(_("{0}: confirm what was typed online").format(res.guest_name or _("the guest")))
 	for f in need_holder:
 		holder = res if f["store"] == "Reservation" else guest
 		if not (holder and holder.get(f["fieldname"])):
@@ -182,7 +263,7 @@ def _ids(res, guest) -> dict:
 			"guest_stated_age": o.get("guest_stated_age") or None,
 			"gender": o.gender, "nationality": o.nationality, "id_type": o.id_type,
 			"id_number": _mask(o.id_number), "has_id": has, "exempt": not needs_id,
-			"has_photo": bool(o.get("photo")),
+			"has_photo": bool(o.get("photo")), "has_id_picture": bool(o.get("id_file")),
 			"extra": {f["fieldname"]: o.get(f["fieldname"]) or "" for f in occupant_cols},
 		})
 	# whatever else the pack's register needs for this stay
@@ -228,7 +309,7 @@ def _unbilled_stay_money(res) -> tuple[float, float] | None:
 	after = _checkout_projection([res.name]).get(res.name)
 	if not after:
 		return None
-	held = flt(deposit_state(res).get("held"))
+	held = flt(sum(p["amount"] for p in deposit_state(res)["held_on"] if p["own"]))
 	return flt(after.paid) - held, max(0.0, flt(flt(after.due) + held, 6))
 
 
@@ -267,7 +348,8 @@ def _billing(res) -> dict:
 	elif payer == "OTA prepaid":
 		balance = 0.0
 	else:
-		balance = max(0.0, round(total - paid, 2))
+		from kamra.ledger import calc_digits
+		balance = max(0.0, round(total - paid, calc_digits(res.property)))
 	# a company's stay too: what the company pays is not the guest's to pay
 	if payer in ("Guest", "OTA, guest pays here", "Company"):
 		paid, balance = _unbilled_stay_money(res) or (paid, balance)
@@ -305,17 +387,21 @@ def _ota_key(name: str | None) -> str:
 
 
 def _ota_account_for(channel: str | None) -> tuple[str | None, str | None]:
-	"""(the company account that is this OTA's, why the one by its name can't
-	be used). One OTA, one account: a name that is already taken - switched
-	off, or not on credit - is never opened a second time. Looks at every
-	account whoever asks (get_all): one this person may not see is still taken."""
+	"""(the company account that is this OTA's, why it can't be used). The one
+	linked in Settings > Booking sources, else the one by its name. One OTA,
+	one account: a name that is already taken - switched off, or not on credit -
+	is never opened a second time. Looks at every account whoever asks
+	(get_all): one this person may not see is still taken."""
 	key = _ota_key(channel)
 	if not key:
 		return None, None
+	from kamra.booking_sources import find
+	linked = (find(channel) or {}).get("ar_account")
 	taken = None
 	for a in frappe.get_all("Corporate Account", order_by="company_name asc",
+	                        filters={"name": linked} if linked else None,
 	                        fields=["name", "company_name", "credit_allowed", "disabled"]):
-		if _ota_key(a.company_name) != key:
+		if not linked and _ota_key(a.company_name) != key:
 			continue
 		if not a.disabled and a.credit_allowed:
 			return a.name, None
@@ -405,6 +491,7 @@ def _free_rooms(res) -> list[dict]:
 
 
 def _deposit(res) -> dict:
+	from kamra.ledger import calc_digits, cent_tol
 	from kamra.api import _deposit_state
 	from kamra.deposit import deposit_satisfied, deposit_state
 	sec = deposit_state(res)
@@ -412,7 +499,7 @@ def _deposit(res) -> dict:
 	sec_applies = flt(sec.get("required")) > 0 and sec.get("status") != "None"
 	adv_due = flt(adv.get("due")) if adv.get("can_take") else 0.0
 	return {
-		"applies": bool(sec_applies or adv_due > 0.009),
+		"applies": bool(sec_applies or adv_due > cent_tol(0.009, calc_digits(res.property))),
 		"satisfied": deposit_satisfied(res.name),
 		"security": sec,
 		"advance": adv,
@@ -449,12 +536,14 @@ def build_context(res, room_override: str | None = None) -> dict:
 	if room_override and not room["room_number"]:
 		room["room_number"] = frappe.db.get_value(
 			"Room", room_override, "room_number") or room_override
+	from kamra.ledger import calc_digits, cent_tol
 	deposit = _deposit(res)
 	records = _records(res)
 	payer = (records.get("billing_check") or {}).get("payer") or billing["payer"]
 	held = flt(deposit["security"].get("held"))
 	return {
 		"currency_symbol": _symbol(res.property),
+		"money_digits": calc_digits(res.property),
 		"records": records,
 		"ids": _ids(res, guest),
 		"billing": billing,
@@ -467,7 +556,7 @@ def build_context(res, room_override: str | None = None) -> dict:
 		"room_charges": {
 			"allowed": bool(cint(res.get("room_charges_allowed")
 			                     if res.get("room_charges_allowed") is not None else 1)),
-			"recommend_block": payer == "OTA prepaid" and held <= 0.009,
+			"recommend_block": payer == "OTA prepaid" and held <= cent_tol(0.009, calc_digits(res.property)),
 		},
 		"_guest": guest,
 	}
@@ -541,6 +630,68 @@ def early_arrival_to(res) -> str | None:
 	from kamra.business_date import get_business_date
 	today = max(get_business_date(res.property), nowdate())
 	return today if str(res.check_in_date) > today else None
+
+
+def audit_overdue(property: str) -> str | None:
+	"""The open business date when its night audit is overdue and the
+	property blocks check-in for it (block_check_in_audit_pending), else
+	None. Overdue: the business date is before the property's calendar date
+	and the day's audit time (night_audit_time + grace) has passed, or it is
+	two or more days behind. Between midnight and the audit time the open
+	date is yesterday by design, so that is not overdue."""
+	from datetime import timedelta
+
+	from frappe.utils import getdate
+
+	from kamra.business_date import get_business_date
+	from kamra.folio import audit_clock, audit_due_at
+	from kamra.settings import get_setting
+	if not cint(get_setting(property, "block_check_in_audit_pending")):
+		return None
+	now = audit_clock(property)
+	today = now.date()
+	bd = getdate(get_business_date(property))
+	if bd >= today:
+		return None
+	if bd < today - timedelta(days=1) or now >= audit_due_at(property, today):
+		return str(bd)
+	return None
+
+
+def audit_block(res) -> dict | None:
+	"""What the check-in screen shows when the audit is overdue: the open
+	date, and whether the user approves themselves or picks a supervisor."""
+	# a walk-in (also one deferred to the guided check-in) is never turned
+	# away for a late audit, as walk_in books it on the calendar date
+	if res.status != "Confirmed" or res.get("source") == "Walk-in":
+		return None
+	bd = audit_overdue(res.property)
+	if not bd:
+		return None
+	from kamra.authz import is_supervisor, supervisors_for
+	mine = is_supervisor()
+	return {"business_date": bd, "can_approve": mine,
+	        "approvers": [] if mine else supervisors_for(res.property)}
+
+
+def assert_audit_closed(res, supervisor: str | None = None,
+                        supervisor_pin=None) -> str | None:
+	"""Refuse a check-in while the night audit is overdue (audit_overdue),
+	unless a supervisor approves: the caller, or one who types their own
+	PIN here, as for a cash refund over the limit. Walk-ins are never
+	blocked. Returns the approving supervisor when the block was lifted."""
+	block = audit_block(res)
+	if not block:
+		return None
+	if block["can_approve"]:
+		return frappe.session.user
+	if not supervisor:
+		frappe.throw(_("The night audit for {0} has not run, so check-in "
+		               "is blocked. Close the day in End of Day, or have a supervisor "
+		               "approve this check-in.").format(block["business_date"]),
+		             title=_("Night audit overdue"))
+	from kamra.authz import verify_supervisor
+	return verify_supervisor(res.property, supervisor, supervisor_pin)
 
 
 def after_check_in(res) -> dict | None:
@@ -624,6 +775,7 @@ def _till(property: str) -> dict:
 
 
 def _flow_payload(res, steps, ctx, guest) -> dict:
+	from kamra.extra_bed import state as guest_state
 	from kamra.localization import (
 		age_on,
 		birth_date_field,
@@ -634,8 +786,31 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		pack_for,
 	)
 	pack = pack_for(res.property)
-	born = guest.get("date_of_birth") if guest else None
-	holder_age = age_on(born, res.check_in_date) if born and birth_date_field(pack) else None
+	# a matched returning profile is left untouched, so the desk starts from
+	# what this stay's guest typed online
+	mine = _stay_details(res)
+	to_confirm = _to_confirm(res, pack)
+	typed_name = _typed_name(mine, guest) if to_confirm else None
+	# another document typed online: the old one's details are not shown as its own
+	doc_fields = _document_fields(pack) if to_confirm and _other_document(mine, guest) else None
+	if doc_fields is not None:
+		guest = frappe._dict(guest.as_dict() if hasattr(guest, "as_dict") else guest)
+		guest.update(dict.fromkeys(["id_type", "id_number", "id_expiry_date", *doc_fields]))
+	shown_nat = mine.get("nationality") or (guest.get("nationality") if guest else None)
+	shown_id_type = mine.get("id_type") or (guest.get("id_type") if guest else None)
+	shown_id = mine.get("id_number") or (guest.get("id_number") if guest else None)
+	shown_email = (guest.get("email") if guest else None) or res.get("booked_by_email")
+	shown_gender = mine.get("gender") or (guest.get("gender") if guest else None)
+	shown_dob = mine.get("date_of_birth") or (
+		str(guest.get("date_of_birth") or "") if guest else "")
+	holder_age = age_on(shown_dob, res.check_in_date) if shown_dob and birth_date_field(pack) else None
+	shown_address = ", ".join(x for x in [
+		mine.get("address_line") or (guest.get("address_line") if guest else None),
+		mine.get("city") or (guest.get("city") if guest else None),
+	] if x)
+	id_on_file = bool(
+		(guest and (guest.get("id_number") or guest.get("id_file")))
+		or res.get("id_document") or mine.get("id_number"))
 	return {
 		"reservation": {
 			"name": res.name, "status": res.status,
@@ -652,24 +827,26 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		"guest": {
 			"name": guest.name if guest else None,
 			"full_name": guest.full_name if guest else res.guest_name,
+			# another name typed online: the desk checks the document and may use it
+			"typed_name": " ".join(p for p in typed_name if p) if typed_name else None,
 			"phone": guest.get("phone") if guest else None,
-			"email": guest.get("email") if guest else None,
-			"nationality": guest.get("nationality") if guest else None,
-			"id_type": guest.get("id_type") if guest else None,
-			"id_number": _mask(guest.get("id_number")) if guest else None,
-			"id_on_file": bool(guest and (guest.get("id_number") or guest.get("id_file"))
-			                   or res.get("id_document")),
+			"email": shown_email,
+			"nationality": shown_nat,
+			"id_type": shown_id_type,
+			"id_number": _mask(shown_id) if shown_id else None,
+			"id_on_file": id_on_file,
+			# where the ID picture on file hangs: this stay, or the profile
+			"id_picture": "stay" if res.get("id_document")
+			else "profile" if guest and guest.get("id_file") else None,
 			# what the profile already holds, so the desk can reuse it instead
 			# of asking again; warnings only, never a reason to stop a check-in
 			"id_expiry_date": str(guest.get("id_expiry_date") or "") or None if guest else None,
-			"id_status": id_status(guest.get("id_expiry_date"), bool(
-				guest.get("id_number") or guest.get("id_file") or res.get("id_document")))
+			"id_status": id_status(guest.get("id_expiry_date") if guest else None, id_on_file)
 			if guest else "none",
 			"id_used_count": used_stays_count(guest.name) if guest else 0,
 			"has_photo": bool(guest and guest.get("photo")),
 			# a foreign national's visa / entry document (India Form C: visa or OCI)
-			"foreign": is_foreign_national(pack_for(res.property),
-			                               guest.get("nationality") if guest else None),
+			"foreign": is_foreign_national(pack_for(res.property), shown_nat),
 			# what counts as the home nationality, so the desk can show the
 			# visa fields as soon as a foreign nationality is typed
 			"home_nationality": home_nationalities(pack_for(res.property)),
@@ -684,15 +861,18 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 			# Verify & Discard refuses a visa photo on the profile; hide the upload
 			"keeps_id_images": (frappe.db.get_value("Property", res.property, "id_retention")
 			                    or "Store") != "Verify & Discard",
-			"gender": guest.get("gender") if guest else None,
-			# the pack's holder fields as stored on the profile
-			"extra": {f["fieldname"]: str((res if f["store"] == "Reservation" else guest)
-			                              .get(f["fieldname"]) or "")
-			          for f in holder_fields(pack_for(res.property))} if guest else {},
-			"date_of_birth": str(guest.get("date_of_birth") or "") or None if guest else None,
+			"gender": shown_gender,
+			# the pack's holder fields: as typed for this stay, else as on the profile
+			"extra": {f["fieldname"]: str((res.get(f["fieldname"]) if f["store"] == "Reservation"
+			                               else _stay_answers(mine).get(f["fieldname"])
+			                               or guest.get(f["fieldname"])) or "")
+			          for f in holder_fields(pack)} if guest else {},
+			# typed through a link that does not own the profile: the desk's
+			# save of this form is what puts it there
+			"to_confirm": to_confirm,
+			"date_of_birth": shown_dob or None,
 			"age": holder_age,
-			"address": ", ".join(x for x in [guest.get("address_line"), guest.get("city")]
-			                     if x) if guest else "",
+			"address": shown_address,
 		},
 		"vocabulary": front_desk_vocabulary(pack_for(res.property)),
 		"steps": steps,
@@ -703,6 +883,10 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		"rooms": _free_rooms(res) if not res.room else [],
 		# booked to arrive after today: check_in moves the arrival here
 		"early_arrival_to": early_arrival_to(res),
+		# the night audit is overdue: check_in needs a supervisor (or the
+		# property turned the block off)
+		"audit_block": audit_block(res),
+		"guest_count": guest_state(res),
 		"request_presets": [{"key": k, "label": v[0], "priced": bool(v[3])}
 		                    for k, v in REQUEST_PRESETS.items()],
 		# the deposit step takes money: is the operator's till open, or can
@@ -787,19 +971,25 @@ def save_guest_details(reservation: str, phone: str | None = None,
                        visa_type: str | None = None,
                        visa_number: str | None = None,
                        visa_expiry_date: str | None = None,
-                       extra: dict | str | None = None):
+                       extra: dict | str | None = None,
+                       confirm: int | str | None = None,
+                       use_typed_name: int | str | None = None):
 	"""Correct the primary guest's contact and ID details at the desk, or
 	keep what an ID scan read. Only what is passed changes; an ID type must
 	be one the country recognises. A foreign guest's visa (or India OCI
 	card) is kept beside the ID — types come from the country pack.
 	extra: {fieldname: value} for the pack's occupant fields that also apply
-	to the primary guest; unknown keys are ignored."""
+	to the primary guest; unknown keys are ignored.
+	confirm: 1 from the check-in form only, which shows what the guest typed
+	online on a link that does not own the profile: those answers move to the
+	profile. Without it they keep waiting. use_typed_name: 1 with confirm also
+	gives the profile the name typed online."""
 	res = _res(reservation)
 	_open(res)
 	if not res.guest:
 		frappe.throw(_("This booking has no guest profile."))
 	from kamra.localization import validate_id_type, validate_visa_type
-	changes, stay_changes = {}, {}
+	changes, stay_changes, pack_typed = {}, {}, {}
 	if phone is not None:
 		changes["phone"] = phone.strip() or None
 	if email is not None:
@@ -835,7 +1025,8 @@ def save_guest_details(reservation: str, phone: str | None = None,
 				name = f["fieldname"]
 				if name in extra and extra[name] is not None:
 					value = validate_occupant_value(f, extra[name])
-					(stay_changes if f["store"] == "Reservation" else changes)[name] = value
+					(stay_changes if f["store"] == "Reservation" else pack_typed)[name] = value
+			changes.update(pack_typed)
 	if id_type:
 		if id_type != frappe.db.get_value("Guest", res.guest, "id_type"):
 			validate_id_type(res.property, id_type)
@@ -855,14 +1046,37 @@ def save_guest_details(reservation: str, phone: str | None = None,
 			changes["id_number"] = stored
 		elif "•" not in id_number:
 			changes["id_number"] = id_number.strip()
+	from kamra.localization import has_guest_form
+	pack = pack_for(res.property)
+	confirming = bool(cint(confirm)) and _to_confirm(res, pack)
+	new_name = None
+	if confirming:
+		# the form shows this stay's answers: saving it confirms all of them, so
+		# the profile never mixes a new document with an old one
+		answers, on_file = _stay_details(res), frappe.get_doc("Guest", res.guest)
+		blank = dict.fromkeys(["id_type", "id_number", "id_expiry_date", *_document_fields(pack)]) \
+			if _other_document(answers, on_file) else {}
+		changes = {**blank, **_stay_answers(answers), **changes}
+		new_name = _typed_name(answers, on_file) if cint(use_typed_name) else None
 	current = frappe.db.get_value("Guest", res.guest, list(changes), as_dict=True) \
 		if changes else {}
 	changes = {k: v for k, v in changes.items() if (current or {}).get(k) != v}
 	# stay-level holder fields live on the booking, not the profile
 	stay_changes = {k: v for k, v in stay_changes.items() if (res.get(k) or None) != v}
-	if changes or stay_changes:
+	# a scan that brings a new street replaces leftover postcode and country
+	# on the profile, the same way stay-only answers are cleared below
+	if changes.get("address_line") or changes.get("city"):
+		on_file = frappe.db.get_value("Guest", res.guest, ["postcode", "country"],
+		                              as_dict=True) or {}
+		if on_file.get("postcode"):
+			changes["postcode"] = ""
+		if on_file.get("country"):
+			changes["country"] = ""
+	if new_name:
+		_rename_guest(res, new_name)
+	if changes or stay_changes or new_name:
 		# field names only: the activity log never holds the ID number itself
-		changed = ", ".join(sorted({**changes, **stay_changes}))
+		changed = ", ".join(sorted({**changes, **stay_changes, **({"name": 1} if new_name else {})}))
 		if changes:
 			frappe.db.set_value("Guest", res.guest, changes)
 		if stay_changes:
@@ -870,8 +1084,56 @@ def save_guest_details(reservation: str, phone: str | None = None,
 		from kamra.savings import log_action
 		log_action("guest_details", "Reservation", res.name, res.property,
 		           rationale=f"Desk updated {changed}")
-		from kamra.localization import on_register_change, pack_for
-		on_register_change(pack_for(res.property), res.name)
+	# stay-only answers are what the card shows: a desk correction has to
+	# land there too, or a reload brings the online answer back. Apply the
+	# values the desk typed, even when the Guest profile already matched.
+	mine = _stay_details(res)
+	confirmed_now = False
+	if mine:
+		typed = {
+			"nationality": nationality.strip() or None if nationality is not None else None,
+			"id_type": id_type or None,
+			"gender": gender if gender in ("Male", "Female", "Other") else None,
+			"date_of_birth": str(getdate(date_of_birth)) if date_of_birth else None,
+			"address_line": address_line.strip()[:140] if address_line and address_line.strip() else None,
+			"city": city.strip()[:140] if city and city.strip() else None,
+		}
+		if id_number is not None and id_number.strip() and "•" not in id_number:
+			# keep what the country stores (India masks an Aadhaar), never the
+			# raw number the desk typed a second time
+			from kamra.localization import pack_for, store_id_number
+			stored = store_id_number(pack_for(res.property),
+			                         id_type or frappe.db.get_value("Guest", res.guest, "id_type"),
+			                         id_number)
+			typed["id_number"] = stored if stored is not None else id_number.strip()
+		# a scan that brings a new street replaces the online postcode and country
+		new_street = typed.get("address_line") and typed["address_line"] != (mine.get("address_line") or "")
+		new_city = typed.get("city") and typed["city"] != (mine.get("city") or "")
+		if new_street or new_city:
+			mine["postcode"] = ""
+			mine["country"] = ""
+		updated = False
+		if has_guest_form(pack):
+			# what the pack derives (an ID type from its own code) and its own fields
+			typed.update({k: derived[k] for k in ("id_type", "nationality") if derived.get(k)})
+			if pack_typed:
+				mine["extra"] = {**(mine.get("extra") or {}), **pack_typed}
+				updated = True
+			if confirming:
+				# from here on the profile holds these answers
+				mine["confirmed"] = 1
+				confirmed_now = updated = True
+		for key, value in typed.items():
+			if value is not None:
+				mine[key] = value
+				updated = True
+		if updated:
+			frappe.db.set_value("Reservation", res.name, "precheckin_details",
+			                    frappe.as_json(mine, indent=None), update_modified=False)
+	if changes or stay_changes or confirmed_now:
+		# last: the pack may hold back what still waits for the desk's save
+		from kamra.localization import on_register_change
+		on_register_change(pack, res.name)
 	return checkin_flow(reservation)
 
 
@@ -918,6 +1180,8 @@ def _open_ota_account(res, offer: dict) -> str:
 			frappe.throw(blocked or _("The account for {0} could not be opened.").format(offer["channel"]))
 		return match
 	save_ar_account(res.property, doc.name)
+	from kamra.booking_sources import link_account
+	link_account(offer["channel"], doc.name)
 	return doc.name
 
 
@@ -965,6 +1229,7 @@ def bill_room_to_ota_account(reservation: str, company: str | None = None, creat
 			  "the room to it later with Change company on the bill.").format(
 				name, " ".join(blocked.reasons)),
 			CreditBlocked, title=_("Company credit"))
+	frappe.db.set_value("Corporate Account", company, "travel_agent", 1)
 	res.reload()
 	record_step(res, "billing_check", "done", payer="Company",
 	            note=_("Room billed to {0}").format(name))
@@ -1089,6 +1354,7 @@ def log_checkin_requests(reservation: str, requests=None, note: str | None = Non
 	if isinstance(prices, str):
 		prices = frappe.parse_json(prices) if prices.strip() else {}
 	from kamra.api import create_ticket, post_stay_charge
+	from kamra.extra_bed import sync as sync_extra_bed
 	tickets = []
 	# the step can be saved again (back, or a retry): a request already on
 	# the bill is not charged twice. The row lock makes two saves at once
@@ -1112,6 +1378,13 @@ def log_checkin_requests(reservation: str, requests=None, note: str | None = Non
 				post_stay_charge(res.name, charge_type, subject, amount,
 				                 _request_tax_rate(res, charge_type), levy=1)
 				billed.append(key)
+			if key == "extra_bed" and res.status in ("Confirmed", "Checked In"):
+				# housekeeping's own request, the one the booking may have made
+				if cint(res.get("extra_beds")) < 1:
+					frappe.db.set_value("Reservation", res.name, "extra_beds", 1)
+					res.extra_beds = 1
+				sync_extra_bed(res)
+				continue
 			tickets.append(create_ticket(
 				res.property, f"{subject} ({res.guest_name})", category,
 				priority=priority, room=res.room, reservation=res.name,

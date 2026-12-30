@@ -42,3 +42,17 @@ kamra.patches.v47.move_policy_fee_advances_to_guest_ledger
 kamra.patches.v48.date_the_stock_ledger
 kamra.patches.v48.fill_paid_amounts
 kamra.patches.v48.take_tax_out_of_meal_nights #2026-11-28
+kamra.patches.v48.recreation_booking_statuses
+kamra.patches.v48.housekeeping_custom_perms_without_bookings
+kamra.patches.v48.remap_foreign_recipe_ingredients
+kamra.patches.v48.money_writes_out_of_custom_docperms
+kamra.patches.v48.encrypt_push_auth_secrets
+kamra.patches.v48.expand_saved_day_ranges
+kamra.patches.v49.end_old_connector_keys
+kamra.patches.v49.experience_sessions_access
+kamra.patches.v49.family_plans_keep_shared_visits
+kamra.patches.v50.night_auditor_booking_secrets
+kamra.patches.v50.scrub_companion_history
+kamra.patches.v49.activity_log_rows_find_their_property
+kamra.patches.v50.seed_booking_sources
+kamra.patches.v50.scrub_pack_history
