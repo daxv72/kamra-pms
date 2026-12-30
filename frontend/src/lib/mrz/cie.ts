@@ -131,7 +131,15 @@ export async function readCodiceFiscale(source: HTMLImageElement | HTMLVideoElem
   let zxing: ((img: ImageData, opt: object) => Promise<{ text?: string }[]>) | null = null
   const load = async () => {
     if (zxing) return zxing
-    zxing = (await import("zxing-wasm/reader")).readBarcodes
+    const lib = await import("zxing-wasm/reader")
+    // the library's default is a public CDN: a guest's phone only talks to this site
+    lib.prepareZXingModule({
+      overrides: {
+        locateFile: (path: string, prefix: string) =>
+          path.endsWith(".wasm") ? `${MRZ_ASSETS}${path}?v=${lib.ZXING_WASM_VERSION}` : prefix + path,
+      },
+    })
+    zxing = lib.readBarcodes
     return zxing
   }
   for (const width of [1200, 1600]) {

@@ -6,6 +6,7 @@
  *   worker.min.js                     tesseract.js worker (same npm version as the bundled library)
  *   core/tesseract-core-*-lstm.wasm.js  the three LSTM-only engine builds the worker picks from by feature
  *                                       detection (relaxed SIMD, SIMD, plain); each embeds its wasm
+ *   zxing_reader.wasm                 barcode engine for the tax code on an ID card (zxing-wasm)
  *   tessdata/ocrb_int.traineddata     OCR-B model, pinned by SHA-256 (not on npm)
  *
  * Usage: node scripts/mrz-assets.mjs           copy from node_modules (download the model if missing)
@@ -25,6 +26,7 @@ const MODEL_SHA256 =
   "814f0d862538249d4122db8d41807b08fd7c31181455df7f596a2ed5ce4434ee";
 const FILES = [
   ["tesseract.js/dist/worker.min.js", "worker.min.js"],
+  ["zxing-wasm/dist/reader/zxing_reader.wasm", "zxing_reader.wasm"],
   ...["relaxedsimd-lstm", "simd-lstm", "lstm"].map((v) => [
     `tesseract.js-core/tesseract-core-${v}.wasm.js`,
     `core/tesseract-core-${v}.wasm.js`,

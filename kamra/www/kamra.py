@@ -57,7 +57,7 @@ def get_context(context):
 		# page are not visitors or conversions
 		boot += " window.kamra_signed_in = true;"
 	nonce = secrets.token_urlsafe(16)
-	frappe.local.response_headers["Content-Security-Policy"] = _csp(nonce, booking)
+	frappe.local.response_headers["Content-Security-Policy"] = _csp(nonce, booking, bool(_CHECKIN.match(path)))
 	# Inject before the module script so the token is set before the app boots.
 	html = html.replace("</head>", f'<script nonce="{nonce}">{boot}</script></head>', 1)
 	html = _with_default_title(html)
@@ -105,6 +105,9 @@ def _leave_front_page():
 
 # Guest booking pages: GA4 and Meta Pixel load here after consent (lib/tracking.ts).
 _BOOKING = re.compile(r"^/kamra/(?:book|stay)(?:/|$)")
+# The guest's check-in link: its document reader runs a WebAssembly barcode
+# engine in the page (frontend/src/lib/mrz/cie.ts).
+_CHECKIN = re.compile(r"^/kamra/checkin/[^/]")
 _TRACKER_SCRIPTS = "https://www.googletagmanager.com https://connect.facebook.net"
 # the optional check before a booking is sent (kamra.bot_check)
 _BOT_CHECK = "https://challenges.cloudflare.com"
@@ -114,13 +117,16 @@ _TRACKER_CONNECT = (
 )
 
 
-def _csp(nonce: str, booking: bool) -> str:
+def _csp(nonce: str, booking: bool, checkin: bool = False) -> str:
 	"""Scripts only from this site (the built app has no inline script; the
-	boot script carries the nonce), plus the trackers on booking pages.
+	boot script carries the nonce), plus the trackers on booking pages and
+	WebAssembly (not eval) on the guest check-in page.
 	Images and video come from wherever the hotel hosts them; maps embed
 	Google or OpenStreetMap. Not framed by other sites: the booking page is
 	linked to, not embedded."""
 	script = f"'self' 'nonce-{nonce}'" + (f" {_TRACKER_SCRIPTS} {_BOT_CHECK}" if booking else "")
+	if checkin:
+		script += " 'wasm-unsafe-eval'"
 	connect = "'self'" + (f" {_TRACKER_CONNECT}" if booking else "")
 	return "; ".join((
 		"default-src 'self'",

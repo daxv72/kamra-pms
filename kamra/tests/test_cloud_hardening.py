@@ -169,6 +169,18 @@ class ShellCspTestCase(AuditTestCase):
 		self.assertIn("window.kamra_site", html)
 		self.assertIn("window.kamra_signed_in = true", html)  # tests run signed in
 
+	def test_only_the_guest_checkin_page_may_compile_wasm(self):
+		"""The document reader's barcode engine is WebAssembly run in the page."""
+		def script(path):
+			_html, csp = self._serve(path)
+			return next(p for p in csp.split("; ") if p.startswith("script-src"))
+
+		self.assertIn("'wasm-unsafe-eval'", script("/kamra/checkin/tok-1"))
+		for path in ("/kamra/login", "/kamra/book", "/kamra/stay/sea-view", "/kamra/dashboard",
+		             "/kamra/checkin", "/kamra/checkins/x", "/kamra/book/checkin/x"):
+			self.assertNotIn("wasm-unsafe-eval", script(path), path)
+		self.assertNotIn("'unsafe-eval'", script("/kamra/checkin/tok-1"))
+
 	def test_trackers_are_only_for_signed_out_visitors(self):
 		was = frappe.session.user
 		frappe.set_user("Guest")  # nosemgrep: frappe-setuser -- a signed-out visitor

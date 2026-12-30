@@ -22,35 +22,48 @@ REDACT = frozenset({
 MASK = frozenset({"id_number", "visa_number"})
 
 
+def _redacted_fields() -> frozenset:
+	"""REDACT plus every register field a country pack declares: birth date and
+	place, document details, an exemption code. All packs, not only the
+	property's: a history row does not say which property it belongs to."""
+	from kamra import localization
+
+	names = set(REDACT)
+	for country in frappe.get_hooks("kamra_localization") or {}:
+		pack = localization.pack_for_country(country)
+		names.update(f["fieldname"] for f in getattr(pack, "OCCUPANT_FIELDS", None) or [])
+	return frozenset(names)
+
+
 def _mask(value):
 	if not isinstance(value, str) or not value or value.startswith("•") or len(value) <= 4:
 		return value
 	return "•" * (len(value) - 4) + value[-4:]
 
 
-def _clean_value(field, value):
+def _clean_value(field, value, redact):
 	if field in MASK:
 		return _mask(value) if isinstance(value, str) else value
-	if field in REDACT and value not in (None, ""):
+	if field in redact and value not in (None, ""):
 		return "[redacted]"
 	return value
 
 
-def _walk(node):
+def _walk(node, redact):
 	"""Rewrite a Version.data tree. Child-table diffs are
 	[field, old, new] or [table, row, [[field, old, new], ...]]."""
 	if isinstance(node, list):
 		if len(node) == 3 and isinstance(node[0], str) and not isinstance(node[1], (list, dict)):
 			field = node[0]
-			return [field, _clean_value(field, node[1]), _clean_value(field, node[2])]
-		return [_walk(item) for item in node]
+			return [field, _clean_value(field, node[1], redact), _clean_value(field, node[2], redact)]
+		return [_walk(item, redact) for item in node]
 	if isinstance(node, dict):
 		out = {}
 		for key, value in node.items():
-			if key in MASK or key in REDACT:
-				out[key] = _clean_value(key, value)
+			if key in MASK or key in redact:
+				out[key] = _clean_value(key, value, redact)
 			else:
-				out[key] = _walk(value)
+				out[key] = _walk(value, redact)
 		return out
 	return node
 
@@ -62,7 +75,7 @@ def scrub_version_data(raw: str | None) -> str | None:
 		data = json.loads(raw)
 	except (TypeError, ValueError):
 		return raw
-	cleaned = json.dumps(_walk(data), default=str)
+	cleaned = json.dumps(_walk(data, _redacted_fields()), default=str)
 	return cleaned if cleaned != raw else raw
 
 
